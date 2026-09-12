@@ -43,6 +43,7 @@ import type { DexieIncomingReviewQueue } from "@/adapters/storage/dexie/dexie-in
 import type { TransferLifecycleService } from "@/core/services/transfer-lifecycle.service";
 import type { MintHealthFacadeService } from "@/core/services/mint-health-facade.service";
 import type { ReclaimService } from "@/core/services/reclaim.service";
+import type { PushNotificationGateway } from "@/core/ports/driven/push-notification.port";
 
 type NpubcashQuoteWatcher = ReturnType<typeof createNpubcashQuoteWatcher>;
 
@@ -60,6 +61,7 @@ export function createLifecycle(deps: {
   getReclaim: () => ReclaimService;
   getNostrIncomingWatcher: () => NostrIncomingWatcher;
   getNpubcashWatcher: () => NpubcashQuoteWatcher;
+  getPushNotifications: () => PushNotificationGateway;
 }) {
   const {
     nostrPrivateKeyHex,
@@ -74,6 +76,7 @@ export function createLifecycle(deps: {
     getReclaim,
     getNostrIncomingWatcher,
     getNpubcashWatcher,
+    getPushNotifications,
   } = deps;
 
   let netCounterFlusherStop: (() => void) | null = null;
@@ -278,6 +281,16 @@ export function createLifecycle(deps: {
       getNpubcashWatcher().start().catch((e) =>
         console.error("[Bootstrap] npubcash watcher start failed:", e)
       );
+    }
+
+    // Push wake-up hint registration (silent). Only when the user enabled it and
+    // the permission persists; a rotated/missing subscription self-heals here on
+    // every unlock. Subscription relays follow the wallet's relay settings.
+    // Non-authoritative: failure never blocks activate().
+    if (useAppStore.getState().settings.pushNotificationsEnabled) {
+      getPushNotifications()
+        .sync(useAppStore.getState().settings.relays)
+        .catch((e) => console.warn("[Bootstrap] push sync failed:", e));
     }
 
     // TLS: on app start, recover active transfers and start monitoring
