@@ -1061,6 +1061,21 @@ export default {
     redeemQuote: 'Tebus',
   },
 
+  // Wallet storage error (blocking screen)
+  walletStorageError: {
+    retry: 'Coba Lagi',
+    retrying: 'Mencoba lagi…',
+    contact: 'Hubungi Dukungan',
+    upgradeFailed: {
+      title: 'Penyimpanan dompet tidak dapat diperbarui',
+      body: 'Dana Anda aman dan masih tersimpan di perangkat ini. Coba lagi, atau hubungi dukungan jika masalah berlanjut.',
+    },
+    newerVersion: {
+      title: 'Dompet ini memerlukan versi aplikasi yang lebih baru',
+      body: 'Data dompet di perangkat ini dibuat oleh versi aplikasi yang lebih baru. Perbarui atau muat ulang aplikasi untuk melanjutkan.',
+    },
+  },
+
   // Error Boundary
   error: {
     unexpectedTitle: 'Terjadi kesalahan',

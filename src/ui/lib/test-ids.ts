@@ -54,6 +54,12 @@ export const TEST_IDS = {
     card: 'mint-select-card',
     confirm: 'mint-select-confirm',
   },
+  /** Blocking full-page state when the wallet database cannot be opened. */
+  walletStorageError: {
+    root: 'wallet-storage-error',
+    retry: 'wallet-storage-error-retry',
+    contact: 'wallet-storage-error-contact',
+  },
 } as const
 
 /** Row attrs: fixed testid, entity key in `data-item-id`, optional position. */
