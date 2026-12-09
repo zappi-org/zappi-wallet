@@ -23,3 +23,15 @@ export class OnchainReceiveInvalidAmountError extends BaseError {
     super(message, cause)
   }
 }
+
+/**
+ * The backend handed out a deposit address we cannot use (garbage, wrong network, unsupported type)
+ */
+export class OnchainDepositAddressInvalidError extends BaseError {
+  readonly code = 'ONCHAIN_DEPOSIT_ADDRESS_INVALID' as const
+  readonly isRetryable = false
+
+  constructor(message = 'Mint returned an unusable onchain deposit address', cause?: unknown) {
+    super(message, cause)
+  }
+}
