@@ -14,6 +14,7 @@ import { getDatabase } from '@/adapters/storage/dexie/schema'
 
 export const NET_COUNTER_NAMES = [
   'coco_push_received',
+  'coco_db_upgrade_failed',
   'tls_stuck_detected',
   'tls_stuck_confirmed_settled',
   'giftwrap_events_received',

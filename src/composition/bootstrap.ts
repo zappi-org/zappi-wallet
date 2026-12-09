@@ -35,7 +35,7 @@ import {
 import { clearMintData } from "@/adapters/storage/dexie/schema";
 import { removeMintArtifacts } from "./remove-mint";
 import { exchangeRateService } from "./exchange-rate";
-import { readNetCounters } from "@/adapters/telemetry/net-counters";
+import { flushNetCounters, incrementNetCounter, readNetCounters } from "@/adapters/telemetry/net-counters";
 
 // ─── Types ───
 import type { CashuModule } from "@/modules/cashu/cashu.module";
@@ -334,7 +334,13 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     externalWalletRecovery,
     // Diagnostic counter read surface — injected here so the UI never imports the
     // net-counters adapter directly.
-    diagnostics: { readNetCounters },
+    diagnostics: {
+      readNetCounters,
+      recordDbUpgradeFailed: () => {
+        incrementNetCounter("coco_db_upgrade_failed");
+        void flushNetCounters().catch(() => {});
+      },
+    },
     transferLifecycle,
 
     // ─── BootstrapResult extensions (MainApp only) ───

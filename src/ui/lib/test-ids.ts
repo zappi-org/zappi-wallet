@@ -56,7 +56,7 @@ export const TEST_IDS = {
   },
   /** Blocking full-page state when the wallet database cannot be opened. */
   walletStorageError: {
-    root: 'wallet-storage-error',
+    root: 'wallet-storage-error-root',
     retry: 'wallet-storage-error-retry',
     contact: 'wallet-storage-error-contact',
   },
