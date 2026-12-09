@@ -48,7 +48,7 @@ function setup(quotes: OnchainQuoteRecord[] = [makeQuote()], allowedNetworks: re
       return unsubscribe
     }),
   } satisfies OnchainDepositBackend
-  const adapter = new CashuOnchainDepositAdapter(backend, { sha256, allowedNetworks, now: () => 5_000_000 })
+  const adapter = new CashuOnchainDepositAdapter(backend, { sha256, allowedNetworks })
   return { backend, adapter, handlers, unsubscribe }
 }
 

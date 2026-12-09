@@ -58,5 +58,6 @@ export function getTypeLabel(tx: Transaction, t: TFunction): string {
   if (txType === 'swap') return t('history.swap')
   if (txType === 'lightning') return t('history.lightning')
   if (txType === 'nutzap') return t('history.nutzap')
+  if (txType === 'onchain') return t('history.onchain')
   return t('history.ecash')
 }

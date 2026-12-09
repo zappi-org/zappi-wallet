@@ -506,6 +506,7 @@ export default {
   // History Screen
   history: {
     lightning: '라이트닝',
+    onchain: '온체인',
     ecash: '이캐시',
     title: '거래내역',
     noTransactions: '거래내역이 없습니다',
@@ -801,6 +802,7 @@ export default {
     copyFailed: '복사하지 못했습니다',
     ecashReceivedFromSync: '{{count}}건의 이캐시 결제를 받았습니다 ({{amount}})',
     lightningReceived: '{{unit}} {{amount}} 라이트닝 결제가 도착했습니다',
+    onchainReceived: '{{unit}} {{amount}} 온체인 입금이 도착했습니다',
     swapOffline: '오프라인 상태에서는 스왑할 수 없습니다',
     balanceLoadFailed: '잔액을 불러오는데 실패했습니다',
     paymentCompleted: '{{amount}} 결제 완료',

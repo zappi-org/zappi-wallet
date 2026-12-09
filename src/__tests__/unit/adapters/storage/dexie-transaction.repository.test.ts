@@ -3,7 +3,8 @@ import { sat, toNumber } from '@/core/domain/amount'
 import type { Transaction } from '@/core/domain/transaction'
 import type { Transaction as LegacyTransaction } from '@/core/types'
 import { DexieTransactionRepository } from '@/adapters/storage/dexie/dexie-transaction.repository'
-import { resetDatabase } from '@/adapters/storage/dexie/schema'
+import { getDatabase, resetDatabase } from '@/adapters/storage/dexie/schema'
+import { getTransactionType } from '@/core/domain/transaction'
 
 // Import the private conversion functions via indirect testing through the repository
 // For this test, we'll test the public API behavior that exercises toDomain/toLegacy
@@ -153,6 +154,60 @@ describe('DexieTransactionRepository fee migration', () => {
         toMintUrl: 'https://target.mint',
         fee: 2,
       })
+    })
+  })
+  describe('onchain deposits', () => {
+    const onchainTx = (): Transaction => ({
+      id: 'onchain-deposit:op1',
+      direction: 'receive',
+      method: 'onchain',
+      protocol: 'onchain',
+      status: 'settled',
+      createdAt: 1_000,
+      completedAt: 1_000,
+      amount: sat(700),
+      accountId: 'https://mint.example',
+      metadata: { address: 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080', addressId: 'q1' },
+    })
+    const lightningTx = (): Transaction => ({
+      id: 'ln-1', direction: 'receive', method: 'cashu:lightning', protocol: 'bolt11', status: 'settled',
+      createdAt: 2_000, amount: sat(5), accountId: 'https://mint.example',
+    })
+
+    it('round-trips method, protocol, type and the address metadata', async () => {
+      const repo = new DexieTransactionRepository()
+      await repo.save(onchainTx())
+
+      expect(await repo.getById('onchain-deposit:op1')).toMatchObject({
+        method: 'onchain',
+        protocol: 'onchain',
+        direction: 'receive',
+        status: 'settled',
+        metadata: onchainTx().metadata,
+      })
+      expect(getTransactionType((await repo.getById('onchain-deposit:op1'))!)).toBe('onchain')
+    })
+
+    it('stores the legacy type as onchain', async () => {
+      await new DexieTransactionRepository().save(onchainTx())
+      expect((await getDatabase().transactions.get('onchain-deposit:op1'))?.type).toBe('onchain')
+    })
+
+    it.each([
+      ['onchain', ['onchain-deposit:op1']],
+      ['bolt11', ['ln-1']],
+    ])('list({ protocol: %s }) matches only that protocol', async (protocol, ids) => {
+      const repo = new DexieTransactionRepository()
+      await repo.save(onchainTx())
+      await repo.save(lightningTx())
+
+      expect((await repo.list({ protocol })).map((tx) => tx.id)).toStrictEqual(ids)
+    })
+
+    it('leaves a bolt11 transaction as lightning', async () => {
+      const repo = new DexieTransactionRepository()
+      await repo.save(lightningTx())
+      expect((await getDatabase().transactions.get('ln-1'))?.type).toBe('lightning')
     })
   })
 })

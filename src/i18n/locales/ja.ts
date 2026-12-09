@@ -502,6 +502,7 @@ export default {
   // History Screen
   history: {
     lightning: 'Lightning',
+    onchain: 'オンチェーン',
     ecash: 'eCash',
     title: '取引履歴',
     noTransactions: '取引履歴がありません',
@@ -797,6 +798,7 @@ export default {
     copyFailed: 'コピーできませんでした',
     ecashReceivedFromSync: '{{count}}件のEcash決済を受け取りました（{{amount}}）',
     lightningReceived: '{{unit}} {{amount}} Lightning決済が到着しました',
+    onchainReceived: '{{unit}} {{amount}} オンチェーン入金が到着しました',
     swapOffline: 'オフライン時はスワップできません',
     balanceLoadFailed: '残高の読み込みに失敗しました',
     paymentCompleted: '{{amount}} 支払い完了',

@@ -150,6 +150,13 @@ describe('bootstrap', () => {
     expect(result.balance.getByModule).toBeTypeOf('function')
   })
 
+  it('should provide OnchainReceiveUseCase with correct interface', () => {
+    expect(result.onchainReceive.getDepositAddress).toBeTypeOf('function')
+    expect(result.onchainReceive.sync).toBeTypeOf('function')
+    expect(result.onchainReceive.isSupported).toBeTypeOf('function')
+    expect(result.onchainReceive.start).toBeTypeOf('function')
+  })
+
   it('should provide SwapUseCase with correct interface', () => {
     expect(result.swap.getAvailableSwaps).toBeTypeOf('function')
     expect(result.swap.estimateSwap).toBeTypeOf('function')
