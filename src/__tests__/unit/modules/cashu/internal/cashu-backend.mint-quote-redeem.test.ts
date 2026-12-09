@@ -1,10 +1,4 @@
-/**
- * Coco 2 mint-quote flow in cashu-backend: createMintQuote no longer creates a
- * mint op, so the canonical quote may exist with no op, execute() can return a
- * non-finalized op instead of throwing, and a remote ISSUED does not mean the
- * proofs are in the wallet yet.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+/** Coco 2 mint-quote flow in cashu-backend: quote without op, non-finalized execute(), remote ISSUED != proofs in wallet. */import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Amount } from '@cashu/coco-core'
 
 const mocks = vi.hoisted(() => ({

@@ -7,33 +7,19 @@ const named = (name: string, extra: Record<string, unknown> = {}) =>
   Object.assign(new Error(name), { name }, extra)
 
 describe('isStorageError', () => {
-  it('DatabaseClosedError wrapping UpgradeError via inner -> true', () => {
-    const err = named('DatabaseClosedError', { inner: named('UpgradeError') })
+  // VersionError is a storage error name, so it blocks as the ordinary upgrade-failed screen.
+  // Dexie reports an open() VersionError as DatabaseClosedError{inner: VersionError}.
+  it.each<[string, unknown]>([
+    ['DatabaseClosedError wrapping UpgradeError via inner', named('DatabaseClosedError', { inner: named('UpgradeError') })],
+    ['VersionError directly', named('VersionError')],
+    ['VersionError nested in a plain Error cause', new Error('x', { cause: named('VersionError') })],
+    ['DatabaseClosedError wrapping VersionError via inner', named('DatabaseClosedError', { inner: named('VersionError') })],
+    ...['QuotaExceededError', 'OpenFailedError', 'SchemaError', 'InvalidStateError'].map((n): [string, unknown] => [n, named(n)]),
+  ])('%s -> true', (_label, err) => {
     expect(isStorageError(err)).toBe(true)
   })
 
-  it('VersionError directly -> true (blocks as upgrade-failed)', () => {
-    expect(isStorageError(named('VersionError'))).toBe(true)
-  })
-
-  it('VersionError nested in a plain Error cause -> true (blocks as upgrade-failed)', () => {
-    expect(isStorageError(new Error('x', { cause: named('VersionError') }))).toBe(true)
-  })
-
-  // Dexie reports an open() VersionError as DatabaseClosedError{inner: VersionError};
-  // VersionError is still a storage error name, so it blocks (as the ordinary upgrade-failed screen).
-  it('DatabaseClosedError wrapping VersionError via inner -> true (blocks as upgrade-failed)', () => {
-    expect(isStorageError(named('DatabaseClosedError', { inner: named('VersionError') }))).toBe(true)
-  })
-
-  it.each(['QuotaExceededError', 'OpenFailedError', 'SchemaError', 'InvalidStateError'])(
-    '%s -> true',
-    (name) => {
-      expect(isStorageError(named(name))).toBe(true)
-    },
-  )
-
-  it('non-storage values -> null', () => {
+  it('non-storage values -> false', () => {
     expect(isStorageError(new Error('network down'))).toBe(false)
     expect(isStorageError(new TypeError('bad'))).toBe(false)
     expect(isStorageError('DatabaseClosedError')).toBe(false)

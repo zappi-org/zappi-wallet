@@ -12,7 +12,7 @@ import {
   disconnectTransferSdkBridge,
 } from '@/composition/transfer-sdk-bridge'
 import { markQuoteAsSwap, unmarkQuoteAsSwap } from '@/modules/cashu/internal/swap-quote-tracker'
-import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime'
+import { createMockManager } from '@/__tests__/mocks'
 import type { TransferLifecycleService } from '@/core/services/transfer-lifecycle.service'
 
 vi.mock('@/adapters/telemetry/net-counters', () => ({ incrementNetCounter: vi.fn() }))
@@ -24,21 +24,7 @@ const MINT = 'https://mint.example.com'
 const paid = (quoteId: string, mintUrl = MINT) => ({ mintUrl, quoteId, quote: { state: 'PAID' } })
 const finalized = (quoteId: string, mintUrl = MINT) => ({ mintUrl, operation: { quoteId, state: 'finalized' } })
 
-type Handler = (payload: Record<string, unknown>) => Promise<void> | void
-
-function makeManager() {
-  const handlers = new Map<string, Handler>()
-  const unsubs = new Map<string, ReturnType<typeof vi.fn>>()
-  const manager = {
-    on: vi.fn((event: string, handler: Handler) => {
-      handlers.set(event, handler)
-      const unsub = vi.fn()
-      unsubs.set(event, unsub)
-      return unsub
-    }),
-  } as unknown as CashuRuntimeManager
-  return { manager, handlers, unsubs }
-}
+const makeManager = createMockManager
 
 function makeLifecycle() {
   return {
@@ -60,7 +46,7 @@ describe('connectTransferSdkBridge', () => {
     const { manager, handlers } = makeManager()
     connectTransferSdkBridge(manager, makeLifecycle())
 
-    expect([...handlers.keys()].sort()).toEqual([
+    expect(Object.keys(handlers).sort()).toEqual([
       'melt-op:finalized',
       'melt-op:rolled-back',
       'melt-quote:updated',
@@ -75,7 +61,7 @@ describe('connectTransferSdkBridge', () => {
     const lifecycle = makeLifecycle()
     connectTransferSdkBridge(manager, lifecycle)
 
-    await handlers.get('melt-op:finalized')!(finalized('quote-1'))
+    await handlers['melt-op:finalized'](finalized('quote-1'))
 
     expect(lifecycle.resolveByOperationRef).toHaveBeenCalledWith('quote-1', 'settled')
   })
@@ -85,8 +71,8 @@ describe('connectTransferSdkBridge', () => {
     const lifecycle = makeLifecycle()
     connectTransferSdkBridge(manager, lifecycle)
 
-    await handlers.get('melt-op:finalized')!(finalized('quote-imm'))
-    await handlers.get('melt-op:finalized')!(finalized('quote-imm'))
+    await handlers['melt-op:finalized'](finalized('quote-imm'))
+    await handlers['melt-op:finalized'](finalized('quote-imm'))
 
     expect(lifecycle.resolveByOperationRef).toHaveBeenCalledTimes(1)
     expect(lifecycle.resolveByOperationRef).toHaveBeenCalledWith('quote-imm', 'settled')
@@ -98,8 +84,8 @@ describe('connectTransferSdkBridge', () => {
     const lifecycle = makeLifecycle()
     connectTransferSdkBridge(manager, lifecycle)
 
-    await handlers.get('melt-quote:updated')!(paid('quote-2'))
-    await handlers.get('melt-op:finalized')!(finalized('quote-2'))
+    await handlers['melt-quote:updated'](paid('quote-2'))
+    await handlers['melt-op:finalized'](finalized('quote-2'))
 
     expect(lifecycle.resolveByOperationRef).toHaveBeenCalledTimes(1)
     expect(pushCount()).toBe(1)
@@ -110,7 +96,7 @@ describe('connectTransferSdkBridge', () => {
     const lifecycle = makeLifecycle()
     connectTransferSdkBridge(manager, lifecycle)
 
-    await handlers.get('melt-quote:updated')!({ mintUrl: MINT, quoteId: 'quote-3', quote: { state: 'PENDING' } })
+    await handlers['melt-quote:updated']({ mintUrl: MINT, quoteId: 'quote-3', quote: { state: 'PENDING' } })
 
     expect(lifecycle.resolveByOperationRef).not.toHaveBeenCalled()
     expect(pushCount()).toBe(0)
@@ -121,8 +107,8 @@ describe('connectTransferSdkBridge', () => {
     const lifecycle = makeLifecycle()
     connectTransferSdkBridge(manager, lifecycle)
 
-    await handlers.get('melt-quote:updated')!(paid('quote-x', 'https://mint-a'))
-    await handlers.get('melt-quote:updated')!(paid('quote-x', 'https://mint-b'))
+    await handlers['melt-quote:updated'](paid('quote-x', 'https://mint-a'))
+    await handlers['melt-quote:updated'](paid('quote-x', 'https://mint-b'))
 
     expect(lifecycle.resolveByOperationRef).toHaveBeenCalledTimes(2)
     expect(pushCount()).toBe(2)
@@ -134,10 +120,10 @@ describe('connectTransferSdkBridge', () => {
     lifecycle.resolveByOperationRef.mockResolvedValueOnce(false).mockResolvedValue(true)
     connectTransferSdkBridge(manager, lifecycle)
 
-    await handlers.get('melt-quote:updated')!(paid('quote-late'))
-    await handlers.get('melt-op:finalized')!(finalized('quote-late'))
+    await handlers['melt-quote:updated'](paid('quote-late'))
+    await handlers['melt-op:finalized'](finalized('quote-late'))
     // Now settled: a further event must not resolve again.
-    await handlers.get('melt-quote:updated')!(paid('quote-late'))
+    await handlers['melt-quote:updated'](paid('quote-late'))
 
     expect(lifecycle.resolveByOperationRef).toHaveBeenCalledTimes(2)
     expect(lifecycle.resolveByOperationRef).toHaveBeenLastCalledWith('quote-late', 'settled')
@@ -150,7 +136,7 @@ describe('connectTransferSdkBridge', () => {
     const lifecycle = makeLifecycle()
     connectTransferSdkBridge(manager, lifecycle)
 
-    await handlers.get('melt-op:rolled-back')!({ operationId: 'op-2' })
+    await handlers['melt-op:rolled-back']({ operationId: 'op-2' })
 
     expect(lifecycle.resolveByOperationRef).toHaveBeenCalledWith('op-2', 'failed')
   })
@@ -160,7 +146,7 @@ describe('connectTransferSdkBridge', () => {
     const lifecycle = makeLifecycle()
     connectTransferSdkBridge(manager, lifecycle)
 
-    await handlers.get('send:rolled-back')!({ operationId: 'op-r' })
+    await handlers['send:rolled-back']({ operationId: 'op-r' })
 
     expect(lifecycle.resolveReclaimByOperationRef).toHaveBeenCalledWith('op-r')
     // An active rolled-back send is a reclaim — never routed through the failed path
@@ -174,7 +160,7 @@ describe('connectTransferSdkBridge', () => {
     connectTransferSdkBridge(manager, lifecycle)
 
     await expect(
-      handlers.get('melt-op:rolled-back')!({ operationId: 'op-3' }),
+      handlers['melt-op:rolled-back']({ operationId: 'op-3' }),
     ).resolves.toBeUndefined()
   })
 
@@ -185,7 +171,7 @@ describe('connectTransferSdkBridge', () => {
 
     markQuoteAsSwap('swap-quote-1')
     try {
-      await handlers.get('mint-op:finalized')!({
+      await handlers['mint-op:finalized']({
         operation: { quoteId: 'swap-quote-1' },
       })
     } finally {
@@ -201,7 +187,7 @@ describe('connectTransferSdkBridge', () => {
 
     stop()
 
-    for (const unsub of unsubs.values()) {
+    for (const unsub of unsubs) {
       expect(unsub).toHaveBeenCalledTimes(1)
     }
   })
