@@ -14,6 +14,7 @@ const TYPE_TO_METHOD: Record<string, string> = {
   'ecash-token': 'cashu:ecash',
   nutzap: 'cashu:ecash',
   swap: 'cashu:lightning',
+  onchain: 'onchain',
 }
 
 const TYPE_TO_PROTOCOL: Record<string, string> = {
@@ -22,6 +23,7 @@ const TYPE_TO_PROTOCOL: Record<string, string> = {
   'ecash-token': 'cashu-token',
   nutzap: 'cashu-token',
   swap: 'bolt11',
+  onchain: 'onchain',
 }
 
 // intent가 있는 type들
@@ -35,6 +37,7 @@ const TYPE_TO_INTENT: Record<string, TransactionIntent | undefined> = {
 function methodToLegacyType(protocol: string, intent?: TransactionIntent): string {
   if (intent === 'swap') return 'swap'
   if (intent === 'nutzap') return 'nutzap'
+  if (protocol === 'onchain') return 'onchain'
   if (protocol === 'cashu-token') return 'ecash-token'
   if (protocol === 'nut18') return 'ecash'
   if (protocol === 'bolt11') return 'lightning'

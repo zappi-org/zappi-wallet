@@ -43,6 +43,7 @@ import type { DexieIncomingReviewQueue } from "@/adapters/storage/dexie/dexie-in
 import type { TransferLifecycleService } from "@/core/services/transfer-lifecycle.service";
 import type { MintHealthFacadeService } from "@/core/services/mint-health-facade.service";
 import type { ReclaimService } from "@/core/services/reclaim.service";
+import type { OnchainReceiveUseCase } from "@/core/ports/driving/onchain-receive.usecase";
 
 type NpubcashQuoteWatcher = ReturnType<typeof createNpubcashQuoteWatcher>;
 
@@ -60,6 +61,7 @@ export function createLifecycle(deps: {
   getReclaim: () => ReclaimService;
   getNostrIncomingWatcher: () => NostrIncomingWatcher;
   getNpubcashWatcher: () => NpubcashQuoteWatcher;
+  getOnchainReceive: () => OnchainReceiveUseCase;
 }) {
   const {
     nostrPrivateKeyHex,
@@ -74,10 +76,12 @@ export function createLifecycle(deps: {
     getReclaim,
     getNostrIncomingWatcher,
     getNpubcashWatcher,
+    getOnchainReceive,
   } = deps;
 
   let netCounterFlusherStop: (() => void) | null = null;
   let mintReconnectStop: (() => void) | null = null;
+  let onchainReceiveStop: (() => void) | null = null;
 
   // Liveness heartbeat: mobile freeze/kill never emits visibilitychange:hidden,
   // so we record lastAliveAt every 60s while foregrounded to judge how long we
@@ -267,6 +271,12 @@ export function createLifecycle(deps: {
       observersAttachedManagers.add(manager);
     }
 
+    // Onchain deposits: record claims once the observers exist. start() is idempotent,
+    // the stored stop keeps a retried activate from subscribing twice.
+    if (!onchainReceiveStop) {
+      onchainReceiveStop = getOnchainReceive().start();
+    }
+
     await enableCashuWatchers();
     if (disposed) return;
 
@@ -395,6 +405,10 @@ export function createLifecycle(deps: {
     }
     stopAliveHeartbeat();
     stopTransferMonitor();
+    if (onchainReceiveStop) {
+      onchainReceiveStop();
+      onchainReceiveStop = null;
+    }
     if (transferSweepWiringStop) {
       transferSweepWiringStop();
     }

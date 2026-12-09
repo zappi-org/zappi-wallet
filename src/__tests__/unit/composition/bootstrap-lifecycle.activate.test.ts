@@ -44,6 +44,8 @@ function harness() {
     recoverTransfers: vi.fn().mockResolvedValue(undefined), ensureSweepScheduled: vi.fn(),
   }
   const gateway = { disconnect: vi.fn().mockResolvedValue(undefined), connect: vi.fn().mockResolvedValue(undefined) }
+  const stopOnchain = vi.fn()
+  const onchainReceive = { start: vi.fn(() => stopOnchain) }
   const lifecycle = createLifecycle({
     nostrPrivateKeyHex: '1'.repeat(64),
     killSwitches: {},
@@ -54,11 +56,12 @@ function harness() {
     getNpubcashWatcher: () => watcher,
     getNostrIncomingWatcher: () => incoming,
     getReclaim: () => ({}),
+    getOnchainReceive: () => onchainReceive,
     getMintHealth: () => ({ checkAllMints: vi.fn() }),
     transferLifecycle: transfers,
     nostrGateway: gateway,
   } as unknown as Parameters<typeof createLifecycle>[0])
-  return { lifecycle }
+  return { lifecycle, onchainReceive, stopOnchain }
 }
 
 describe('lifecycle activate()', () => {
@@ -125,6 +128,61 @@ describe('lifecycle activate()', () => {
     await second
     expect(runtime.getCashuRuntimeManager).toHaveBeenCalledTimes(2)
     expect(observers.connectCocoEventBridge).toHaveBeenCalledTimes(1)
+  })
+
+  describe('onchain receive', () => {
+    it('starts once after the observers are attached and before the watchers are enabled', async () => {
+      const { lifecycle, onchainReceive } = harness()
+
+      await lifecycle.activate()
+
+      expect(onchainReceive.start).toHaveBeenCalledTimes(1)
+      const startedAt = onchainReceive.start.mock.invocationCallOrder[0]
+      expect(observers.connectCocoEventBridge.mock.invocationCallOrder[0]).toBeLessThan(startedAt)
+      expect(startedAt).toBeLessThan(runtime.enableCashuWatchers.mock.invocationCallOrder[0])
+    })
+
+    it('does not start twice when activate is called again or retried on the same manager', async () => {
+      const manager = {}
+      runtime.getCashuRuntimeManager.mockResolvedValue(manager)
+      runtime.enableCashuWatchers.mockRejectedValueOnce(new Dexie.DatabaseClosedError()).mockResolvedValue(undefined)
+      const { lifecycle, onchainReceive } = harness()
+
+      await lifecycle.activate().catch(() => {})
+      await lifecycle.activate()
+      await lifecycle.activate()
+
+      expect(onchainReceive.start).toHaveBeenCalledTimes(1)
+    })
+
+    it('dispose calls the stop function once', async () => {
+      const { lifecycle, stopOnchain } = harness()
+      await lifecycle.activate()
+
+      await lifecycle.dispose()
+      await lifecycle.dispose()
+
+      expect(stopOnchain).toHaveBeenCalledTimes(1)
+    })
+
+    it('dispose without activation does not throw and does not start', async () => {
+      const { lifecycle, onchainReceive } = harness()
+      await expect(lifecycle.dispose()).resolves.toBeUndefined()
+      expect(onchainReceive.start).not.toHaveBeenCalled()
+    })
+
+    it('never starts when disposed while the runtime lookup is outstanding', async () => {
+      let finish!: () => void
+      runtime.getCashuRuntimeManager.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve({}) }))
+      const { lifecycle, onchainReceive } = harness()
+      const activation = lifecycle.activate()
+
+      await lifecycle.dispose()
+      finish()
+      await activation
+
+      expect(onchainReceive.start).not.toHaveBeenCalled()
+    })
   })
 
   describe('observer attachment survives the activation memo being cleared', () => {

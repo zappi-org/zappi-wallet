@@ -41,7 +41,6 @@ export interface OnchainDepositBackend {
 export interface CashuOnchainDepositAdapterDeps {
   sha256: BitcoinAddressDeps['sha256']
   allowedNetworks: readonly BitcoinNetwork[]
-  now?: () => number
 }
 
 // ─── Adapter ───

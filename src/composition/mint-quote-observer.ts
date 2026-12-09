@@ -117,6 +117,8 @@ export function connectMintQuoteObserver(manager: CashuRuntimeManager): void {
   const unsubRedeemed = manager.on('mint-op:finalized', async (event) => {
     const { operation, mintUrl } = event;
     if (operation.state !== 'finalized') return;
+    // Onchain deposits are recorded by OnchainReceiveService, never as lightning.
+    if (operation.method === 'onchain') return;
 
     // 스왑 quote는 별도 swap 거래가 기록되므로 skip
     // unmark는 SwapService 완료/실패 시 수행 (bridge와 race 방지)

@@ -12,6 +12,7 @@ export function createMockRegistry(overrides: ServiceRegistryOverrides = {}): Se
     payment: stubs('getAccounts', 'getMethodsForAccount', 'send', 'receive', 'redeem', 'estimateFee', 'recoverAll'),
     balance: stubs('getTotal', 'getByModule'),
     swap: stubs('getAvailableSwaps', 'estimateSwap', 'executeSwap'),
+    onchainReceive: { ...stubs('getDepositAddress', 'sync', 'isSupported'), start: vi.fn(() => () => {}) },
     contact: stubs('list', 'getById', 'findByAddress', 'create', 'update', 'delete'),
     inputRouter: stubs('classify'),
     addressResolver: stubs('resolve'),

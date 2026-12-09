@@ -34,6 +34,10 @@ describe('getTransactionType', () => {
     expect(getTransactionType(makeTx({ method: 'cashu:ecash', protocol: 'cashu-token', intent: 'nutzap' }))).toBe('nutzap')
   })
 
+  it('returns onchain for onchain protocol', () => {
+    expect(getTransactionType(makeTx({ direction: 'receive', method: 'onchain', protocol: 'onchain' }))).toBe('onchain')
+  })
+
   it('returns swap when intent is swap', () => {
     expect(getTransactionType(makeTx({ intent: 'swap' }))).toBe('swap')
   })

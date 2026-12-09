@@ -506,6 +506,7 @@ export default {
   // History Screen
   history: {
     lightning: 'Lightning',
+    onchain: 'Onchain',
     ecash: 'eCash',
     title: 'Transaction History',
     noTransactions: 'No transactions yet',
@@ -795,6 +796,7 @@ export default {
     copyFailed: 'Could not copy',
     ecashReceivedFromSync: '{{count}} Ecash payment(s) received ({{amount}})',
     lightningReceived: '{{unit}} {{amount}} Lightning payment arrived',
+    onchainReceived: '{{unit}} {{amount}} onchain deposit received',
     swapOffline: 'Cannot swap while offline',
     balanceLoadFailed: 'Failed to load balance',
     paymentCompleted: '{{amount}} payment completed',

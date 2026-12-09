@@ -504,6 +504,7 @@ export default {
   // History Screen
   history: {
     lightning: 'Lightning',
+    onchain: 'Onchain',
     ecash: 'eCash',
     title: 'Riwayat Transaksi',
     noTransactions: 'Belum ada transaksi',
@@ -799,6 +800,7 @@ export default {
     copyFailed: 'Gagal menyalin',
     ecashReceivedFromSync: '{{count}} pembayaran Ecash diterima ({{amount}})',
     lightningReceived: '{{unit}} {{amount}} pembayaran Lightning diterima',
+    onchainReceived: '{{unit}} {{amount}} deposit onchain diterima',
     swapOffline: 'Tidak dapat swap saat offline',
     balanceLoadFailed: 'Gagal memuat saldo',
     paymentCompleted: '{{amount}} pembayaran selesai',
