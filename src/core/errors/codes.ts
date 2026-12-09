@@ -76,6 +76,9 @@ export type ErrorCode =
   | 'AUTH_FAILED'
   // Support
   | 'SUPPORT_TICKET_RESOLVED'
+  // Onchain
+  | 'ONCHAIN_RECEIVE_UNSUPPORTED'
+  | 'ONCHAIN_RECEIVE_INVALID_AMOUNT'
   // Base
   | 'NETWORK_ERROR'
   | 'TIMEOUT'
