@@ -62,7 +62,7 @@ export { flattenSdkAmount as flattenAmount } from '@/core/domain/amount'
 
 // ─── Helpers ───
 
-async function ensureMintTrusted(
+export async function ensureMintTrusted(
   manager: Awaited<ReturnType<typeof getCocoManager>>,
   mintUrl: string,
 ): Promise<void> {

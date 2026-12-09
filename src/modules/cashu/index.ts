@@ -48,3 +48,31 @@ export {
   recoverLegacySendTokens,
 } from './internal/cashu-recovery'
 export { redeemPendingReceivedTokens } from './internal/offline-token-recovery'
+
+// Onchain receive gateway — composition supplies sha256 and the allowed networks
+import { CashuOnchainDepositAdapter } from './adapters/cashu-onchain-deposit.adapter'
+import type { CashuOnchainDepositAdapterDeps } from './adapters/cashu-onchain-deposit.adapter'
+import {
+  claimOnchainQuote,
+  createOnchainQuote,
+  isOnchainReceiveSupported,
+  listOnchainClaims,
+  listOnchainQuotes,
+  onOnchainClaimed,
+} from './internal/cashu-onchain-deposit'
+
+export function createCashuOnchainDepositGateway(
+  deps: CashuOnchainDepositAdapterDeps,
+): CashuOnchainDepositAdapter {
+  return new CashuOnchainDepositAdapter(
+    {
+      isOnchainReceiveSupported,
+      createOnchainQuote,
+      listOnchainQuotes,
+      claimOnchainQuote,
+      listOnchainClaims,
+      onOnchainClaimed,
+    },
+    deps,
+  )
+}

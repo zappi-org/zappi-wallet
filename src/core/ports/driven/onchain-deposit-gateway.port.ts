@@ -4,8 +4,12 @@ import type { OnchainDepositAddress, OnchainDepositClaim } from '@/core/domain/o
  * Driven port: the backend that hands out onchain deposit addresses and reports claims.
  *
  * `OnchainDepositAddress.address` is always the bare canonical address — never a URI,
- * never a request string with query params. The implementation owns persistence of
- * its address records.
+ * never a request string with query params. Addresses are read from records the backend
+ * already persists: there is no separate address store. `createdAt` is the backend's last
+ * observation time, not the creation time.
+ *
+ * The backend's quote list may include quotes of mints the app no longer trusts; callers
+ * rely on `isSupported` for support/unknown-mint handling.
  */
 export interface OnchainDepositGateway {
   /** True when the account can receive onchain deposits. */
@@ -24,8 +28,8 @@ export interface OnchainDepositGateway {
   /**
    * Called once per completed claim; returns an unsubscribe function.
    *
-   * `OnchainDepositClaim.depositId` is stable per claim (derived from the backend
-   * operation id, the same value on every delivery) and is the ONLY dedupe key.
+   * `OnchainDepositClaim.depositId` is stable per claim (the backend operation id,
+   * the same value on every delivery) and is the ONLY dedupe key.
    */
   onClaimed(handler: (claim: OnchainDepositClaim) => void): () => void
 }
