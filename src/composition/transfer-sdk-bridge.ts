@@ -4,7 +4,7 @@
  * Wires Coco SDK push events to TransferLifecycleService state transitions,
  * replacing TLS's periodic polling with push to eliminate network calls.
  *
- * - melt-quote:paid     → bolt11 send transfer  → settled
+ * - melt-quote:updated  → bolt11 send transfer  → settled (only on state PAID)
  * - melt-op:finalized   → bolt11 send transfer  → settled (double-net with paid — idempotent)
  * - melt-op:rolled-back → bolt11 send transfer  → failed  (without this bridge, a
  *                         live-session melt failure never reaches the UI and stays
@@ -42,26 +42,42 @@ export function connectTransferSdkBridge(
   // Note: manager.on events don't distinguish transport — they fire for WSS push
   // or Coco's internal polling (20s/5s) alike. 'coco_push_received' indicates the
   // Coco event pipeline is alive, not proof of WSS alone.
-  const unsubMeltPaid = manager.on('melt-quote:paid', async ({ quoteId }) => {
-    incrementNetCounter('coco_push_received')
+  // SDK 2.0 replaces the one-shot 'melt-quote:paid' with 'melt-quote:updated'
+  // (fires on remote quote changes), and an ordinary send can finalize the melt
+  // op without ever observing the quote as PAID. Both events share one dedupe set
+  // keyed by mintUrl+quoteId, so settlement and the push counter happen once.
+  const countedMeltKeys = new Set<string>()
+  const settledMeltKeys = new Set<string>()
+  const meltPaidKey = (mintUrl: string, quoteId: string) => `${mintUrl}\u0000${quoteId}`
+  const handleMeltPaid = async (mintUrl: string, quoteId: string, source: string) => {
+    const key = meltPaidKey(mintUrl, quoteId)
+    if (settledMeltKeys.has(key)) return
+    // Count at most once, but only mark settled after a transfer actually matched;
+    // a no-match leaves the key open so the sibling event can still settle it.
+    if (!countedMeltKeys.has(key)) {
+      countedMeltKeys.add(key)
+      incrementNetCounter('coco_push_received')
+    }
     try {
       const resolved = await transferLifecycle.resolveByOperationRef(quoteId, 'settled')
-      logResolution('melt-quote:paid', quoteId, resolved)
+      if (resolved) settledMeltKeys.add(key)
+      logResolution(source, quoteId, resolved)
     } catch (err) {
-      console.error('[TransferSdkBridge] melt-quote:paid error:', err)
+      console.error(`[TransferSdkBridge] ${source} error:`, err)
     }
+  }
+
+  const unsubMeltPaid = manager.on('melt-quote:updated', async ({ mintUrl, quoteId, quote }) => {
+    if (quote.state !== 'PAID') return
+    await handleMeltPaid(mintUrl, quoteId, 'melt-quote:paid')
   })
 
-  // Double-net for when melt-quote:paid didn't arrive (resolve is idempotent).
-  // No counter increment: this settlement was already counted at paid, and
-  // double-counting would inflate the counter.
-  const unsubMeltOpFinalized = manager.on('melt-op:finalized', async ({ operationId }) => {
-    try {
-      const resolved = await transferLifecycle.resolveByOperationRef(operationId, 'settled')
-      logResolution('melt-op:finalized', operationId, resolved)
-    } catch (err) {
-      console.error('[TransferSdkBridge] melt-op:finalized error:', err)
-    }
+  // Double-net for when the paid quote update never arrives (resolve + counter
+  // are idempotent through the shared key).
+  const unsubMeltOpFinalized = manager.on('melt-op:finalized', async ({ mintUrl, operation }) => {
+    const quoteId = operation.quoteId
+    if (!quoteId) return
+    await handleMeltPaid(mintUrl, quoteId, 'melt-op:finalized')
   })
 
   // Melt failure (rollback) — the only push path that gets failures to the UI in a live session.
@@ -121,7 +137,7 @@ export function connectTransferSdkBridge(
     unsubSendRolledBack,
     unsubMintOpFinalized,
   ]
-  log('Connected (melt-quote:paid, melt-op:finalized, melt-op:rolled-back, send:finalized, send:rolled-back, mint-op:finalized)')
+  log('Connected (melt-quote:updated, melt-op:finalized, melt-op:rolled-back, send:finalized, send:rolled-back, mint-op:finalized)')
 
   return disconnectTransferSdkBridge
 }

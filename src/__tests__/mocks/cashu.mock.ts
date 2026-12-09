@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import type { Proof, MintQuoteState, MeltQuoteState } from '@cashu/cashu-ts'
+import { Amount, type Proof, type MintQuoteState, type MeltQuoteState } from '@cashu/cashu-ts'
 
 /**
  * Mock proof factory
@@ -7,7 +7,7 @@ import type { Proof, MintQuoteState, MeltQuoteState } from '@cashu/cashu-ts'
 export function createMockProof(overrides: Partial<Proof> = {}): Proof {
   return {
     id: overrides.id ?? 'mock-keyset-id',
-    amount: overrides.amount ?? 100,
+    amount: overrides.amount ?? Amount.from(100),
     secret: overrides.secret ?? 'mock-secret-' + Math.random().toString(36).slice(2),
     C: overrides.C ?? 'mock-C-value',
     ...overrides,
@@ -18,7 +18,7 @@ export function createMockProof(overrides: Partial<Proof> = {}): Proof {
  * Mock proofs array
  */
 export function createMockProofs(amounts: number[]): Proof[] {
-  return amounts.map((amount) => createMockProof({ amount }))
+  return amounts.map((amount) => createMockProof({ amount: Amount.from(amount) }))
 }
 
 /**

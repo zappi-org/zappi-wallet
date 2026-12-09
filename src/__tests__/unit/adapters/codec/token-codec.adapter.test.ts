@@ -11,6 +11,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { encode as cborEncode } from 'cbor-x'
+import { Amount, PaymentRequest } from '@cashu/cashu-ts'
 import { TokenCodecAdapter } from '@/adapters/codec/token-codec.adapter'
 import { amount } from '@/core/domain/amount'
 
@@ -191,5 +192,35 @@ describe('TokenCodecAdapter', () => {
     } finally {
       errorSpy.mockRestore()
     }
+  })
+
+  // ─── SDK Amount boundary (cashu-ts 5 → plain numbers) ───
+
+  const proof = (n: number) => ({ id: '009a1f293253e41e', amount: n, secret: 's', C: `02${'ab'.repeat(32)}` })
+
+  it('encodeCashuToken round-trips plain-number proofs through SDK Amount', () => {
+    const token = codec.encodeCashuToken({ mint: 'https://mint.example.com', proofs: [proof(8), proof(2)], unit: 'sat' })
+    expect(codec.inspectCashuToken(token).amount).toEqual(amount(10, 'sat'))
+  })
+
+  it('encodeCashuToken throws for a proof amount above Number.MAX_SAFE_INTEGER', () => {
+    expect(() =>
+      codec.encodeCashuToken({ mint: 'https://mint.example.com', proofs: [proof(Number.MAX_SAFE_INTEGER + 2)], unit: 'sat' }),
+    ).toThrow(/MAX_SAFE_INTEGER|safe integer/)
+  })
+
+  it('decodePaymentRequest returns a plain-number amount (and undefined when absent)', () => {
+    const withAmount = new PaymentRequest([], 'req-1', Amount.from(21), 'sat', ['https://m']).toEncodedRequest()
+    const decoded = codec.decodePaymentRequest(withAmount)
+    expect(decoded.amount).toBe(21)
+    expect(typeof decoded.amount).toBe('number')
+
+    const noAmount = new PaymentRequest([], 'req-2', undefined, 'sat', ['https://m']).toEncodedRequest()
+    expect(codec.decodePaymentRequest(noAmount).amount).toBeUndefined()
+  })
+
+  it('decodePaymentRequest throws for an amount above Number.MAX_SAFE_INTEGER', () => {
+    const huge = new PaymentRequest([], 'req-3', Amount.from(2n ** 60n), 'sat', ['https://m']).toEncodedRequest()
+    expect(() => codec.decodePaymentRequest(huge)).toThrow(/MAX_SAFE_INTEGER|safe integer/)
   })
 })

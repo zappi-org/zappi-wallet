@@ -15,6 +15,7 @@
  * fresh module instance via vi.resetModules + dynamic import.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Amount } from '@cashu/coco-core'
 import type { OperationMap } from '@/core/ports/driven/operation-map.port'
 import type { TransactionRepository } from '@/core/ports/driven/transaction.repository.port'
 import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime'
@@ -190,7 +191,7 @@ describe('connectMintQuoteObserver', () => {
   })
 
   type FinalizedHandler = (event: {
-    operation: { state: string; quoteId: string; amount: number; request?: string }
+    operation: { state: string; quoteId: string; amount: Amount; request?: string }
     mintUrl: string
   }) => Promise<void>
 
@@ -212,7 +213,7 @@ describe('connectMintQuoteObserver', () => {
     observer.connectMintQuoteObserver(manager)
 
     await handlers['mint-op:finalized']({
-      operation: { state: 'finalized', quoteId: 'quote-live', amount: 5, request: 'lnbc-x' },
+      operation: { state: 'finalized', quoteId: 'quote-live', amount: Amount.from(5), request: 'lnbc-x' },
       mintUrl: 'https://mint.example.com',
     })
 
@@ -229,12 +230,32 @@ describe('connectMintQuoteObserver', () => {
     markQuoteAsSwap('quote-swap')
     try {
       await handlers['mint-op:finalized']({
-        operation: { state: 'finalized', quoteId: 'quote-swap', amount: 5 },
+        operation: { state: 'finalized', quoteId: 'quote-swap', amount: Amount.from(5) },
         mintUrl: 'https://mint.example.com',
       })
       expect(legacyRepoMock.save).not.toHaveBeenCalled()
     } finally {
       unmarkQuoteAsSwap('quote-swap')
+    }
+  })
+
+  it('rejects an amount above Number.MAX_SAFE_INTEGER instead of recording it', async () => {
+    const { observer } = await load()
+    const { manager, handlers } = makeManager()
+    observer.connectMintQuoteObserver(manager)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await handlers['mint-op:finalized']({
+        operation: { state: 'finalized', quoteId: 'quote-huge', amount: Amount.from(2n ** 60n) },
+        mintUrl: 'https://mint.example.com',
+      })
+      expect(legacyRepoMock.save).not.toHaveBeenCalled()
+      expect(errorSpy).toHaveBeenCalledWith(
+        '[MintQuoteObserver] Failed to record transaction:',
+        expect.objectContaining({ message: expect.stringMatching(/MAX_SAFE_INTEGER|safe integer/) }),
+      )
+    } finally {
+      errorSpy.mockRestore()
     }
   })
 
@@ -244,7 +265,7 @@ describe('connectMintQuoteObserver', () => {
     observer.connectMintQuoteObserver(manager)
 
     await handlers['mint-op:finalized']({
-      operation: { state: 'pending', quoteId: 'quote-p', amount: 5 },
+      operation: { state: 'pending', quoteId: 'quote-p', amount: Amount.from(5) },
       mintUrl: 'https://mint.example.com',
     })
 
@@ -261,7 +282,7 @@ describe('connectMintQuoteObserver', () => {
     try {
       await expect(
         handlers['mint-op:finalized']({
-          operation: { state: 'finalized', quoteId: 'quote-err', amount: 5 },
+          operation: { state: 'finalized', quoteId: 'quote-err', amount: Amount.from(5) },
           mintUrl: 'https://mint.example.com',
         }),
       ).resolves.toBeUndefined()
