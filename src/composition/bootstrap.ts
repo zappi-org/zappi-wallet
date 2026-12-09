@@ -57,11 +57,11 @@ import type {
 import type { Result } from "@/core/domain/result";
 import type { BaseError } from "@/core/errors";
 
-export type RouteResult = Result<RouteExecutionResult, BaseError>;
+type RouteResult = Result<RouteExecutionResult, BaseError>;
 
 // ─── Bootstrap Input ───
 
-export interface BootstrapDeps {
+interface BootstrapDeps {
   /** Nostr private key (hex) — available after unlock */
   nostrPrivateKeyHex: string;
   /** BIP-39 seed — used only to derive the support key; never stored */

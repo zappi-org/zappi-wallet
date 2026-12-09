@@ -1,7 +1,7 @@
 import type { CashuRequestTransport, ParsedCashuRequest } from '@/core/domain/input-types'
 import type { CashuTokenInspection, DecodedInvoice, TokenCodec } from '@/core/ports/driven/token-codec.port'
 import type { Unit } from '@/core/domain/amount'
-import { amount as createAmount } from '@/core/domain/amount'
+import { amount as createAmount, flattenSdkAmount } from '@/core/domain/amount'
 import {
   Amount,
   getEncodedToken,
@@ -13,15 +13,6 @@ import { decode as decodeBolt11Raw } from 'light-bolt11-decoder'
 
 interface CborProof { a: number }
 interface CborEntry { p: CborProof[] }
-
-/** Flatten an SDK Amount at the boundary; keep port/domain signatures as number. */
-function toSafeNumber(amount: Amount): number {
-  const value = amount.toNumber()
-  if (!Number.isSafeInteger(value)) {
-    throw new Error(`Amount ${value} exceeds the safe integer range`)
-  }
-  return value
-}
 
 export class TokenCodecAdapter implements TokenCodec {
   // ─── Bolt11 ───
@@ -186,7 +177,7 @@ export class TokenCodecAdapter implements TokenCodec {
 
     return {
       id: cashuReq.id ?? '',
-      amount: cashuReq.amount === undefined ? undefined : toSafeNumber(cashuReq.amount),
+      amount: cashuReq.amount === undefined ? undefined : flattenSdkAmount(cashuReq.amount),
       unit: cashuReq.unit ?? 'sat',
       mints: cashuReq.mints ?? [],
       singleUse: cashuReq.singleUse,

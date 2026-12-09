@@ -12,6 +12,20 @@ let managerInstance: Manager | null = null
 let initPromise: Promise<Manager> | null = null
 let reposInstance: IndexedDbRepositories | null = null
 
+const COCO_DB_NAME = 'zappi-coco-wallet'
+
+const COCO_MINT_URL_STORES = [
+  'coco_cashu_keysets',
+  'coco_cashu_proofs',
+  'coco_cashu_canonical_mint_quotes',
+  'coco_cashu_mint_quotes',
+  'coco_cashu_melt_quotes',
+  'coco_cashu_send_operations',
+  'coco_cashu_melt_operations',
+  'coco_cashu_mint_operations',
+  'coco_cashu_receive_operations',
+] as const
+
 const COCO_MINT_SCOPED_STORES = [
   'coco_cashu_mints',
   'coco_cashu_keysets',
@@ -35,7 +49,7 @@ export async function getCocoManager(): Promise<Manager> {
 }
 
 async function initializeManager(): Promise<Manager> {
-  const repos = new IndexedDbRepositories({ name: 'zappi-coco-wallet' })
+  const repos = new IndexedDbRepositories({ name: COCO_DB_NAME })
   reposInstance = repos
 
   try {
@@ -96,7 +110,7 @@ export async function deleteCocoData(opts?: { timeoutMs?: number }): Promise<voi
     const timer = setTimeout(() => {
       reject(new Error(`Coco DB delete timed out after ${timeoutMs}ms (blocked by another connection?)`))
     }, timeoutMs)
-    const request = indexedDB.deleteDatabase('zappi-coco-wallet')
+    const request = indexedDB.deleteDatabase(COCO_DB_NAME)
     request.onsuccess = () => {
       clearTimeout(timer)
       logger.info('Database deleted')
@@ -238,16 +252,8 @@ export async function removeMintFromCoco(mintUrl: string): Promise<void> {
   await reposInstance.db.runTransaction('rw', [...COCO_MINT_SCOPED_STORES], async (tx) => {
     await Promise.all([
       tx.table('coco_cashu_mints').delete(normalizedMintUrl),
-      tx.table('coco_cashu_keysets').where('mintUrl').equals(normalizedMintUrl).delete(),
       tx.table('coco_cashu_counters').where('[mintUrl+keysetId]').between([normalizedMintUrl, ''], [normalizedMintUrl, '\uffff']).delete(),
-      tx.table('coco_cashu_proofs').where('mintUrl').equals(normalizedMintUrl).delete(),
-      tx.table('coco_cashu_canonical_mint_quotes').where('mintUrl').equals(normalizedMintUrl).delete(),
-      tx.table('coco_cashu_mint_quotes').where('mintUrl').equals(normalizedMintUrl).delete(),
-      tx.table('coco_cashu_melt_quotes').where('mintUrl').equals(normalizedMintUrl).delete(),
-      tx.table('coco_cashu_send_operations').where('mintUrl').equals(normalizedMintUrl).delete(),
-      tx.table('coco_cashu_melt_operations').where('mintUrl').equals(normalizedMintUrl).delete(),
-      tx.table('coco_cashu_mint_operations').where('mintUrl').equals(normalizedMintUrl).delete(),
-      tx.table('coco_cashu_receive_operations').where('mintUrl').equals(normalizedMintUrl).delete(),
+      ...COCO_MINT_URL_STORES.map((name) => tx.table(name).where('mintUrl').equals(normalizedMintUrl).delete()),
       tx.table('coco_cashu_auth_sessions').delete(normalizedMintUrl),
     ])
   })

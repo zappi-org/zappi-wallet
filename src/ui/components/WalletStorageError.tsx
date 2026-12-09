@@ -2,6 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/ui/components/common/Button'
 import { TEST_IDS } from '@/ui/lib/test-ids'
 
+const FOCUS_RING = 'w-full focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2'
+
 export interface WalletStorageErrorProps {
   onRetry: () => void
   onContact: () => void
@@ -33,7 +35,7 @@ export function WalletStorageError({ onRetry, onContact, retrying = false }: Wal
         <div className="mt-4 flex flex-col gap-3 w-full">
           <Button
             size="lg"
-            className="w-full focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2"
+            className={FOCUS_RING}
             onClick={onRetry}
             disabled={retrying}
             data-testid={TEST_IDS.walletStorageError.retry}
@@ -43,7 +45,7 @@ export function WalletStorageError({ onRetry, onContact, retrying = false }: Wal
           <Button
             variant="secondary"
             size="lg"
-            className="w-full focus-visible:ring-2 focus-visible:ring-accent-primary focus-visible:ring-offset-2"
+            className={FOCUS_RING}
             onClick={onContact}
             data-testid={TEST_IDS.walletStorageError.contact}
           >

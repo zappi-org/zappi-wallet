@@ -34,3 +34,12 @@ export function isZero(a: Amount): boolean {
 export function toNumber(a: Amount): number {
   return Number(a.value)
 }
+
+/** Flatten an SDK Amount at the boundary; safe-or-throw keeps domain signatures numbers. */
+export function flattenSdkAmount(amount: { toNumber(): number }): number {
+  const value = amount.toNumber()
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`Amount ${value} exceeds the safe integer range`)
+  }
+  return value
+}

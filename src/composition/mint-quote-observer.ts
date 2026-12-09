@@ -15,6 +15,7 @@
  * 없으면(과도기) 기존대로 새 TX를 생성한다.
  */
 
+import { flattenSdkAmount } from '@/core/domain/amount'
 import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime';
 import type { OperationMap } from '@/core/ports/driven/operation-map.port';
 import type { TransactionRepository } from '@/core/ports/driven/transaction.repository.port';
@@ -23,16 +24,12 @@ import { useAppStore } from '@/store';
 import { broadcastSync } from '@/utils/cross-tab-sync';
 import { isSwapQuote } from '@/modules/cashu';
 
-/** Flatten an SDK Amount at the boundary; the transaction model stays plain numbers. */
-function toSafeNumber(amount: { toNumber(): number }): number {
-  const value = amount.toNumber();
-  if (!Number.isSafeInteger(value)) {
-    throw new Error(`Amount ${value} exceeds the safe integer range`);
-  }
-  return value;
-}
+let unsubscribe: (() => void) | null = null;
 
-let unsubscribers: (() => void)[] = [];
+function notifyTxChanged(): void {
+  useAppStore.getState().triggerTxRefresh();
+  broadcastSync('balance_changed');
+}
 
 // ─── Phase 5 주입 대상 ───
 let injectedOperationMap: OperationMap | null = null;
@@ -78,8 +75,7 @@ export async function recordLightningReceive(params: {
             metadata: { ...existingTx.metadata, bolt11: params.bolt11 },
           }),
         });
-        useAppStore.getState().triggerTxRefresh();
-        broadcastSync('balance_changed');
+        notifyTxChanged();
         return true;
       }
     }
@@ -106,8 +102,7 @@ export async function recordLightningReceive(params: {
     metadata: { quoteId: params.quoteId },
   });
 
-  useAppStore.getState().triggerTxRefresh();
-  broadcastSync('balance_changed');
+  notifyTxChanged();
   return true;
 }
 
@@ -130,7 +125,7 @@ export function connectMintQuoteObserver(manager: CashuRuntimeManager): void {
     }
 
     try {
-      const amount = toSafeNumber(operation.amount);
+      const amount = flattenSdkAmount(operation.amount);
       const recorded = await recordLightningReceive({
         quoteId: operation.quoteId,
         mintUrl,
@@ -145,7 +140,7 @@ export function connectMintQuoteObserver(manager: CashuRuntimeManager): void {
     }
   });
 
-  unsubscribers = [unsubRedeemed];
+  unsubscribe = unsubRedeemed;
   console.log('[MintQuoteObserver] Connected');
 }
 
@@ -153,8 +148,6 @@ export function connectMintQuoteObserver(manager: CashuRuntimeManager): void {
  * 이벤트 구독 해제
  */
 export function disconnectMintQuoteObserver(): void {
-  for (const unsub of unsubscribers) {
-    unsub();
-  }
-  unsubscribers = [];
+  unsubscribe?.();
+  unsubscribe = null;
 }

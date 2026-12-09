@@ -560,7 +560,7 @@ export default function MainApp() {
           if (firstFailure) serviceRegistry.diagnostics.recordDbUpgradeFailed()
           return
         }
-        // Non-storage failure: keep the pre-M4b behaviour (log, then continue).
+        // Non-storage failure: log and continue with the normal path.
       }
 
       if (cancelled) return

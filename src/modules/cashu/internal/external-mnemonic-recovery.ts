@@ -8,7 +8,7 @@ import {
   getEncodedToken,
   type Proof,
 } from '@cashu/cashu-ts'
-import { flattenAmount } from './cashu-backend'
+import { errorMessage, flattenAmount } from './cashu-backend'
 import type {
   ExternalMnemonicRecoveryPort,
   ExternalMnemonicRecoveryResult,
@@ -74,7 +74,7 @@ async function restoreMintTokens(
   }]
 }
 
-export class CashuExternalMnemonicRecovery implements ExternalMnemonicRecoveryPort {
+class CashuExternalMnemonicRecovery implements ExternalMnemonicRecoveryPort {
   async recoverTokens(params: {
     mnemonic: string
     mintUrls: string[]
@@ -106,7 +106,7 @@ export class CashuExternalMnemonicRecovery implements ExternalMnemonicRecoveryPo
       } catch (error) {
         failedMints.push({
           mintUrl,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
         })
       }
     }

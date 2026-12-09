@@ -11,40 +11,40 @@ import type { PendingOperationRepository } from '@/core/ports/driven/pending-ope
 import type { TransactionRepository } from '@/core/ports/driven/transaction.repository.port'
 import type { ReconcileReport } from '@/core/ports/driving/recovery-scheduler.usecase'
 import { getMintQuoteRemoteState } from '@cashu/coco-core'
-import { flattenAmount, mintAndReceive } from './cashu-backend'
+import { errorMessage, flattenAmount, mintAndReceive } from './cashu-backend'
 import { abandonMintQuote, getCocoManager } from './coco-sdk'
 import { cocoLogger as logger } from './logger'
 
 // ─── SDK interfaces (for DI — no direct Coco dependency) ───
 
-export interface MeltRecoveryOps {
+interface MeltRecoveryOps {
   listInFlight(): Promise<{ id: string; createdAt?: number }[]>
   refresh(id: string): Promise<{ state: string }>
   reclaim(id: string, reason: string): Promise<void>
 }
 
-export interface SendRecoveryOps {
+interface SendRecoveryOps {
   runRecovery(): Promise<void>
   get(operationId: string): Promise<{ state: string } | null>
 }
 
-export interface QuoteRecoveryOps {
+interface QuoteRecoveryOps {
   checkMintQuote(quoteId: string, mintUrl: string): Promise<{ state: string }>
   mintAndReceive(quoteId: string, mintUrl: string, amount: number): Promise<void>
 }
 
-export interface RecoverTokenFn {
+interface RecoverTokenFn {
   (token: string): Promise<{ amount: number }>
 }
 
 /** Look up mint op state from Coco's local repo (network 0) — reconcile-only */
-export interface MintOpLookup {
+interface MintOpLookup {
   (mintUrl: string, quoteId: string): Promise<{ state: string } | null>
 }
 
 // ─── Recovery deps ───
 
-export interface CashuRecoveryDeps {
+interface CashuRecoveryDeps {
   pendingOpRepo: PendingOperationRepository
   txRepo: TransactionRepository
   meltOps: MeltRecoveryOps
@@ -54,7 +54,8 @@ export interface CashuRecoveryDeps {
   activeMintUrls?: string[]
 }
 
-const MAX_AGE_MS = 24 * 60 * 60 * 1000
+const ONE_DAY_MS = 24 * 60 * 60 * 1000
+const MAX_AGE_MS = ONE_DAY_MS
 
 // ─── Melt Recovery ───
 
@@ -109,7 +110,7 @@ export async function recoverPendingMelts(
  * Marks the transaction DB settled/reclaimed from send-op local state.
  * sendOps.get reads the Coco repo, so network 0. A building block of reconcile().
  */
-export async function reconcileSendTokenOps(
+async function reconcileSendTokenOps(
   deps: Pick<CashuRecoveryDeps, 'pendingOpRepo' | 'txRepo'> & {
     sendOps: Pick<SendRecoveryOps, 'get'>
   },
@@ -235,7 +236,7 @@ export async function recoverLegacySendTokens(
       reclaimed++
     } catch (error) {
       const errorMsg = String(error).toLowerCase()
-      if (errorMsg.includes('already spent') || errorMsg.includes('token already spent')) {
+      if (errorMsg.includes('already spent')) {
         if (!existingTx) {
           await txRepo.save({
             id: pending.id,
@@ -358,7 +359,7 @@ export async function recoverPendingQuotes(
         failed++
       }
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error)
+      const errorMsg = errorMessage(error)
       if (errorMsg.includes('already issued')) {
         await txRepo.update(op.id, { status: 'settled', outcome: 'claimed', completedAt: now })
         recovered++
@@ -503,7 +504,7 @@ export async function reconcileCashu(
 
 // ─── Coco SDK Internal Stuck Mint Ops Cleanup ───
 
-const STALE_MINT_OP_MS = 24 * 60 * 60 * 1000
+const STALE_MINT_OP_MS = ONE_DAY_MS
 
 /**
  * Cleans up pending mint operations stuck inside the Coco SDK.
