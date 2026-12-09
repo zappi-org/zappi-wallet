@@ -26,6 +26,7 @@ import {
   startNetCounterFlusher,
 } from "@/adapters/telemetry/net-counters";
 import { broadcastSync, getBroadcastChannel } from "@/utils/cross-tab-sync";
+import { tagStorageInitError } from "./storage-init-error";
 import { DEFAULT_RELAYS, STORAGE_KEYS } from "@/core/constants";
 
 // ─── Store (composition-root access only) ───
@@ -172,9 +173,14 @@ export function createLifecycle(deps: {
       transferSweepWiringStop = null;
     };
   };
-  const activate = async () => {
+  // Survives activate()'s memo being cleared on retry; keyed per manager instance.
+  const observersAttachedManagers = new WeakSet<object>();
+
+  const runActivate = async () => {
     if (disposed) return;
-    const manager = await getCashuRuntimeManager();
+    const manager = await getCashuRuntimeManager().catch((error) => {
+      throw tagStorageInitError(error);
+    });
     if (disposed) return;
 
     // Start the aggregate-counter flush interval — once only, even on re-invocation
@@ -232,31 +238,34 @@ export function createLifecycle(deps: {
     if (disposed) return;
     injectDependencies(operationMap, txRepo);
 
-    // Mint quote observer (mint-op:finalized → Transaction DB record)
-    const { connectMintQuoteObserver } = await import(
-      "@/composition/mint-quote-observer"
-    );
-    if (disposed) return;
-    connectMintQuoteObserver(manager);
+    if (!observersAttachedManagers.has(manager)) {
+      // Mint quote observer (mint-op:finalized → Transaction DB record)
+      const { connectMintQuoteObserver } = await import(
+        "@/composition/mint-quote-observer"
+      );
+      if (disposed) return;
+      connectMintQuoteObserver(manager);
 
-    // Connect the send token observer (shares bootstrap's manager instance)
-    const { connectSendTokenObserver } = await import(
-      "@/composition/send-token-observer"
-    );
-    if (disposed) return;
-    connectSendTokenObserver(manager, {
-      operationMap,
-      lifecycle: getReclaim(),
-    });
+      // Connect the send token observer (shares bootstrap's manager instance)
+      const { connectSendTokenObserver } = await import(
+        "@/composition/send-token-observer"
+      );
+      if (disposed) return;
+      connectSendTokenObserver(manager, {
+        operationMap,
+        lifecycle: getReclaim(),
+      });
 
-    // Transfer SDK Bridge: Coco push events → TLS transfer resolution
-    const { connectTransferSdkBridge } = await import(
-      "@/composition/transfer-sdk-bridge"
-    );
-    if (disposed) return;
-    connectTransferSdkBridge(manager, transferLifecycle);
+      // Transfer SDK Bridge: Coco push events → TLS transfer resolution
+      const { connectTransferSdkBridge } = await import(
+        "@/composition/transfer-sdk-bridge"
+      );
+      if (disposed) return;
+      connectTransferSdkBridge(manager, transferLifecycle);
 
-    connectCocoEventBridge(manager, eventBus);
+      connectCocoEventBridge(manager, eventBus);
+      observersAttachedManagers.add(manager);
+    }
 
     await enableCashuWatchers();
     if (disposed) return;
@@ -288,6 +297,18 @@ export function createLifecycle(deps: {
         sweepStalePreparedOps().catch(console.error);
       })
       .catch(() => {});
+  };
+
+  let activationPromise: Promise<void> | null = null;
+
+  const activate = (): Promise<void> => {
+    if (disposed) return Promise.resolve();
+    if (activationPromise) return activationPromise;
+    activationPromise = runActivate().catch((error) => {
+      activationPromise = null;
+      throw error;
+    });
+    return activationPromise;
   };
 
   const onResume = async () => {

@@ -1,0 +1,203 @@
+/** createLifecycle().activate(): storage-init tagging and activation memoization. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Dexie from 'dexie'
+import { createLifecycle } from '@/composition/bootstrap-lifecycle'
+import { isStorageInitFailure } from '@/utils/classify-storage-error'
+
+const runtime = vi.hoisted(() => ({
+  getCashuRuntimeManager: vi.fn(),
+  resumeCashuSubscriptions: vi.fn(),
+  enableCashuWatchers: vi.fn(),
+  pauseCashuSubscriptions: vi.fn(),
+  recheckCashuPendingMintQuotes: vi.fn(),
+}))
+const observers = vi.hoisted(() => ({
+  injectDependencies: vi.fn(),
+  connectMintQuoteObserver: vi.fn(),
+  connectSendTokenObserver: vi.fn(),
+  connectTransferSdkBridge: vi.fn(),
+  connectCocoEventBridge: vi.fn(),
+}))
+vi.mock('@/modules/cashu/cashu-runtime', () => runtime)
+vi.mock('@/modules/cashu/internal/cashu-recovery', () => ({
+  cleanAndRecoverStaleMintOps: vi.fn().mockResolvedValue(undefined),
+  sweepStalePreparedOps: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock('@/adapters/telemetry/net-counters', () => ({
+  startNetCounterFlusher: vi.fn(() => vi.fn()),
+  flushNetCounters: vi.fn(),
+}))
+vi.mock('@/composition/exchange-rate', () => ({ exchangeRateService: { refreshIfStale: vi.fn() } }))
+vi.mock('@/composition/mint-quote-observer', () => ({
+  injectDependencies: observers.injectDependencies,
+  connectMintQuoteObserver: observers.connectMintQuoteObserver,
+}))
+vi.mock('@/composition/send-token-observer', () => ({ connectSendTokenObserver: observers.connectSendTokenObserver }))
+vi.mock('@/composition/transfer-sdk-bridge', () => ({ connectTransferSdkBridge: observers.connectTransferSdkBridge }))
+vi.mock('@/composition/coco-event-bridge', () => ({ connectCocoEventBridge: observers.connectCocoEventBridge }))
+
+function harness() {
+  const watcher = { start: vi.fn().mockResolvedValue(undefined), stop: vi.fn(), waitForIdle: vi.fn().mockResolvedValue(undefined) }
+  const incoming = { start: vi.fn(), stop: vi.fn() }
+  const transfers = {
+    stopPolling: vi.fn(), stopStuckSweep: vi.fn(), startPolling: vi.fn(), startStuckSweep: vi.fn(),
+    recoverTransfers: vi.fn().mockResolvedValue(undefined), ensureSweepScheduled: vi.fn(),
+  }
+  const gateway = { disconnect: vi.fn().mockResolvedValue(undefined), connect: vi.fn().mockResolvedValue(undefined) }
+  const lifecycle = createLifecycle({
+    nostrPrivateKeyHex: '1'.repeat(64),
+    killSwitches: {},
+    eventBus: { on: vi.fn(() => vi.fn()) },
+    operationMap: {},
+    txRepo: {},
+    incomingReviewQueue: { listAll: vi.fn().mockResolvedValue([]) },
+    getNpubcashWatcher: () => watcher,
+    getNostrIncomingWatcher: () => incoming,
+    getReclaim: () => ({}),
+    getMintHealth: () => ({ checkAllMints: vi.fn() }),
+    transferLifecycle: transfers,
+    nostrGateway: gateway,
+  } as unknown as Parameters<typeof createLifecycle>[0])
+  return { lifecycle }
+}
+
+describe('lifecycle activate()', () => {
+  beforeEach(() => {
+    runtime.getCashuRuntimeManager.mockReset().mockResolvedValue({})
+    runtime.enableCashuWatchers.mockReset().mockResolvedValue(undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+  })
+
+  it('manager rejection -> tagged storage-init failure with the original as cause', async () => {
+    const original = Object.assign(new Error('closed'), { name: 'DatabaseClosedError' })
+    runtime.getCashuRuntimeManager.mockRejectedValueOnce(original)
+    const err = await harness().lifecycle.activate().catch((e) => e)
+    expect(isStorageInitFailure(err)).toBe(true)
+    expect(err.cause).toBe(original)
+  })
+
+  it('a later step rejecting is NOT tagged', async () => {
+    const boom = new Error('watchers failed')
+    runtime.enableCashuWatchers.mockRejectedValueOnce(boom)
+    const err = await harness().lifecycle.activate().catch((e) => e)
+    expect(err).toBe(boom)
+    expect(isStorageInitFailure(err)).toBe(false)
+  })
+
+  it('concurrent calls share one promise and attach observers once', async () => {
+    let release!: (m: object) => void
+    runtime.getCashuRuntimeManager.mockImplementationOnce(() => new Promise((r) => { release = r }))
+    const { lifecycle } = harness()
+    const a = lifecycle.activate()
+    const b = lifecycle.activate()
+    expect(b).toBe(a)
+    release({})
+    await a
+    expect(runtime.getCashuRuntimeManager).toHaveBeenCalledTimes(1)
+    expect(observers.connectMintQuoteObserver).toHaveBeenCalledTimes(1)
+    expect(observers.connectSendTokenObserver).toHaveBeenCalledTimes(1)
+    expect(observers.connectTransferSdkBridge).toHaveBeenCalledTimes(1)
+    expect(observers.connectCocoEventBridge).toHaveBeenCalledTimes(1)
+  })
+
+  it('after success a second call returns the memoized promise without re-attaching', async () => {
+    const { lifecycle } = harness()
+    const a = lifecycle.activate()
+    await a
+    expect(lifecycle.activate()).toBe(a)
+    await a
+    expect(runtime.getCashuRuntimeManager).toHaveBeenCalledTimes(1)
+    expect(observers.connectCocoEventBridge).toHaveBeenCalledTimes(1)
+  })
+
+  it('after a rejection a later call runs again (memo cleared)', async () => {
+    runtime.getCashuRuntimeManager.mockRejectedValueOnce(new Error('first'))
+    const { lifecycle } = harness()
+    const first = lifecycle.activate()
+    await expect(first).rejects.toBeDefined()
+    const second = lifecycle.activate()
+    expect(second).not.toBe(first)
+    await second
+    expect(runtime.getCashuRuntimeManager).toHaveBeenCalledTimes(2)
+    expect(observers.connectCocoEventBridge).toHaveBeenCalledTimes(1)
+  })
+
+  describe('observer attachment survives the activation memo being cleared', () => {
+    const attached = () => [
+      observers.connectMintQuoteObserver,
+      observers.connectSendTokenObserver,
+      observers.connectTransferSdkBridge,
+      observers.connectCocoEventBridge,
+    ]
+
+    it('watchers fail with a real DatabaseClosedError, retry on the SAME manager: observers attached once, watchers ran twice', async () => {
+      const manager = {}
+      runtime.getCashuRuntimeManager.mockResolvedValue(manager)
+      runtime.enableCashuWatchers
+        .mockRejectedValueOnce(new Dexie.DatabaseClosedError())
+        .mockResolvedValueOnce(undefined)
+      const { lifecycle } = harness()
+
+      const first = await lifecycle.activate().catch((e) => e)
+      expect(first.name).toBe('DatabaseClosedError')
+      expect(isStorageInitFailure(first)).toBe(false)
+      await lifecycle.activate()
+
+      for (const connect of attached()) expect(connect).toHaveBeenCalledTimes(1)
+      expect(runtime.enableCashuWatchers).toHaveBeenCalledTimes(2)
+    })
+
+    it('a different manager instance on a later run attaches all four again', async () => {
+      const m1 = { id: 1 }
+      const m2 = { id: 2 }
+      runtime.getCashuRuntimeManager.mockResolvedValueOnce(m1).mockResolvedValueOnce(m2)
+      runtime.enableCashuWatchers.mockRejectedValueOnce(new Dexie.DatabaseClosedError()).mockResolvedValue(undefined)
+      const { lifecycle } = harness()
+
+      await lifecycle.activate().catch(() => {})
+      await lifecycle.activate()
+
+      for (const connect of attached()) {
+        expect(connect).toHaveBeenCalledTimes(2)
+        expect(connect.mock.calls[0][0]).toBe(m1)
+        expect(connect.mock.calls[1][0]).toBe(m2)
+      }
+    })
+
+    it('a connect throwing midway leaves the manager unmarked: the retry attaches all four', async () => {
+      const manager = {}
+      runtime.getCashuRuntimeManager.mockResolvedValue(manager)
+      observers.connectSendTokenObserver.mockImplementationOnce(() => { throw new Error('connect failed') })
+      const { lifecycle } = harness()
+
+      await expect(lifecycle.activate()).rejects.toThrow('connect failed')
+      // Documented partial state: only the mint-quote observer had attached when it threw.
+      expect(observers.connectMintQuoteObserver).toHaveBeenCalledTimes(1)
+      expect(observers.connectTransferSdkBridge).not.toHaveBeenCalled()
+      expect(observers.connectCocoEventBridge).not.toHaveBeenCalled()
+
+      await lifecycle.activate()
+      // Retry re-runs all four (the real mint-quote/send-token/transfer connects call their
+      // own disconnect first, so re-attaching is idempotent; the mocks here only count calls).
+      expect(observers.connectMintQuoteObserver).toHaveBeenCalledTimes(2)
+      expect(observers.connectSendTokenObserver).toHaveBeenCalledTimes(2)
+      expect(observers.connectTransferSdkBridge).toHaveBeenCalledTimes(1)
+      expect(observers.connectCocoEventBridge).toHaveBeenCalledTimes(1)
+    })
+
+    it('a non-storage first-await failure is still tagged storageInit (fail-closed product decision)', async () => {
+      // Pins the current decision: ANY rejection of the first getCashuRuntimeManager() await,
+      // even a locked-wallet seed error, is surfaced as a wallet-storage failure.
+      const original = new Error('Seed not available: wallet must be unlocked first')
+      runtime.getCashuRuntimeManager.mockRejectedValueOnce(original)
+      const err = await harness().lifecycle.activate().catch((e) => e)
+      expect(isStorageInitFailure(err)).toBe(true)
+      expect(err.cause).toBe(original)
+    })
+  })
+})

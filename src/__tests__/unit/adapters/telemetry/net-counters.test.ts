@@ -73,3 +73,14 @@ describe('net-counters', () => {
     expect(peekPendingNetCounters().size).toBe(0)
   })
 })
+
+describe('coco_db_upgrade_failed counter', () => {
+  it('is a known counter name and increments', async () => {
+    const { NET_COUNTER_NAMES } = await import('@/adapters/telemetry/net-counters')
+    expect(NET_COUNTER_NAMES).toContain('coco_db_upgrade_failed')
+    const before = peekPendingNetCounters().get('coco_db_upgrade_failed') ?? 0
+    incrementNetCounter('coco_db_upgrade_failed')
+    expect(peekPendingNetCounters().get('coco_db_upgrade_failed')).toBe(before + 1)
+    await flushNetCounters()
+  })
+})

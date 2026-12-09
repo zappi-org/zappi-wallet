@@ -38,19 +38,31 @@ async function initializeManager(): Promise<Manager> {
   const repos = new IndexedDbRepositories({ name: 'zappi-coco-wallet' })
   reposInstance = repos
 
-  const manager = await initializeCoco({
-    repo: repos,
-    seedGetter: getSeed,
-    logger,
-    watchers: {
-      mintOperationWatcher: { disabled: true },
-      proofStateWatcher: { disabled: true },
-    },
-  })
+  try {
+    const manager = await initializeCoco({
+      repo: repos,
+      seedGetter: getSeed,
+      logger,
+      watchers: {
+        mintOperationWatcher: { disabled: true },
+        proofStateWatcher: { disabled: true },
+      },
+    })
 
-  managerInstance = manager
-  logger.info('Manager initialized (watchers pending — call enableWatchers() after unlock)')
-  return manager
+    managerInstance = manager
+    logger.info('Manager initialized (watchers pending — call enableWatchers() after unlock)')
+    return manager
+  } catch (error) {
+    // A failed init must not be cached: retry has to start from a fresh DB connection.
+    initPromise = null
+    reposInstance = null
+    try {
+      repos.db.close()
+    } catch {
+      /* already closed / open never completed */
+    }
+    throw error
+  }
 }
 
 export async function resetCocoManager(): Promise<void> {
