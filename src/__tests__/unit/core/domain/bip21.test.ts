@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseBip21 } from '@/core/domain/bip21'
+import { MAX_AMOUNT_SATS, formatBip21, parseBip21 } from '@/core/domain/bip21'
 import type { Bip21ErrorCode, ParsedBip21 } from '@/core/domain/bip21'
 
 const ADDR = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -127,5 +127,69 @@ describe('parseBip21: amount to satoshis', () => {
 
   it.each(AMOUNTS)('amount=%j', (amount, expected) => {
     expectUri(withQuery(`amount=${amount}`), typeof expected === 'number' ? { address: ADDR, amountSats: expected } : expected)
+  })
+})
+
+describe('formatBip21', () => {
+  const CAP = 2_100_000_000_000_000
+
+  it('exports the 21M BTC cap as MAX_AMOUNT_SATS', () => {
+    expect(MAX_AMOUNT_SATS).toBe(CAP)
+  })
+  type Opts = Parameters<typeof formatBip21>[1]
+
+  // [name, opts, expected uri]; param order is amount, label, message
+  const URIS_OUT: [string, Opts, string][] = [
+    ['address only', undefined, `bitcoin:${ADDR}`],
+    ['empty opts', {}, `bitcoin:${ADDR}`],
+    ['amount only', { amountSats: 100_000 }, `bitcoin:${ADDR}?amount=0.001`],
+    ['label with a space', { label: 'Luke Jr' }, `bitcoin:${ADDR}?label=Luke%20Jr`],
+    ['message with reserved chars', { message: 'a&b=c?d' }, `bitcoin:${ADDR}?message=a%26b%3Dc%3Fd`],
+    ['utf-8 label', { label: '커피' }, `bitcoin:${ADDR}?label=%EC%BB%A4%ED%94%BC`],
+    ['empty label and message are omitted', { label: '', message: '' }, `bitcoin:${ADDR}`],
+    ['all params in order amount, label, message', { message: 'm', amountSats: 1, label: 'l' }, `bitcoin:${ADDR}?amount=0.00000001&label=l&message=m`],
+  ]
+  it.each(URIS_OUT)('%s', (_name, opts, uri) => {
+    expect(formatBip21(ADDR, opts)).toBe(uri)
+  })
+
+  it('does not encode the address', () => {
+    expect(formatBip21('Bc1Q+/=', { label: 'x' })).toBe('bitcoin:Bc1Q+/=?label=x')
+  })
+
+  // exact integer arithmetic: no float, no trailing zeros, no exponent
+  it.each<[number, string]>([
+    [1, '0.00000001'],
+    [10, '0.0000001'],
+    [100_000_000, '1'],
+    [150_000_000, '1.5'],
+    [123_456_789, '1.23456789'],
+    [CAP, '21000000'],
+    [CAP - 1, '20999999.99999999'],
+  ])('%i sats => amount=%s', (sats, btc) => {
+    expect(formatBip21(ADDR, { amountSats: sats })).toBe(`bitcoin:${ADDR}?amount=${btc}`)
+  })
+
+  it.each<[string, number]>([
+    ['zero', 0],
+    ['negative', -1],
+    ['fractional', 1.5],
+    ['NaN', NaN],
+    ['Infinity', Infinity],
+    ['above the 21M BTC cap', CAP + 1],
+    ['above the safe-integer range', Number.MAX_SAFE_INTEGER + 2],
+  ])('throws RangeError for %s amount', (_name, sats) => {
+    expect(() => formatBip21(ADDR, { amountSats: sats })).toThrow(RangeError)
+  })
+
+  const ROUND_TRIP: [string, string, NonNullable<Opts>][] = [
+    ['bech32 amount only', ADDR, { amountSats: 123_456_789 }],
+    ['legacy with all params', LEGACY, { amountSats: 1, label: 'Luke Jr', message: 'Donation & more?' }],
+    ['max amount', ADDR, { amountSats: CAP }],
+    ['unicode label and message', ADDR, { label: '커피 ☕', message: '100%' }],
+    ['no params', ADDR, {}],
+  ]
+  it.each(ROUND_TRIP)('round trip through parseBip21: %s', (_name, address, opts) => {
+    expect(parseBip21(formatBip21(address, opts))).toEqual({ ok: true, value: { address, ...opts } })
   })
 })

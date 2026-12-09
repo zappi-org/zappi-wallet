@@ -17,7 +17,7 @@ export interface ParsedBip21 {
 
 const SCHEME = 'bitcoin:'
 const AMOUNT_PATTERN = /^\d+(\.\d{1,8})?$/
-const MAX_AMOUNT_SATS = 2_100_000_000_000_000 // Bitcoin supply cap
+export const MAX_AMOUNT_SATS = 2_100_000_000_000_000 // Bitcoin supply cap
 
 export function parseBip21(uri: string): Result<ParsedBip21, { code: Bip21ErrorCode }> {
   if (uri.slice(0, SCHEME.length).toLowerCase() !== SCHEME) return Err({ code: 'NOT_BIP21' })
@@ -76,4 +76,39 @@ function amountToSats(amount: string): number | undefined {
   const [whole, fraction = ''] = amount.split('.')
   const sats = Number(whole + fraction.padEnd(8, '0'))
   return Number.isSafeInteger(sats) && sats > 0 && sats <= MAX_AMOUNT_SATS ? sats : undefined
+}
+
+export interface Bip21FormatOptions {
+  amountSats?: number
+  label?: string
+  message?: string
+}
+
+/**
+ * Builds a BIP21 uri. Throws RangeError for an unusable amount: callers must
+ * validate user input, so a bad amount is a programming error here.
+ */
+export function formatBip21(address: string, opts: Bip21FormatOptions = {}): string {
+  const params: string[] = []
+  if (opts.amountSats !== undefined) {
+    if (
+      !Number.isSafeInteger(opts.amountSats) ||
+      opts.amountSats <= 0 ||
+      opts.amountSats > MAX_AMOUNT_SATS
+    ) {
+      throw new RangeError(`Invalid BIP21 amount: ${opts.amountSats}`)
+    }
+    params.push(`amount=${satsToBtc(opts.amountSats)}`)
+  }
+  // Empty label/message carry no information, and parseBip21 would return ''.
+  if (opts.label) params.push(`label=${encodeURIComponent(opts.label)}`)
+  if (opts.message) params.push(`message=${encodeURIComponent(opts.message)}`)
+  return params.length > 0 ? `${SCHEME}${address}?${params.join('&')}` : `${SCHEME}${address}`
+}
+
+/** Integer division/modulo on the sats number: no floats, no exponent, no trailing zeros. */
+function satsToBtc(sats: number): string {
+  const whole = Math.floor(sats / 100_000_000)
+  const fraction = String(sats - whole * 100_000_000).padStart(8, '0').replace(/0+$/, '')
+  return fraction === '' ? String(whole) : `${whole}.${fraction}`
 }
