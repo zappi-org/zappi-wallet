@@ -23,6 +23,9 @@ import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime'
 import type { TransferLifecycleService } from '@/core/services/transfer-lifecycle.service'
 import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
 
+const LOG_PREFIX = '[TransferSdkBridge]'
+const COCO_PUSH_RECEIVED = 'coco_push_received'
+
 let unsubscribers: (() => void)[] = []
 
 export function connectTransferSdkBridge(
@@ -31,7 +34,7 @@ export function connectTransferSdkBridge(
 ): () => void {
   disconnectTransferSdkBridge()
 
-  const log = (msg: string) => console.log(`[TransferSdkBridge] ${msg}`)
+  const log = (msg: string) => console.log(`${LOG_PREFIX} ${msg}`)
 
   const logResolution = (event: string, ref: string, resolved: boolean) => {
     if (resolved) {
@@ -42,10 +45,9 @@ export function connectTransferSdkBridge(
   // Note: manager.on events don't distinguish transport — they fire for WSS push
   // or Coco's internal polling (20s/5s) alike. 'coco_push_received' indicates the
   // Coco event pipeline is alive, not proof of WSS alone.
-  // SDK 2.0 replaces the one-shot 'melt-quote:paid' with 'melt-quote:updated'
-  // (fires on remote quote changes), and an ordinary send can finalize the melt
-  // op without ever observing the quote as PAID. Both events share one dedupe set
-  // keyed by mintUrl+quoteId, so settlement and the push counter happen once.
+  // melt-quote:updated can fire on remote quote changes, and an ordinary send can
+  // finalize the melt op without the quote ever being observed as PAID. Both
+  // events share one dedupe set so settlement and the push counter happen once.
   const countedMeltKeys = new Set<string>()
   const settledMeltKeys = new Set<string>()
   const meltPaidKey = (mintUrl: string, quoteId: string) => `${mintUrl}\u0000${quoteId}`
@@ -56,14 +58,14 @@ export function connectTransferSdkBridge(
     // a no-match leaves the key open so the sibling event can still settle it.
     if (!countedMeltKeys.has(key)) {
       countedMeltKeys.add(key)
-      incrementNetCounter('coco_push_received')
+      incrementNetCounter(COCO_PUSH_RECEIVED)
     }
     try {
       const resolved = await transferLifecycle.resolveByOperationRef(quoteId, 'settled')
       if (resolved) settledMeltKeys.add(key)
       logResolution(source, quoteId, resolved)
     } catch (err) {
-      console.error(`[TransferSdkBridge] ${source} error:`, err)
+      console.error(`${LOG_PREFIX} ${source} error:`, err)
     }
   }
 
@@ -82,23 +84,23 @@ export function connectTransferSdkBridge(
 
   // Melt failure (rollback) — the only push path that gets failures to the UI in a live session.
   const unsubMeltOpRolledBack = manager.on('melt-op:rolled-back', async ({ operationId }) => {
-    incrementNetCounter('coco_push_received')
+    incrementNetCounter(COCO_PUSH_RECEIVED)
     try {
       const resolved = await transferLifecycle.resolveByOperationRef(operationId, 'failed')
       logResolution('melt-op:rolled-back', operationId, resolved)
     } catch (err) {
-      console.error('[TransferSdkBridge] melt-op:rolled-back error:', err)
+      console.error(`${LOG_PREFIX} melt-op:rolled-back error:`, err)
     }
   })
 
   // Ecash send finalized (recipient received the token).
   const unsubSendFinalized = manager.on('send:finalized', async ({ operationId }) => {
-    incrementNetCounter('coco_push_received')
+    incrementNetCounter(COCO_PUSH_RECEIVED)
     try {
       const resolved = await transferLifecycle.resolveByOperationRef(operationId, 'settled')
       logResolution('send:finalized', operationId, resolved)
     } catch (err) {
-      console.error('[TransferSdkBridge] send:finalized error:', err)
+      console.error(`${LOG_PREFIX} send:finalized error:`, err)
     }
   })
 
@@ -108,24 +110,24 @@ export function connectTransferSdkBridge(
   // Runs AFTER send-token-observer's markSendReclaimed (registered first at
   // bootstrap-lifecycle; coco awaits handlers sequentially) — order-dependent.
   const unsubSendRolledBack = manager.on('send:rolled-back', async ({ operationId }) => {
-    incrementNetCounter('coco_push_received')
+    incrementNetCounter(COCO_PUSH_RECEIVED)
     try {
       const resolved = await transferLifecycle.resolveReclaimByOperationRef(operationId)
       logResolution('send:rolled-back', operationId, resolved)
     } catch (err) {
-      console.error('[TransferSdkBridge] send:rolled-back error:', err)
+      console.error(`${LOG_PREFIX} send:rolled-back error:`, err)
     }
   })
 
   const unsubMintOpFinalized = manager.on('mint-op:finalized', async ({ operation }) => {
     // A swap's internal finalization isn't a user transfer — only count what passes the filter.
     if (!operation.quoteId || isSwapQuote(operation.quoteId)) return
-    incrementNetCounter('coco_push_received')
+    incrementNetCounter(COCO_PUSH_RECEIVED)
     try {
       const resolved = await transferLifecycle.resolveByOperationRef(operation.quoteId, 'settled')
       logResolution('mint-op:finalized', operation.quoteId, resolved)
     } catch (err) {
-      console.error('[TransferSdkBridge] mint-op:finalized error:', err)
+      console.error(`${LOG_PREFIX} mint-op:finalized error:`, err)
     }
   })
 

@@ -5,6 +5,7 @@
  * P2PK is specified as a `target` at prepare time (Coco native).
  */
 
+import { flattenSdkAmount } from '@/core/domain/amount'
 import type { PendingQuote } from '@/core/domain/quote';
 import type { CashuProof } from '@/core/domain/cashu-payment-payload';
 import { RedeemFeeTooHighError } from '@/core/errors/payment.errors';
@@ -27,13 +28,13 @@ export interface LockingCondition {
   tags?: string[][];
 }
 
-export interface PreparedSend {
+interface PreparedSend {
   operationId: string;
   fee: number;
   needsSwap: boolean;
 }
 
-export interface PreparedMelt {
+interface PreparedMelt {
   operationId: string;
   quoteId: string;
   amount: number;
@@ -42,13 +43,13 @@ export interface PreparedMelt {
   unit: string;
 }
 
-export interface MintQuoteResult {
+interface MintQuoteResult {
   quote: string;
   request: string;
   expiry: number;
 }
 
-export interface DecodedPaymentToken {
+interface DecodedPaymentToken {
   mint: string;
   unit: string;
   proofs: CashuProof[];
@@ -57,19 +58,9 @@ export interface DecodedPaymentToken {
 
 
 
-// ─── Helpers ───
+export { flattenSdkAmount as flattenAmount } from '@/core/domain/amount'
 
-/**
- * Flatten an SDK Amount to a plain number at the module boundary.
- * Safe-or-throw: port and domain signatures stay `number`.
- */
-export function flattenAmount(amount: { toNumber(): number }): number {
-  const value = amount.toNumber();
-  if (!Number.isSafeInteger(value)) {
-    throw new Error(`Amount ${value} exceeds the safe integer range`);
-  }
-  return value;
-}
+// ─── Helpers ───
 
 async function ensureMintTrusted(
   manager: Awaited<ReturnType<typeof getCocoManager>>,
@@ -142,8 +133,13 @@ function shouldPersistMintTrust(mintUrl: string, options?: MintTrustOptions): bo
   return options?.trustedMintUrls?.some((trustedUrl) => normalizeMintUrl(trustedUrl) === normalizedMintUrl) ?? true;
 }
 
-function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function logReceiveError(label: string, error: unknown): void {
+  console.error(`[${label}] Raw error:`, error);
+  console.error(`[${label}] Message:`, errorMessage(error));
 }
 
 async function restoreUntrustedMintState(
@@ -189,17 +185,17 @@ export async function prepareSend(params: {
       amount: params.amount,
       target,
     });
-    return { operationId: prepared.id, fee: flattenAmount(prepared.fee), needsSwap: prepared.needsSwap };
+    return { operationId: prepared.id, fee: flattenSdkAmount(prepared.fee), needsSwap: prepared.needsSwap };
   } catch (err) {
     // Balance lookups only matter for a funds problem: coco reports it as
     // "Not enough proofs to send", cashu-ts as "Not enough funds".
-    if (!isInsufficientFundsMessage(err instanceof Error ? err.message : String(err))) {
+    if (!isInsufficientFundsMessage(errorMessage(err))) {
       throw err;
     }
     const normalizedMintUrl = normalizeMintUrl(params.mintUrl);
     const balances = await manager.wallet.balances.byMint({ mintUrls: [normalizedMintUrl] });
     const snapshot = balances[normalizedMintUrl];
-    const available = snapshot ? flattenAmount(snapshot.spendable) : 0;
+    const available = snapshot ? flattenSdkAmount(snapshot.spendable) : 0;
     // Hand the amount + balance to the classifier so InsufficientBalanceError
     // carries them — the funding UI derives its swap amount from `required`.
     throw classifyCashuError(err, { amount: params.amount, available });
@@ -299,7 +295,7 @@ export async function decodeTokenForPaymentPayload(token: string): Promise<Decod
     unit: decoded.unit || 'sat',
     proofs: decoded.proofs.map((proof) => ({
       ...proof,
-      amount: flattenAmount(proof.amount),
+      amount: flattenSdkAmount(proof.amount),
     })) as CashuProof[],
     memo: decoded.memo,
   };
@@ -342,8 +338,8 @@ export async function receiveToken(
 
       const prepared = await manager.ops.receive.prepare({ token });
 
-      const fee = flattenAmount(prepared.fee);
-      const netAmount = flattenAmount(prepared.amount) - fee;
+      const fee = flattenSdkAmount(prepared.fee);
+      const netAmount = flattenSdkAmount(prepared.amount) - fee;
       if (netAmount <= 0) {
         throw new RedeemFeeTooHighError();
       }
@@ -355,8 +351,7 @@ export async function receiveToken(
       return metadata.memo ? { ...result, memo: metadata.memo } : result;
     });
   } catch (error) {
-    console.error('[receiveToken] Raw error:', error);
-    console.error('[receiveToken] Message:', error instanceof Error ? error.message : String(error));
+    logReceiveError('receiveToken', error);
     throw classifyCashuError(error);
   }
 }
@@ -379,8 +374,8 @@ export async function estimateReceiveFee(
 
       const preparedOp = await manager.ops.receive.prepare({ token });
       
-      const amount = flattenAmount(preparedOp.amount);
-      const fee = flattenAmount(preparedOp.fee);
+      const amount = flattenSdkAmount(preparedOp.amount);
+      const fee = flattenSdkAmount(preparedOp.fee);
       const preparedMintUrl = preparedOp.mintUrl;
 
       await manager.ops.receive.cancel(preparedOp.id);
@@ -395,8 +390,7 @@ export async function estimateReceiveFee(
 
     });
   } catch (error) {
-    console.error('[estimateReceiveFee] Raw error:', error);
-    console.error('[estimateReceiveFee] Message:', error instanceof Error ? error.message : String(error));
+    logReceiveError('estimateReceiveFee', error);
     throw classifyCashuError(error);
   }
 }
@@ -514,7 +508,7 @@ async function redeemCanonicalQuote(
   try {
     mintOp = await manager.ops.mint.prepare({
       quote: { mintUrl, quoteId, method: 'bolt11' },
-      amount: amount ? flattenAmount(amount) : expectedAmount,
+      amount: amount ? flattenSdkAmount(amount) : expectedAmount,
     });
   } catch (error) {
     if (!isAlreadyTrackedError(error)) throw error;
@@ -599,9 +593,9 @@ export async function prepareMelt(
   return {
     operationId: operation.id,
     quoteId: operation.quoteId,
-    amount: flattenAmount(operation.amount),
-    fee_reserve: flattenAmount(operation.fee_reserve),
-    swap_fee: flattenAmount(operation.swap_fee),
+    amount: flattenSdkAmount(operation.amount),
+    fee_reserve: flattenSdkAmount(operation.fee_reserve),
+    swap_fee: flattenSdkAmount(operation.swap_fee),
     unit: operation.unit,
   };
 }
@@ -616,10 +610,10 @@ export async function executeMelt(operationId: string): Promise<{
   const result = await manager.ops.melt.execute(operationId);
   const preimage = result.state === 'finalized' ? result.finalizedData?.preimage : undefined;
   const effectiveFee = result.state === 'finalized' && result.effectiveFee
-    ? flattenAmount(result.effectiveFee)
+    ? flattenSdkAmount(result.effectiveFee)
     : undefined;
   const changeAmount = result.state === 'finalized' && result.changeAmount
-    ? flattenAmount(result.changeAmount)
+    ? flattenSdkAmount(result.changeAmount)
     : undefined;
   return {
     state: result.state,
@@ -773,7 +767,7 @@ export async function getBalances(): Promise<{ [mintUrl: string]: number }> {
   const manager = await getCocoManager();
   const balances = await manager.wallet.balances.byMint();
   return Object.fromEntries(
-    Object.entries(balances).map(([mintUrl, snapshot]) => [mintUrl, flattenAmount(snapshot.spendable)]),
+    Object.entries(balances).map(([mintUrl, snapshot]) => [mintUrl, flattenSdkAmount(snapshot.spendable)]),
   );
 }
 
@@ -789,7 +783,7 @@ export async function getActivePendingQuotes(): Promise<PendingQuote[]> {
     .map((q) => ({
       quoteId: q.quote,
       mintUrl: q.mintUrl,
-      amount: flattenAmount(q.amount),
+      amount: flattenSdkAmount(q.amount),
       invoice: q.request,
       expiry: q.expiry ? q.expiry * 1000 : 0,
     }));
@@ -904,9 +898,8 @@ export async function getMintOpStateLocal(
   const normalizedMintUrl = normalizeMintUrl(mintUrl);
   const op = await latestMintOperation(manager, normalizedMintUrl, quoteId);
   if (op) return { state: op.state };
-  // createMintQuote no longer creates a mint op. A canonical quote without an op
-  // is still tracked by Coco, so report a non-terminal state instead of null
-  // (reconcile treats null as untracked -> failed).
+  // A canonical quote without an op is still tracked by Coco, so report a
+  // non-terminal state instead of null (reconcile treats null as untracked -> failed).
   const quote = await manager.quotes.mint.get({ mintUrl: normalizedMintUrl, quoteId });
   return quote ? { state: 'pending' } : null;
 }
