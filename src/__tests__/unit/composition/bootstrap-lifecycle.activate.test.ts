@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Dexie from 'dexie'
 import { createLifecycle } from '@/composition/bootstrap-lifecycle'
 import { isStorageInitFailure } from '@/utils/classify-storage-error'
+import { useAppStore } from '@/store'
 
 const runtime = vi.hoisted(() => ({
   getCashuRuntimeManager: vi.fn(),
@@ -27,7 +28,7 @@ vi.mock('@/adapters/telemetry/net-counters', () => ({
   startNetCounterFlusher: vi.fn(() => vi.fn()),
   flushNetCounters: vi.fn(),
 }))
-vi.mock('@/composition/exchange-rate', () => ({ exchangeRateService: { refreshIfStale: vi.fn() } }))
+vi.mock('@/composition/exchange-rate', () => ({ exchangeRateService: { refreshIfStale: vi.fn().mockResolvedValue(undefined) } }))
 vi.mock('@/composition/mint-quote-observer', () => ({
   injectDependencies: observers.injectDependencies,
   connectMintQuoteObserver: observers.connectMintQuoteObserver,
@@ -45,7 +46,7 @@ function harness() {
   }
   const gateway = { disconnect: vi.fn().mockResolvedValue(undefined), connect: vi.fn().mockResolvedValue(undefined) }
   const stopOnchain = vi.fn()
-  const onchainReceive = { start: vi.fn(() => stopOnchain) }
+  const onchainReceive = { start: vi.fn(() => stopOnchain), sync: vi.fn().mockResolvedValue(0) }
   const lifecycle = createLifecycle({
     nostrPrivateKeyHex: '1'.repeat(64),
     killSwitches: {},
@@ -182,6 +183,126 @@ describe('lifecycle activate()', () => {
       await activation
 
       expect(onchainReceive.start).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('onchain backfill (sync per configured mint)', () => {
+    const MINTS = ['https://a.test', 'https://b.test', 'https://c.test']
+    const original = useAppStore.getState().settings.mints
+    const tick = () => new Promise((r) => setTimeout(r, 0))
+    const deferred = () => {
+      let resolve!: (n: number) => void
+      const promise = new Promise<number>((r) => { resolve = r })
+      return { promise, resolve }
+    }
+    const syncedUrls = (h: ReturnType<typeof harness>) => h.onchainReceive.sync.mock.calls.map((c) => c[0])
+
+    beforeEach(() => {
+      useAppStore.setState((s) => ({ settings: { ...s.settings, mints: [...MINTS] } }))
+    })
+    afterEach(() => {
+      useAppStore.setState((s) => ({ settings: { ...s.settings, mints: original } }))
+    })
+
+    it('activate syncs each mint after the watchers are enabled, one mint at a time', async () => {
+      const h = harness()
+      const first = deferred()
+      h.onchainReceive.sync.mockReturnValueOnce(first.promise)
+
+      await h.lifecycle.activate()
+      await tick()
+
+      expect(syncedUrls(h)).toEqual([MINTS[0]])
+      expect(h.onchainReceive.sync.mock.invocationCallOrder[0])
+        .toBeGreaterThan(runtime.enableCashuWatchers.mock.invocationCallOrder[0])
+      first.resolve(0)
+      await tick()
+      expect(syncedUrls(h)).toEqual(MINTS)
+    })
+
+    it('activate resolves while a sync is still pending', async () => {
+      const h = harness()
+      h.onchainReceive.sync.mockReturnValue(new Promise(() => {}))
+      await expect(h.lifecycle.activate()).resolves.toBeUndefined()
+    })
+
+    it('one mint failing is warned and the others are still synced', async () => {
+      const h = harness()
+      const boom = new Error('no onchain')
+      h.onchainReceive.sync.mockRejectedValueOnce(boom)
+
+      await expect(h.lifecycle.activate()).resolves.toBeUndefined()
+      await tick()
+
+      expect(syncedUrls(h)).toEqual(MINTS)
+      expect(console.warn).toHaveBeenCalledWith('[Onchain] sync failed', MINTS[0], boom)
+    })
+
+    it('onResume while active syncs every mint again', async () => {
+      const h = harness()
+      await h.lifecycle.activate()
+      await tick()
+      h.onchainReceive.sync.mockClear()
+
+      await h.lifecycle.onResume()
+      await tick()
+
+      expect(syncedUrls(h)).toEqual(MINTS)
+      expect(runtime.enableCashuWatchers.mock.invocationCallOrder.at(-1))
+        .toBeLessThan(h.onchainReceive.sync.mock.invocationCallOrder[0])
+    })
+
+    it.each(['paused', 'disposed'] as const)('onResume does not sync when %s during the resume', async (how) => {
+      const h = harness()
+      let finish!: () => void
+      runtime.resumeCashuSubscriptions.mockImplementationOnce(() => new Promise<void>((r) => { finish = r }))
+      const resume = h.lifecycle.onResume()
+      await (how === 'paused' ? h.lifecycle.onPause() : h.lifecycle.dispose())
+      finish()
+      await resume
+      await tick()
+      expect(h.onchainReceive.sync).not.toHaveBeenCalled()
+    })
+
+    it('onPause and dispose never trigger a sync', async () => {
+      const h = harness()
+      await h.lifecycle.activate()
+      await tick()
+      h.onchainReceive.sync.mockClear()
+      await h.lifecycle.onPause()
+      await h.lifecycle.dispose()
+      await tick()
+      expect(h.onchainReceive.sync).not.toHaveBeenCalled()
+    })
+
+    it('overlapping triggers share one run (single-flight): no doubled sync calls', async () => {
+      const h = harness()
+      const first = deferred()
+      h.onchainReceive.sync.mockReturnValueOnce(first.promise)
+      await h.lifecycle.activate()
+      await tick()
+
+      await h.lifecycle.onResume()
+      await tick()
+      expect(syncedUrls(h)).toEqual([MINTS[0]])
+
+      first.resolve(0)
+      await tick()
+      expect(syncedUrls(h)).toEqual(MINTS)
+    })
+
+    it('dispose during a run: the remaining mints are not synced', async () => {
+      const h = harness()
+      const first = deferred()
+      h.onchainReceive.sync.mockReturnValueOnce(first.promise)
+      await h.lifecycle.activate()
+      await tick()
+
+      await h.lifecycle.dispose()
+      first.resolve(0)
+      await tick()
+
+      expect(syncedUrls(h)).toEqual([MINTS[0]])
     })
   })
 
