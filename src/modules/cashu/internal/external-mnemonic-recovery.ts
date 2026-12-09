@@ -8,6 +8,7 @@ import {
   getEncodedToken,
   type Proof,
 } from '@cashu/cashu-ts'
+import { flattenAmount } from './cashu-backend'
 import type {
   ExternalMnemonicRecoveryPort,
   ExternalMnemonicRecoveryResult,
@@ -23,7 +24,7 @@ function normalizeMnemonic(mnemonic: string): string {
 }
 
 function proofAmount(proof: Proof): number {
-  return Number(proof.amount)
+  return flattenAmount(proof.amount)
 }
 
 function proofSecret(proof: Proof): string {
@@ -47,7 +48,12 @@ async function restoreMintTokens(
     })
     await wallet.loadMint()
 
-    const { proofs } = await wallet.batchRestore(RESTORE_GAP_LIMIT, RESTORE_BATCH_SIZE, 0, keyset.id)
+    const { proofs } = await wallet.batchRestore({
+      gapLimit: RESTORE_GAP_LIMIT,
+      batchSize: RESTORE_BATCH_SIZE,
+      counter: 0,
+      keysetId: keyset.id,
+    })
     if (proofs.length === 0) continue
 
     const states = await wallet.checkProofsStates(proofs)

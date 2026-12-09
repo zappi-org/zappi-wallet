@@ -2,12 +2,13 @@
  * CocoEventBridge — contract safety net for SDK → domain event translation.
  *
  * This bridge is the sole SDK-side origin of balance:changed. Pinned contracts:
- * - proofs:* (5 kinds) / mint-op:finalized / melt-quote:paid → balance:changed
+ * - proofs:* (5 kinds) / mint-op:finalized / melt-quote:updated(PAID) → balance:changed
  * - mint-op:finalized(finalized) → receive:settled (+isSwapStep flag)
  * - one initial balance:changed on connect (shows balance right after bootstrap)
  * - all subscriptions released on disconnect
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Amount } from '@cashu/coco-core'
 import { connectCocoEventBridge } from '@/composition/coco-event-bridge'
 import { markQuoteAsSwap, unmarkQuoteAsSwap } from '@/modules/cashu'
 import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime'
@@ -64,13 +65,32 @@ describe('CocoEventBridge', () => {
     },
   )
 
-  it('melt-quote:paid → balance:changed', () => {
+  it('melt-quote:updated PAID → balance:changed', () => {
     const { manager, handlers } = makeManager()
     connectCocoEventBridge(manager, eventBus)
     emit.mockClear()
 
-    handlers['melt-quote:paid']({})
+    handlers['melt-quote:updated']({ mintUrl: 'https://m1', quoteId: 'q1', quote: { state: 'PAID' } })
     expect(balanceChangedCount()).toBe(1)
+  })
+
+  it('melt-quote:updated PAID is deduped by mintUrl+quoteId; a non-PAID update is ignored', () => {
+    const { manager, handlers } = makeManager()
+    connectCocoEventBridge(manager, eventBus)
+    emit.mockClear()
+    const paid = (mintUrl: string, quoteId: string) =>
+      handlers['melt-quote:updated']({ mintUrl, quoteId, quote: { state: 'PAID' } })
+
+    handlers['melt-quote:updated']({ mintUrl: 'https://m1', quoteId: 'q1', quote: { state: 'PENDING' } })
+    expect(balanceChangedCount()).toBe(0)
+
+    paid('https://m1', 'q1')
+    paid('https://m1', 'q1')
+    expect(balanceChangedCount()).toBe(1)
+
+    // Same quoteId on another mint is a different quote.
+    paid('https://m2', 'q1')
+    expect(balanceChangedCount()).toBe(2)
   })
 
   it('mint-op:finalized(finalized) → balance:changed + receive:settled', () => {
@@ -79,7 +99,7 @@ describe('CocoEventBridge', () => {
     emit.mockClear()
 
     handlers['mint-op:finalized']({
-      operation: { state: 'finalized', quoteId: 'quote-1', amount: 21 },
+      operation: { state: 'finalized', quoteId: 'quote-1', amount: Amount.from(21) },
       mintUrl: 'https://mint.example.com',
     })
 
@@ -104,7 +124,7 @@ describe('CocoEventBridge', () => {
     markQuoteAsSwap('quote-swap')
     try {
       handlers['mint-op:finalized']({
-        operation: { state: 'finalized', quoteId: 'quote-swap', amount: 21 },
+        operation: { state: 'finalized', quoteId: 'quote-swap', amount: Amount.from(21) },
         mintUrl: 'https://mint.example.com',
       })
       const settled = emit.mock.calls.find(([e]) => e.type === 'receive:settled')?.[0]
@@ -114,13 +134,27 @@ describe('CocoEventBridge', () => {
     }
   })
 
+  it('throws on an amount above Number.MAX_SAFE_INTEGER instead of emitting a lossy number', () => {
+    const { manager, handlers } = makeManager()
+    connectCocoEventBridge(manager, eventBus)
+    emit.mockClear()
+
+    expect(() =>
+      handlers['mint-op:finalized']({
+        operation: { state: 'finalized', quoteId: 'quote-huge', amount: Amount.from(2n ** 60n) },
+        mintUrl: 'https://mint.example.com',
+      }),
+    ).toThrow(/MAX_SAFE_INTEGER|safe integer/)
+    expect(emit.mock.calls.some(([e]) => e.type === 'receive:settled')).toBe(false)
+  })
+
   it('non-finalized mint-op emits balance:changed only (no receive:settled)', () => {
     const { manager, handlers } = makeManager()
     connectCocoEventBridge(manager, eventBus)
     emit.mockClear()
 
     handlers['mint-op:finalized']({
-      operation: { state: 'pending', quoteId: 'quote-p', amount: 21 },
+      operation: { state: 'pending', quoteId: 'quote-p', amount: Amount.from(21) },
       mintUrl: 'https://mint.example.com',
     })
 

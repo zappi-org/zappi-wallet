@@ -23,6 +23,15 @@ import { useAppStore } from '@/store';
 import { broadcastSync } from '@/utils/cross-tab-sync';
 import { isSwapQuote } from '@/modules/cashu';
 
+/** Flatten an SDK Amount at the boundary; the transaction model stays plain numbers. */
+function toSafeNumber(amount: { toNumber(): number }): number {
+  const value = amount.toNumber();
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`Amount ${value} exceeds the safe integer range`);
+  }
+  return value;
+}
+
 let unsubscribers: (() => void)[] = [];
 
 // ─── Phase 5 주입 대상 ───
@@ -121,14 +130,15 @@ export function connectMintQuoteObserver(manager: CashuRuntimeManager): void {
     }
 
     try {
+      const amount = toSafeNumber(operation.amount);
       const recorded = await recordLightningReceive({
         quoteId: operation.quoteId,
         mintUrl,
-        amount: operation.amount,
+        amount,
         bolt11: operation.request,
       });
       if (recorded) {
-        console.log(`[MintQuoteObserver] Recorded: ${operation.quoteId} (${operation.amount} sats from ${mintUrl})`);
+        console.log(`[MintQuoteObserver] Recorded: ${operation.quoteId} (${amount} sats from ${mintUrl})`);
       }
     } catch (error) {
       console.error('[MintQuoteObserver] Failed to record transaction:', error);
