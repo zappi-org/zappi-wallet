@@ -1,0 +1,105 @@
+diff --git a/node_modules/@cashu/coco-indexeddb/.bun-tag-6562e30b1a9f0a0b b/.bun-tag-6562e30b1a9f0a0b
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/node_modules/@cashu/coco-indexeddb/.bun-tag-77497b9013bf1867 b/.bun-tag-77497b9013bf1867
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/dist/index.js b/dist/index.js
+index 7ad9dcf7721b68c43dfcddd98e87e25d7b759a07..3823c8cced9112e71e9965c6203f6b65462297ab 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -655,6 +655,94 @@ async function ensureSchema(db) {
+ 			});
+ 		}
+ 	});
++
++	// Patch (coco-indexeddb 2.0.0): Dexie cannot change a table primary key in place, so rekey coco_cashu_melt_quotes via a temp table before upstream v28 runs. Remove this patch when upstream fixes v28.
++	db.version(27.1).stores({
++		coco_cashu_mints: "&mintUrl, name, updatedAt, trusted",
++		coco_cashu_keysets: "&[mintUrl+id], mintUrl, id, updatedAt, unit",
++		coco_cashu_counters: "&[mintUrl+keysetId]",
++		coco_cashu_proofs: "&[mintUrl+secret], [mintUrl+state], [mintUrl+unit+state], [mintUrl+id+state], [mintUrl+id+unit+state], [mintUrl+unit+id+state], [unit+state], state, mintUrl, unit, id, usedByOperationId, createdByOperationId",
++		coco_cashu_mint_quotes: "&[mintUrl+quote], state, mintUrl",
++		coco_cashu_canonical_mint_quotes: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_melt_quotes: "&[mintUrl+quote], state, mintUrl",
++		coco_cashu_melt_quotes_rekey_tmp: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_history: "++id, mintUrl, type, createdAt, [mintUrl+quoteId+type], [mintUrl+operationId]",
++		coco_cashu_keypairs: "&publicKey, createdAt, derivationIndex",
++		coco_cashu_send_operations: "&id, state, mintUrl, createdAt",
++		coco_cashu_melt_operations: "&id, state, mintUrl, createdAt, [mintUrl+quoteId]",
++		coco_cashu_receive_operations: "&id, state, mintUrl, createdAt",
++		coco_cashu_auth_sessions: "&mintUrl",
++		coco_cashu_mint_operations: "&id, state, mintUrl, createdAt, [mintUrl+quoteId], [mintUrl+method+quoteId]",
++		coco_cashu_payment_request_receive_operations: "&id, state, requestId",
++		coco_cashu_payment_request_receive_attempts: "&id, requestOperationId, requestId, state, &[requestOperationId+payloadHash], [requestId+payloadHash], &transportMessageId, &receiveOperationId"
++	}).upgrade(async (tx) => {
++		const rows = await tx.table("coco_cashu_melt_quotes").toArray();
++		await tx.table("coco_cashu_melt_quotes_rekey_tmp").bulkAdd(rows.map((row) => ({
++			...row,
++			method: row.method ?? "bolt11",
++			quoteId: row.quoteId ?? row.quote ?? ""
++		})));
++	});
++	db.version(27.2).stores({
++		coco_cashu_mints: "&mintUrl, name, updatedAt, trusted",
++		coco_cashu_keysets: "&[mintUrl+id], mintUrl, id, updatedAt, unit",
++		coco_cashu_counters: "&[mintUrl+keysetId]",
++		coco_cashu_proofs: "&[mintUrl+secret], [mintUrl+state], [mintUrl+unit+state], [mintUrl+id+state], [mintUrl+id+unit+state], [mintUrl+unit+id+state], [unit+state], state, mintUrl, unit, id, usedByOperationId, createdByOperationId",
++		coco_cashu_mint_quotes: "&[mintUrl+quote], state, mintUrl",
++		coco_cashu_canonical_mint_quotes: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_melt_quotes: null,
++		coco_cashu_melt_quotes_rekey_tmp: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_history: "++id, mintUrl, type, createdAt, [mintUrl+quoteId+type], [mintUrl+operationId]",
++		coco_cashu_keypairs: "&publicKey, createdAt, derivationIndex",
++		coco_cashu_send_operations: "&id, state, mintUrl, createdAt",
++		coco_cashu_melt_operations: "&id, state, mintUrl, createdAt, [mintUrl+quoteId]",
++		coco_cashu_receive_operations: "&id, state, mintUrl, createdAt",
++		coco_cashu_auth_sessions: "&mintUrl",
++		coco_cashu_mint_operations: "&id, state, mintUrl, createdAt, [mintUrl+quoteId], [mintUrl+method+quoteId]",
++		coco_cashu_payment_request_receive_operations: "&id, state, requestId",
++		coco_cashu_payment_request_receive_attempts: "&id, requestOperationId, requestId, state, &[requestOperationId+payloadHash], [requestId+payloadHash], &transportMessageId, &receiveOperationId"
++	});
++	db.version(27.3).stores({
++		coco_cashu_mints: "&mintUrl, name, updatedAt, trusted",
++		coco_cashu_keysets: "&[mintUrl+id], mintUrl, id, updatedAt, unit",
++		coco_cashu_counters: "&[mintUrl+keysetId]",
++		coco_cashu_proofs: "&[mintUrl+secret], [mintUrl+state], [mintUrl+unit+state], [mintUrl+id+state], [mintUrl+id+unit+state], [mintUrl+unit+id+state], [unit+state], state, mintUrl, unit, id, usedByOperationId, createdByOperationId",
++		coco_cashu_mint_quotes: "&[mintUrl+quote], state, mintUrl",
++		coco_cashu_canonical_mint_quotes: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_melt_quotes: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_melt_quotes_rekey_tmp: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_history: "++id, mintUrl, type, createdAt, [mintUrl+quoteId+type], [mintUrl+operationId]",
++		coco_cashu_keypairs: "&publicKey, createdAt, derivationIndex",
++		coco_cashu_send_operations: "&id, state, mintUrl, createdAt",
++		coco_cashu_melt_operations: "&id, state, mintUrl, createdAt, [mintUrl+quoteId]",
++		coco_cashu_receive_operations: "&id, state, mintUrl, createdAt",
++		coco_cashu_auth_sessions: "&mintUrl",
++		coco_cashu_mint_operations: "&id, state, mintUrl, createdAt, [mintUrl+quoteId], [mintUrl+method+quoteId]",
++		coco_cashu_payment_request_receive_operations: "&id, state, requestId",
++		coco_cashu_payment_request_receive_attempts: "&id, requestOperationId, requestId, state, &[requestOperationId+payloadHash], [requestId+payloadHash], &transportMessageId, &receiveOperationId"
++	}).upgrade(async (tx) => {
++		const rows = await tx.table("coco_cashu_melt_quotes_rekey_tmp").toArray();
++		await tx.table("coco_cashu_melt_quotes").bulkAdd(rows);
++	});
++	db.version(27.4).stores({
++		coco_cashu_mints: "&mintUrl, name, updatedAt, trusted",
++		coco_cashu_keysets: "&[mintUrl+id], mintUrl, id, updatedAt, unit",
++		coco_cashu_counters: "&[mintUrl+keysetId]",
++		coco_cashu_proofs: "&[mintUrl+secret], [mintUrl+state], [mintUrl+unit+state], [mintUrl+id+state], [mintUrl+id+unit+state], [mintUrl+unit+id+state], [unit+state], state, mintUrl, unit, id, usedByOperationId, createdByOperationId",
++		coco_cashu_mint_quotes: "&[mintUrl+quote], state, mintUrl",
++		coco_cashu_canonical_mint_quotes: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_melt_quotes: "&[mintUrl+method+quoteId], state, mintUrl, method",
++		coco_cashu_melt_quotes_rekey_tmp: null,
++		coco_cashu_history: "++id, mintUrl, type, createdAt, [mintUrl+quoteId+type], [mintUrl+operationId]",
++		coco_cashu_keypairs: "&publicKey, createdAt, derivationIndex",
++		coco_cashu_send_operations: "&id, state, mintUrl, createdAt",
++		coco_cashu_melt_operations: "&id, state, mintUrl, createdAt, [mintUrl+quoteId]",
++		coco_cashu_receive_operations: "&id, state, mintUrl, createdAt",
++		coco_cashu_auth_sessions: "&mintUrl",
++		coco_cashu_mint_operations: "&id, state, mintUrl, createdAt, [mintUrl+quoteId], [mintUrl+method+quoteId]",
++		coco_cashu_payment_request_receive_operations: "&id, state, requestId",
++		coco_cashu_payment_request_receive_attempts: "&id, requestOperationId, requestId, state, &[requestOperationId+payloadHash], [requestId+payloadHash], &transportMessageId, &receiveOperationId"
++	});
+ 	db.version(28).stores({
+ 		coco_cashu_mints: "&mintUrl, name, updatedAt, trusted",
+ 		coco_cashu_keysets: "&[mintUrl+id], mintUrl, id, updatedAt, unit",

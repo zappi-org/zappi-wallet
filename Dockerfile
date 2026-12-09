@@ -15,6 +15,7 @@ WORKDIR /app
 
 # Copy package files
 COPY package.json bun.lock ./
+COPY patches ./patches
 
 # Install dependencies
 RUN bun install --frozen
