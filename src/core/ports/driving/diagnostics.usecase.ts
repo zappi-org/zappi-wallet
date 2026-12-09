@@ -9,5 +9,5 @@ export interface DiagnosticsUseCase {
   /** PII-free cumulative counter snapshot (includes summed unflushed in-memory deltas) */
   readNetCounters(): Promise<Record<string, number>>
   /** Record a wallet storage upgrade failure without any error text or user data. */
-  recordDbUpgradeFailed?(): void
+  recordDbUpgradeFailed(): void
 }

@@ -85,7 +85,7 @@ function createMockRegistry(): ServiceRegistry {
     support: {} as ServiceRegistry['support'],
     nostrDirectPayment: {} as ServiceRegistry['nostrDirectPayment'],
     externalWalletRecovery: {} as ServiceRegistry['externalWalletRecovery'],
-    diagnostics: { readNetCounters: vi.fn().mockResolvedValue({}) },
+    diagnostics: { readNetCounters: vi.fn().mockResolvedValue({}), recordDbUpgradeFailed: vi.fn() },
     transferLifecycle: {} as ServiceRegistry['transferLifecycle'],
   }
 }

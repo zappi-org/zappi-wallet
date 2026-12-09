@@ -7,16 +7,13 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 afterEach(cleanup)
 
 describe('WalletStorageError', () => {
-  it.each([
-    ['upgrade-failed', 'walletStorageError.upgradeFailed.title'],
-    ['newer-version', 'walletStorageError.newerVersion.title'],
-  ] as const)('renders %s with retry and contact, and no destructive control', (kind, title) => {
+  it('renders the upgrade-failed copy with retry and contact, and no destructive control', () => {
     const onRetry = vi.fn()
     const onContact = vi.fn()
-    const { container } = render(<WalletStorageError kind={kind} onRetry={onRetry} onContact={onContact} />)
+    const { container } = render(<WalletStorageError onRetry={onRetry} onContact={onContact} />)
 
     expect(screen.getByRole('alert')).toBeTruthy()
-    expect(screen.getByText(title)).toBeTruthy()
+    expect(screen.getByText('walletStorageError.upgradeFailed.title')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'walletStorageError.retry' }))
     fireEvent.click(screen.getByRole('button', { name: 'walletStorageError.contact' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
@@ -26,7 +23,7 @@ describe('WalletStorageError', () => {
   })
 
   it('disables retry while retrying', () => {
-    render(<WalletStorageError kind="upgrade-failed" onRetry={vi.fn()} onContact={vi.fn()} retrying />)
+    render(<WalletStorageError onRetry={vi.fn()} onContact={vi.fn()} retrying />)
     const retry = screen.getByRole('button', { name: 'walletStorageError.retrying' }) as HTMLButtonElement
     expect(retry.disabled).toBe(true)
   })
