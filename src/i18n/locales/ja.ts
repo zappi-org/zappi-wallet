@@ -1059,6 +1059,17 @@ export default {
     redeemQuote: '手動受領',
   },
 
+  // Wallet storage error (blocking screen)
+  walletStorageError: {
+    retry: '再試行',
+    retrying: '再試行中…',
+    contact: 'サポートに問い合わせる',
+    upgradeFailed: {
+      title: 'ウォレットのストレージを更新できませんでした',
+      body: '資産は影響を受けておらず、この端末に保存されたままです。もう一度お試しください。解決しない場合はサポートにお問い合わせください。',
+    },
+  },
+
   // Error Boundary
   error: {
     unexpectedTitle: '予期しないエラーが発生しました',

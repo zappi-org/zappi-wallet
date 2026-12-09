@@ -1061,6 +1061,17 @@ export default {
     redeemQuote: 'Canjear',
   },
 
+  // Wallet storage error (blocking screen)
+  walletStorageError: {
+    retry: 'Reintentar',
+    retrying: 'Reintentando…',
+    contact: 'Contactar con soporte',
+    upgradeFailed: {
+      title: 'No se pudo actualizar el almacenamiento de la billetera',
+      body: 'Tus fondos están intactos y siguen guardados en este dispositivo. Inténtalo de nuevo o contacta con soporte si el problema continúa.',
+    },
+  },
+
   // Error Boundary
   error: {
     unexpectedTitle: 'Algo salió mal',

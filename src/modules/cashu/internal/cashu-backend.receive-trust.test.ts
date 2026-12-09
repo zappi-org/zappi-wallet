@@ -38,6 +38,7 @@ vi.mock('@cashu/coco-core', async (importOriginal) => {
   return { ...actual }
 })
 
+import { Amount } from '@cashu/coco-core'
 import { addMint, estimateReceiveFee, receiveToken } from './cashu-backend'
 
 describe('cashu-backend receive mint trust scope', () => {
@@ -49,7 +50,7 @@ describe('cashu-backend receive mint trust scope', () => {
     mocks.manager.mint.addMint.mockResolvedValue(undefined)
     mocks.manager.mint.trustMint.mockResolvedValue(undefined)
     mocks.manager.mint.untrustMint.mockResolvedValue(undefined)
-    mocks.manager.ops.receive.prepare.mockResolvedValue({ id: 'receive-op-1', amount: 10, fee: 1 })
+    mocks.manager.ops.receive.prepare.mockResolvedValue({ id: 'receive-op-1', amount: Amount.from(10), fee: Amount.from(1) })
     mocks.manager.ops.receive.execute.mockResolvedValue(undefined)
     mocks.manager.ops.receive.cancel.mockResolvedValue(undefined)
   })
@@ -104,7 +105,7 @@ describe('cashu-backend receive mint trust scope', () => {
     })
     expect(mocks.manager.mint.addMint).toHaveBeenCalledWith('https://source.mint', { trusted: false })
     expect(mocks.manager.mint.trustMint).toHaveBeenCalledWith('https://source.mint')
-    expect(mocks.manager.ops.receive.execute).toHaveBeenCalledWith({ id: 'receive-op-1', amount: 10, fee: 1 })
+    expect(mocks.manager.ops.receive.execute).toHaveBeenCalledWith({ id: 'receive-op-1', amount: Amount.from(10), fee: Amount.from(1) })
     expect(mocks.manager.mint.untrustMint).toHaveBeenCalledWith('https://source.mint')
   })
 
@@ -121,7 +122,7 @@ describe('cashu-backend receive mint trust scope', () => {
   })
 
   it('rejects zero-net receive before executing the receive operation', async () => {
-    mocks.manager.ops.receive.prepare.mockResolvedValue({ id: 'receive-op-1', amount: 1, fee: 1 })
+    mocks.manager.ops.receive.prepare.mockResolvedValue({ id: 'receive-op-1', amount: Amount.from(1), fee: Amount.from(1) })
 
     await expect(receiveToken('cashuA...', { trustedMintUrls: ['https://target.mint'] }))
       .rejects
@@ -152,7 +153,7 @@ describe('cashu-backend receive mint trust scope', () => {
       .rejects
       .toThrow('Failed to restore untrusted mint state for https://source.mint: restore failed')
 
-    expect(mocks.manager.ops.receive.execute).toHaveBeenCalledWith({ id: 'receive-op-1', amount: 10, fee: 1 })
+    expect(mocks.manager.ops.receive.execute).toHaveBeenCalledWith({ id: 'receive-op-1', amount: Amount.from(10), fee: Amount.from(1) })
     expect(mocks.manager.mint.untrustMint).toHaveBeenCalledWith('https://source.mint')
   })
 

@@ -1067,6 +1067,17 @@ export default {
     redeemQuote: '수동 수령',
   },
 
+  // Wallet storage error (blocking screen)
+  walletStorageError: {
+    retry: '다시 시도',
+    retrying: '시도 중…',
+    contact: '고객지원 문의',
+    upgradeFailed: {
+      title: '지갑 저장소를 업데이트하지 못했습니다',
+      body: '자금은 안전하며 이 기기에 그대로 저장되어 있습니다. 다시 시도하거나, 문제가 계속되면 고객지원에 문의해 주세요.',
+    },
+  },
+
   // Error Boundary
   error: {
     unexpectedTitle: '예기치 않은 오류가 발생했습니다',

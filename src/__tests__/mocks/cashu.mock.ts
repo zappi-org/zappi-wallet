@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
-import type { Proof, MintQuoteState, MeltQuoteState } from '@cashu/cashu-ts'
+import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime'
+import { Amount, type Proof, type MintQuoteState, type MeltQuoteState } from '@cashu/cashu-ts'
 
 /**
  * Mock proof factory
@@ -7,7 +8,7 @@ import type { Proof, MintQuoteState, MeltQuoteState } from '@cashu/cashu-ts'
 export function createMockProof(overrides: Partial<Proof> = {}): Proof {
   return {
     id: overrides.id ?? 'mock-keyset-id',
-    amount: overrides.amount ?? 100,
+    amount: overrides.amount ?? Amount.from(100),
     secret: overrides.secret ?? 'mock-secret-' + Math.random().toString(36).slice(2),
     C: overrides.C ?? 'mock-C-value',
     ...overrides,
@@ -18,7 +19,7 @@ export function createMockProof(overrides: Partial<Proof> = {}): Proof {
  * Mock proofs array
  */
 export function createMockProofs(amounts: number[]): Proof[] {
-  return amounts.map((amount) => createMockProof({ amount }))
+  return amounts.map((amount) => createMockProof({ amount: Amount.from(amount) }))
 }
 
 /**
@@ -116,4 +117,21 @@ export const mockCashuTs = {
     NOSTR: 0,
     POST: 1,
   },
+}
+
+type ManagerHandler = (payload: Record<string, unknown>) => Promise<void> | void
+
+/** Fake coco manager whose `on()` records handlers by event and hands out one unsub spy per subscription. */
+export function createMockManager() {
+  const handlers: Record<string, ManagerHandler> = {}
+  const unsubs: ReturnType<typeof vi.fn>[] = []
+  const manager = {
+    on: vi.fn((event: string, handler: ManagerHandler) => {
+      handlers[event] = handler
+      const unsub = vi.fn()
+      unsubs.push(unsub)
+      return unsub
+    }),
+  } as unknown as CashuRuntimeManager
+  return { manager, handlers, unsubs }
 }

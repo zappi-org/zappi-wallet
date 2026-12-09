@@ -1057,6 +1057,17 @@ export default {
     redeemQuote: 'Redeem',
   },
 
+  // Wallet storage error (blocking screen)
+  walletStorageError: {
+    retry: 'Retry',
+    retrying: 'Retrying…',
+    contact: 'Contact support',
+    upgradeFailed: {
+      title: 'Wallet storage couldn\'t be updated',
+      body: 'Your funds are untouched and still stored on this device. Try again, or contact support if this keeps happening.',
+    },
+  },
+
   // Error Boundary
   error: {
     unexpectedTitle: 'Something went wrong',

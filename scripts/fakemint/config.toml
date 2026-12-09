@@ -1,0 +1,20 @@
+# cdk-mintd config for local wallet testing: fake lightning, no real funds.
+# Imported once by `scripts/fakemint-dev.sh up` (config init --new-mint).
+[info]
+url = "http://localhost:8085"
+listen_host = "0.0.0.0"
+listen_port = 8085
+mnemonic = "env:CDK_MINTD_MNEMONIC"
+
+[database]
+engine = "sqlite"
+
+[payment_backend]
+backend = "fakewallet"
+
+[onchain]
+onchain_backend = "fakewallet"
+
+[fake_wallet]
+fee_percent = 0.0
+reserve_fee_min = 1

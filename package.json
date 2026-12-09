@@ -19,9 +19,9 @@
   },
   "dependencies": {
     "@agicash/qr-scanner": "0.1.2",
-    "@cashu/cashu-ts": "^3.5.0",
-    "@cashu/coco-core": "1.0.1",
-    "@cashu/coco-indexeddb": "1.0.1",
+    "@cashu/cashu-ts": "5.0.0-rc.4",
+    "@cashu/coco-core": "2.0.0",
+    "@cashu/coco-indexeddb": "2.0.0",
     "@gandlaf21/bc-ur": "^1.1.12",
     "@heroicons/react": "^2.2.0",
     "@noble/hashes": "^2.0.1",
@@ -86,5 +86,8 @@
     "typescript-eslint": "^8.46.4",
     "vite": "^7.2.4",
     "vitest": "^4.0.18"
+  },
+  "patchedDependencies": {
+    "@cashu/coco-indexeddb@2.0.0": "patches/@cashu%2Fcoco-indexeddb@2.0.0.patch"
   }
 }
