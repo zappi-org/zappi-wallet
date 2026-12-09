@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import Dexie from 'dexie'
-import { V17 } from '@/__tests__/mocks/coco-v17-fixture'
+import { openRawV17 } from '@/__tests__/mocks/coco-v17-fixture'
 
 const DB_NAME = 'zappi-coco-wallet'
 
@@ -40,16 +40,13 @@ vi.mock('@/modules/cashu/internal/logger', () => ({
   cocoLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-async function seedBadV17(): Promise<void> {
-  const raw = new Dexie(DB_NAME)
-  raw.version(17).stores(V17)
-  await raw.open()
-  await raw.table('coco_cashu_melt_operations').put({
-    id: 'bad', state: 'executing', mintUrl: 'https://mint.example.com', createdAt: 1, updatedAt: 1,
-    method: 'bolt11', quoteId: 'q', amount: 10, fee_reserve: 1, methodDataJson: '{bad',
+const seedBadV17 = () =>
+  openRawV17(DB_NAME, async (raw) => {
+    await raw.table('coco_cashu_melt_operations').put({
+      id: 'bad', state: 'executing', mintUrl: 'https://mint.example.com', createdAt: 1, updatedAt: 1,
+      method: 'bolt11', quoteId: 'q', amount: 10, fee_reserve: 1, methodDataJson: '{bad',
+    })
   })
-  raw.close()
-}
 
 async function loadSdk() {
   vi.resetModules()

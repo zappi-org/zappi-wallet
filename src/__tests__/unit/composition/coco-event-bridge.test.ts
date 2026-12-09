@@ -11,24 +11,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Amount } from '@cashu/coco-core'
 import { connectCocoEventBridge } from '@/composition/coco-event-bridge'
 import { markQuoteAsSwap, unmarkQuoteAsSwap } from '@/modules/cashu'
-import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime'
+import { createMockManager } from '@/__tests__/mocks'
 import type { EventBus } from '@/core/events/event-bus'
 
-type Handler = (event: unknown) => void
-
-function makeManager() {
-  const handlers: Record<string, Handler> = {}
-  const unsubs: ReturnType<typeof vi.fn>[] = []
-  const manager = {
-    on: vi.fn((event: string, handler: Handler) => {
-      handlers[event] = handler
-      const unsub = vi.fn()
-      unsubs.push(unsub)
-      return unsub
-    }),
-  }
-  return { manager: manager as unknown as CashuRuntimeManager, handlers, unsubs }
-}
+const makeManager = createMockManager
 
 describe('CocoEventBridge', () => {
   let emit: ReturnType<typeof vi.fn>

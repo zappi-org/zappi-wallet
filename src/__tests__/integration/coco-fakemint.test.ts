@@ -1,29 +1,13 @@
 /**
- * Integration: migrated cashu backend (coco-core 2 / cashu-ts 5) vs a REAL mint.
+ * Migrated cashu backend (coco-core 2 / cashu-ts 5) vs a REAL cdk-mintd fakewallet mint
+ * (scripts/fakemint-dev.sh up). Run: FAKEMINT_URL=http://localhost:8085 bunx vitest run src/__tests__/integration
+ * Without FAKEMINT_URL the suite is skipped (CI has no mint).
  *
- * Mint: cdk-mintd 0.18.3, fakewallet backend (fake lightning, no real funds), started
- * by /home/jin/github.com/zappi-wallet-coco2-db/scripts/fakemint-dev.sh up
- * Run:  FAKEMINT_URL=http://localhost:8085 bunx vitest run src/__tests__/integration
- * Without FAKEMINT_URL the whole suite is skipped (CI has no mint).
- *
- * Environment: default jsdom, NOT the node environment. The shared setup file
- * (src/__tests__/setup.ts) touches `window`, so switching to node crashes before any test;
- * vitest keeps Node's real fetch under jsdom, so requests still hit the network (no CORS in Node).
- *
- * What fakewallet does (observed):
- *  - a bolt11 mint quote flips UNPAID -> PAID by itself ~2-3 s after creation;
- *  - it pays ANY bolt11 on melt, including another mint quote's invoice, and
- *    fee_reserve is 1 sat (reserve_fee_min=1, fee_percent=0);
- *  - mintd logs no GET requests, so request counting is done on the wallet side by
- *    wrapping fetch (see "request count" test; informational, not asserted).
- *
- * Isolation: Dexie (externalised, loaded once) binds the global IndexedDB at import, so
- * a second IDBFactory cannot be swapped in. Wallets are isolated serially instead:
- * deleteCocoData() disposes the manager and drops the funds DB before each wallet.
- * Every wallet gets a FRESH random mnemonic: the mint keeps signed blinded messages, and a
- * deterministic wallet re-using seed + counter 0 against the same persistent mint hits
- * "UNIQUE constraint failed: blind_signature.blinded_message" (-> "Invoice already paid or
- * pending"). Mnemonics are never logged.
+ * - jsdom, not node: setup.ts touches `window`; vitest keeps Node's real fetch, so requests hit the network.
+ * - fakewallet flips a mint quote to PAID by itself after ~2-3 s and pays ANY bolt11 on melt (fee_reserve 1 sat).
+ * - Dexie binds the global IndexedDB at import, so wallets are isolated serially: deleteCocoData() drops the DB before each.
+ * - Every wallet gets a FRESH random mnemonic: re-using seed + counter 0 on the persistent mint fails with
+ *   "UNIQUE constraint failed: blind_signature.blinded_message". Mnemonics are never logged.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateMnemonic } from '@scure/bip39'

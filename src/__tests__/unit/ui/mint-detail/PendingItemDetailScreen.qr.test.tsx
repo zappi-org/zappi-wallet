@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { PendingItemDetailScreen } from '@/ui/screens/MintDetail/PendingItemDetailScreen'
 import { ServiceProvider } from '@/ui/hooks/service-context'
-import type { ServiceRegistry } from '@/core/ports/driving/service-registry'
+import { createMockRegistry as createBaseRegistry } from '@/__tests__/mocks'
 import type { ReactNode } from 'react'
 
 const addToast = vi.fn()
@@ -35,60 +35,11 @@ vi.mock('@/ui/components/common/QRCodeDisplay', () => ({
   QRCodeDisplay: ({ value }: { value: string }) => <div data-testid="qr-value">{value}</div>,
 }))
 
-function createMockRegistry(): ServiceRegistry {
-  return {
-    eventBus: {
-      emit: vi.fn(),
-      on: vi.fn().mockReturnValue(() => {}),
-      off: vi.fn(),
-    },
-    mintInfo: { getInfo: vi.fn() } as unknown as ServiceRegistry['mintInfo'],
-    recoveryScheduler: {
-      reconcile: vi.fn().mockResolvedValue({ settled: 0, reclaimed: 0, failed: 0, cleaned: 0 }),
-      recoverTargeted: vi.fn().mockResolvedValue({ moduleId: 'cashu', recovered: 0, failed: 0 }),
-      drainReviewQueue: vi.fn().mockResolvedValue({ redeemed: 0, amount: 0 }),
-      runFullNetworkRecovery: vi.fn().mockResolvedValue({ moduleId: 'cashu', recovered: 0, failed: 0 }),
-    } as unknown as ServiceRegistry['recoveryScheduler'],
-    incomingReviewQueue: {
-      enqueue: vi.fn(), listAll: vi.fn().mockResolvedValue([]), listByMint: vi.fn().mockResolvedValue([]), remove: vi.fn(),
-    } as unknown as ServiceRegistry['incomingReviewQueue'],
-    payment: {} as ServiceRegistry['payment'],
-    balance: {} as ServiceRegistry['balance'],
-    swap: {} as ServiceRegistry['swap'],
-    contact: {} as ServiceRegistry['contact'],
-    inputRouter: {} as ServiceRegistry['inputRouter'],
-    addressResolver: {} as ServiceRegistry['addressResolver'],
-    profile: {} as ServiceRegistry['profile'],
-    recovery: {} as ServiceRegistry['recovery'],
-    reclaim: {} as ServiceRegistry['reclaim'],
-    incomingPayment: {} as ServiceRegistry['incomingPayment'],
-    processedStore: {} as ServiceRegistry['processedStore'],
-    nostrGateway: {} as ServiceRegistry['nostrGateway'],
-    pendingItems: {
-      getByMint: vi.fn(),
-      getAll: vi.fn(),
-      getActivePendingQuotes: vi.fn(),
-      // Not expired/fulfilled — the request stays open for the QR interaction below.
-      checkEffectiveExpiry: vi.fn().mockResolvedValue('alive'),
-      expireById: vi.fn().mockResolvedValue(undefined),
-    } as ServiceRegistry['pendingItems'],
-    mintMetadata: {} as ServiceRegistry['mintMetadata'],
-    mintHealth: {} as ServiceRegistry['mintHealth'],
-    crypto: {} as ServiceRegistry['crypto'],
-    receiveRequest: {} as ServiceRegistry['receiveRequest'],
-    transactionMgmt: {} as ServiceRegistry['transactionMgmt'],
-    inputParser: {} as ServiceRegistry['inputParser'],
-    paymentRequest: {} as ServiceRegistry['paymentRequest'],
-    routing: {} as ServiceRegistry['routing'],
-    paymentAlias: {} as unknown as ServiceRegistry['paymentAlias'],
-    trustRegistry: {} as ServiceRegistry['trustRegistry'],
-    support: {} as ServiceRegistry['support'],
-    nostrDirectPayment: {} as ServiceRegistry['nostrDirectPayment'],
-    externalWalletRecovery: {} as ServiceRegistry['externalWalletRecovery'],
-    diagnostics: { readNetCounters: vi.fn().mockResolvedValue({}), recordDbUpgradeFailed: vi.fn() },
-    transferLifecycle: {} as ServiceRegistry['transferLifecycle'],
-  }
-}
+// Not expired/fulfilled — the request stays open for the QR interaction below.
+const createMockRegistry = () =>
+  createBaseRegistry({
+    pendingItems: { checkEffectiveExpiry: vi.fn().mockResolvedValue('alive'), expireById: vi.fn().mockResolvedValue(undefined) },
+  })
 
 describe('PendingItemDetailScreen — chip QR reflects a late-arriving invoice', () => {
   it('adds the lightning tab once the async invoice resolves, without resetting the active tab', async () => {

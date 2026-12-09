@@ -1,14 +1,6 @@
-/**
- * MainApp: activate() failure handling (blocking WalletStorageError).
- *
- * Renders the real MainApp. Mocked: bootstrap (fake registry), pre-unlock services,
- * security service, and heavy leaf screens. The unlock button of a stub LockScreen
- * drives the real applyUnlock -> activate effect.
- */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+/** MainApp activate() failure handling (blocking WalletStorageError), with a stub LockScreen driving the real unlock -> activate effect. */import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// stable t/i18n identities: hooks list them in effect deps
 const i18nStub = vi.hoisted(() => ({ t: (key: string) => key, i18n: { language: 'en' } }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => i18nStub,
@@ -171,7 +163,7 @@ describe('MainApp activate() failure', () => {
     await waitFor(() => expect(h.recoverAll).toHaveBeenCalled())
   })
 
-  it('non-storage error: old behaviour, no blocking screen, no counter, app continues', async () => {
+  it('non-storage error: no blocking screen, no counter, app continues', async () => {
     h.activate.mockRejectedValue(new Error('relay down'))
     render(<MainApp />)
     await unlock()
@@ -304,7 +296,6 @@ describe('MainApp activate() failure', () => {
       await act(async () => { fireEvent.click(screen.getByTestId(TEST_IDS.walletStorageError.retry)) })
       await waitFor(() => expect(screen.queryByTestId(TEST_IDS.walletStorageError.root)).toBeNull())
       await waitFor(() => expect(h.recoverAll.mock.calls.length).toBeGreaterThan(recoverBefore))
-      // retry re-ran the effect: old watcher stopped, new one started once
       expect(h.watchers).toHaveLength(2)
       expect(h.watchers[0].stop).toHaveBeenCalledTimes(1)
       expect(latest().start).toHaveBeenCalledTimes(1)

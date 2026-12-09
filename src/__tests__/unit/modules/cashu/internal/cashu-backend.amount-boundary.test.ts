@@ -33,11 +33,6 @@ vi.mock('@/modules/cashu/internal/coco-sdk', () => ({
 
 vi.mock('@cashu/cashu-ts', () => ({ getTokenMetadata: mocks.getTokenMetadata }))
 
-vi.mock('@cashu/coco-core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@cashu/coco-core')>()
-  return { ...actual }
-})
-
 import {
   estimateReceiveFee,
   executeMelt,

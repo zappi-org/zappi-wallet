@@ -1,17 +1,9 @@
-/**
- * coco-indexeddb 1.0.1 -> 2.0.0 database upgrade reproduction.
- *
- * Builds a real 1.0.1-era (Dexie schema v17) database with raw Dexie, then opens it with the
- * installed 2.0.0 IndexedDbRepositories. Asserts the DESIRED behaviour (upgrade succeeds, data
- * intact). Suspect: 2.0.0 v28 changes the primary key of coco_cashu_melt_quotes, which Dexie 4
- * refuses ("Not yet support for changing primary key").
- */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+/** coco-indexeddb 1.0.1 (Dexie v17) -> 2.0.0 upgrade on a real raw-Dexie database: upgrade succeeds, data intact. */import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import Dexie from 'dexie'
 import { IndexedDbRepositories } from '@cashu/coco-indexeddb'
-import { V17 } from '@/__tests__/mocks/coco-v17-fixture'
+import { openNative, openRawV17, V17 } from '@/__tests__/mocks/coco-v17-fixture'
 
 const DB_NAME = 'zappi-coco-wallet'
 const MINT = 'https://mint.example.com'
@@ -39,69 +31,67 @@ const NOW_S = 1_700_000_000
 type RawSeed = (raw: Dexie) => Promise<void>
 
 async function createV17(seed: boolean, extra?: RawSeed): Promise<void> {
-  const raw = new Dexie(DB_NAME)
-  raw.version(17).stores(V17)
-  await raw.open()
-  if (seed) {
-    await raw.table('coco_cashu_mints').put({
-      mintUrl: MINT,
-      name: 'Test Mint',
-      mintInfo: JSON.stringify({ name: 'Test Mint' }),
-      trusted: true,
-      createdAt: NOW_S,
-      updatedAt: NOW_S,
-    })
-    await raw.table('coco_cashu_keysets').put({
-      mintUrl: MINT,
-      id: KEYSET,
-      unit: 'sat',
-      keypairs: JSON.stringify({ '1': '02' + 'ef'.repeat(32) }),
-      active: 1,
-      feePpk: 0,
-      updatedAt: NOW_S,
-    })
-    await raw.table('coco_cashu_proofs').bulkPut([
-      proofRow('secret-ready', SEEDED_READY, 'ready'),
-      proofRow('secret-inflight', 4, 'inflight'),
-      proofRow('secret-spent', 2, 'spent'),
-    ])
-    await raw.table('coco_cashu_counters').put({ mintUrl: MINT, keysetId: KEYSET, counter: 7 })
-    await raw.table('coco_cashu_mint_quotes').put({
-      mintUrl: MINT,
-      quote: 'mint-q1',
-      state: 'UNPAID',
-      request: 'lnbc1mintrequest',
-      amount: 21,
-      unit: 'sat',
-      expiry: 1_800_000_000,
-      pubkey: null,
-    })
-    await raw.table('coco_cashu_melt_quotes').put({
-      mintUrl: MINT,
-      quote: 'melt-q1',
-      state: 'UNPAID',
-      request: 'lnbc1meltrequest',
-      amount: 10,
-      unit: 'sat',
-      expiry: 1_800_000_000,
-      fee_reserve: 1,
-      payment_preimage: null,
-    })
-    await raw.table('coco_cashu_history').add({
-      mintUrl: MINT,
-      type: 'mint',
-      unit: 'sat',
-      amount: 21,
-      createdAt: NOW_S,
-      metadata: null,
-      quoteId: 'mint-q1',
-      operationId: null,
-      state: 'UNPAID',
-      paymentRequest: 'lnbc1mintrequest',
-    })
-  }
-  if (extra) await extra(raw)
-  raw.close()
+  await openRawV17(DB_NAME, async (raw) => {
+    if (seed) {
+      await raw.table('coco_cashu_mints').put({
+        mintUrl: MINT,
+        name: 'Test Mint',
+        mintInfo: JSON.stringify({ name: 'Test Mint' }),
+        trusted: true,
+        createdAt: NOW_S,
+        updatedAt: NOW_S,
+      })
+      await raw.table('coco_cashu_keysets').put({
+        mintUrl: MINT,
+        id: KEYSET,
+        unit: 'sat',
+        keypairs: JSON.stringify({ '1': '02' + 'ef'.repeat(32) }),
+        active: 1,
+        feePpk: 0,
+        updatedAt: NOW_S,
+      })
+      await raw.table('coco_cashu_proofs').bulkPut([
+        proofRow('secret-ready', SEEDED_READY, 'ready'),
+        proofRow('secret-inflight', 4, 'inflight'),
+        proofRow('secret-spent', 2, 'spent'),
+      ])
+      await raw.table('coco_cashu_counters').put({ mintUrl: MINT, keysetId: KEYSET, counter: 7 })
+      await raw.table('coco_cashu_mint_quotes').put({
+        mintUrl: MINT,
+        quote: 'mint-q1',
+        state: 'UNPAID',
+        request: 'lnbc1mintrequest',
+        amount: 21,
+        unit: 'sat',
+        expiry: 1_800_000_000,
+        pubkey: null,
+      })
+      await raw.table('coco_cashu_melt_quotes').put({
+        mintUrl: MINT,
+        quote: 'melt-q1',
+        state: 'UNPAID',
+        request: 'lnbc1meltrequest',
+        amount: 10,
+        unit: 'sat',
+        expiry: 1_800_000_000,
+        fee_reserve: 1,
+        payment_preimage: null,
+      })
+      await raw.table('coco_cashu_history').add({
+        mintUrl: MINT,
+        type: 'mint',
+        unit: 'sat',
+        amount: 21,
+        createdAt: NOW_S,
+        metadata: null,
+        quoteId: 'mint-q1',
+        operationId: null,
+        state: 'UNPAID',
+        paymentRequest: 'lnbc1mintrequest',
+      })
+    }
+    if (extra) await extra(raw)
+  })
 }
 
 const mintOp = (id: string, over: Record<string, unknown> = {}) => ({
@@ -138,7 +128,6 @@ const meltOp = (id: string, over: Record<string, unknown> = {}) => ({
 })
 
 const opened: IndexedDbRepositories[] = []
-// console output is captured (not discarded) so tests can assert on it
 const logs: string[] = []
 
 async function openWith2(name = DB_NAME): Promise<IndexedDbRepositories> {
@@ -150,31 +139,11 @@ async function openWith2(name = DB_NAME): Promise<IndexedDbRepositories> {
   return repos
 }
 
-function nativeInfo(name = DB_NAME): Promise<{ version: number; stores: string[] }> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(name)
-    req.onsuccess = () => {
-      const db = req.result
-      const info = { version: db.version, stores: Array.from(db.objectStoreNames).sort() }
-      db.close()
-      resolve(info)
-    }
-    req.onerror = () => reject(req.error)
-  })
-}
+const nativeInfo = (name = DB_NAME): Promise<{ version: number; stores: string[] }> =>
+  openNative(name, (db) => ({ version: db.version, stores: Array.from(db.objectStoreNames).sort() }))
 
-function nativeKeyPath(table: string): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME)
-    req.onsuccess = () => {
-      const db = req.result
-      const kp = db.transaction(table).objectStore(table).keyPath
-      db.close()
-      resolve(kp)
-    }
-    req.onerror = () => reject(req.error)
-  })
-}
+const nativeKeyPath = (table: string): Promise<unknown> =>
+  openNative(DB_NAME, (db) => db.transaction(table).objectStore(table).keyPath)
 
 /** Read rows with schema-less Dexie (opens whatever is on disk). */
 async function rows(table: string): Promise<Array<Record<string, unknown>>> {
@@ -210,12 +179,12 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     await Dexie.delete('fresh-ref')
   })
 
-  it('S0: empty v17 database opens with 2.0.0', async () => {
+  it('empty v17 database opens with 2.0.0', async () => {
     await createV17(false)
     await expect(openWith2()).resolves.toBeDefined()
   })
 
-  it('S1: normal wallet upgrades with data intact', async () => {
+  it('normal wallet upgrades with data intact', async () => {
     await createV17(true)
 
     const repos = await openWith2()
@@ -228,7 +197,7 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     expect((await nativeInfo()).version).toBe(320)
   })
 
-  it('S1+: legacy melt quote is re-keyed, no temp table or leftovers remain', async () => {
+  it('legacy melt quote is re-keyed, no temp table or leftovers remain', async () => {
     await createV17(true)
     await openWith2()
     // fresh reference install defines the 2.0.0 table list
@@ -264,7 +233,7 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     expect(await nativeKeyPath('coco_cashu_melt_quotes')).toEqual(['mintUrl', 'method', 'quoteId'])
   })
 
-  it('S2: mint op with empty quoteId is deleted, others survive', async () => {
+  it('mint op with empty quoteId is deleted, others survive', async () => {
     await createV17(true, async (raw) => {
       await raw.table('coco_cashu_mint_operations').bulkPut([
         mintOp('keep'),
@@ -276,7 +245,7 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     expect(ids).toEqual(['keep'])
   })
 
-  it('S3: legacy numeric amounts are normalized to strings; totals unchanged', async () => {
+  it('legacy numeric amounts are normalized to strings; totals unchanged', async () => {
     await createV17(true, async (raw) => {
       await raw.table('coco_cashu_send_operations').put({
         id: 'send1', state: 'pending', mintUrl: MINT, createdAt: NOW_S, updatedAt: NOW_S,
@@ -316,7 +285,7 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     expect(proofs.map((p) => p.amount).sort()).toEqual(['2', '4', '8'])
   })
 
-  it('S4: legacy mint quotes -> canonical rows', async () => {
+  it('legacy mint quotes -> canonical rows', async () => {
     await createV17(true, async (raw) => {
       await raw.table('coco_cashu_mint_operations').bulkPut([
         mintOp('paid', { state: 'pending', lastObservedRemoteState: 'PAID' }),
@@ -341,7 +310,7 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     expect(legacy.map((r) => r.quote)).toEqual(['mint-q1'])
   })
 
-  it('S5: in-flight operations survive', async () => {
+  it('in-flight operations survive', async () => {
     await createV17(true, async (raw) => {
       await raw.table('coco_cashu_send_operations').put({
         id: 'send-p', state: 'pending', mintUrl: MINT, createdAt: NOW_S, updatedAt: NOW_S,
@@ -360,7 +329,7 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     expect(melt[0]).toMatchObject({ mintUrl: MINT, method: 'bolt11', quoteId: 'melt-q1', state: 'PENDING', request: 'lnbc-melt-op', amount: '10', fee_reserve: '1', expiry: 1_800_000_000 })
   })
 
-  it('S6: a failing upgrade aborts atomically (native v170, v17 data readable)', async () => {
+  it('a failing upgrade aborts atomically (native v170, v17 data readable)', async () => {
     await createV17(true, async (raw) => {
       await raw.table('coco_cashu_melt_operations').put(meltOp('bad', { methodDataJson: '{bad' }))
     })
@@ -422,7 +391,7 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
   })
 
   it('many rows: 300 melt quotes + 300 proofs survive intact, upgrade logs nothing', async () => {
-    // kept small: Dexie modify() is quadratic under fake-indexeddb (2000 rows ~90s); see task #4 profile
+    // kept small: Dexie modify() is quadratic under fake-indexeddb (2000 rows ~90s)
     const MELTS = 300
     const meltSeed = (i: number) => ({
       mintUrl: i % 2 ? MINT : MINT2,

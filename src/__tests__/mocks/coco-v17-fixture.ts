@@ -1,3 +1,5 @@
+import Dexie from 'dexie'
+
 // Copied literally from the 1.0.1 package: db.version(17).stores({...}) in
 // zappi-wallet/node_modules/@cashu/coco-indexeddb/dist/index.js (line ~358).
 export const V17 = {
@@ -16,4 +18,31 @@ export const V17 = {
   coco_cashu_receive_operations: '&id, state, mintUrl',
   coco_cashu_auth_sessions: '&mintUrl',
   coco_cashu_mint_operations: '&id, state, mintUrl, [mintUrl+quoteId]',
+}
+
+/** Create a Dexie v17 database, run `seed` against it, then close it. */
+export async function openRawV17(dbName: string, seed?: (raw: Dexie) => Promise<void>): Promise<void> {
+  const raw = new Dexie(dbName)
+  raw.version(17).stores(V17)
+  await raw.open()
+  await seed?.(raw)
+  raw.close()
+}
+
+/** Open the on-disk database natively (no schema), read from it, and close it. */
+export function openNative<T>(name: string, read: (db: IDBDatabase) => T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name)
+    req.onsuccess = () => {
+      const db = req.result
+      try {
+        resolve(read(db))
+      } catch (e) {
+        reject(e)
+      } finally {
+        db.close()
+      }
+    }
+    req.onerror = () => reject(req.error)
+  })
 }
