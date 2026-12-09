@@ -122,6 +122,7 @@ function createMockRegistry(): ServiceRegistry {
     } as unknown as ServiceRegistry['externalWalletRecovery'],
     diagnostics: {
       readNetCounters: vi.fn().mockResolvedValue({}),
+      recordDbUpgradeFailed: vi.fn(),
     },
     transferLifecycle: {
       initiateTransfer: vi.fn(),

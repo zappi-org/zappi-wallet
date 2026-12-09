@@ -3,7 +3,6 @@ import { Button } from '@/ui/components/common/Button'
 import { TEST_IDS } from '@/ui/lib/test-ids'
 
 export interface WalletStorageErrorProps {
-  kind: 'upgrade-failed' | 'newer-version'
   onRetry: () => void
   onContact: () => void
   retrying?: boolean
@@ -13,9 +12,8 @@ export interface WalletStorageErrorProps {
  * Blocking full-page state for a wallet database that cannot be opened.
  * Deliberately has no logout/reset/delete control: the funds are still intact.
  */
-export function WalletStorageError({ kind, onRetry, onContact, retrying = false }: WalletStorageErrorProps) {
+export function WalletStorageError({ onRetry, onContact, retrying = false }: WalletStorageErrorProps) {
   const { t } = useTranslation()
-  const section = kind === 'upgrade-failed' ? 'upgradeFailed' : 'newerVersion'
 
   return (
     <div
@@ -30,8 +28,8 @@ export function WalletStorageError({ kind, onRetry, onContact, retrying = false 
         >
           !
         </div>
-        <h1 className="text-title font-bold">{t(`walletStorageError.${section}.title`)}</h1>
-        <p className="text-foreground-muted text-caption">{t(`walletStorageError.${section}.body`)}</p>
+        <h1 className="text-title font-bold">{t('walletStorageError.upgradeFailed.title')}</h1>
+        <p className="text-foreground-muted text-caption">{t('walletStorageError.upgradeFailed.body')}</p>
         <div className="mt-4 flex flex-col gap-3 w-full">
           <Button
             size="lg"

@@ -1070,10 +1070,6 @@ export default {
       title: 'No se pudo actualizar el almacenamiento de la billetera',
       body: 'Tus fondos están intactos y siguen guardados en este dispositivo. Inténtalo de nuevo o contacta con soporte si el problema continúa.',
     },
-    newerVersion: {
-      title: 'Se necesita una versión más reciente de la app',
-      body: 'Los datos de la billetera de este dispositivo fueron creados por una versión más reciente de la app. Actualiza o recarga la app para continuar.',
-    },
   },
 
   // Error Boundary

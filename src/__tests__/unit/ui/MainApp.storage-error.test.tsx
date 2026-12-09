@@ -184,13 +184,13 @@ describe('MainApp activate() failure', () => {
 
   const tagged = (inner: unknown = storageErr()) => tagStorageInitError(inner)
 
-  it('newer-version: tagged error whose cause chain has VersionError renders the newer-version copy', async () => {
+  it('VersionError in the cause chain still blocks, with the ordinary upgrade-failed copy', async () => {
     const versionErr = Object.assign(new Error('v'), { name: 'VersionError' })
     h.activate.mockRejectedValue(tagged(Object.assign(new Error('closed'), { name: 'DatabaseClosedError', inner: versionErr })))
     render(<MainApp />)
     await unlock()
-    expect(await screen.findByText('walletStorageError.newerVersion.title')).toBeTruthy()
-    expect(screen.queryByText('walletStorageError.upgradeFailed.title')).toBeNull()
+    expect(await screen.findByText('walletStorageError.upgradeFailed.title')).toBeTruthy()
+    expect(screen.queryByText('walletStorageError.newerVersion.title')).toBeNull()
   })
 
   it('two consecutive failures (retry fails again) count exactly once, screen stays', async () => {

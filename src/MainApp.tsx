@@ -22,7 +22,7 @@ import { useSupportNotifications } from '@/ui/hooks/use-support-notifications'
 import { useSwapHandlers } from '@/ui/hooks/use-swap-handlers'
 import { useTransactions } from '@/ui/hooks/use-transactions'
 import { setMintNameResolver, translateError } from '@/ui/utils/error-i18n'
-import { classifyStorageError, isStorageInitFailure } from '@/utils/classify-storage-error'
+import { isStorageError, isStorageInitFailure } from '@/utils/classify-storage-error'
 import { broadcastSync, notifyKdfMigrated } from '@/utils/cross-tab-sync'
 import { useAppStore } from '@/store'
 import { useNetwork } from '@/ui/hooks/use-network'
@@ -133,10 +133,8 @@ export default function MainApp() {
 
   // Service registry — created after bootstrap; null before unlock
   const [serviceRegistry, setServiceRegistry] = useState<BootstrapResult | null>(null)
-  const [storageError, setStorageError] = useState<'upgrade-failed' | 'newer-version' | null>(null)
-  const storageErrorRef = useRef<'upgrade-failed' | 'newer-version' | null>(null)
-  const storageErrorCountedRef = useRef(false)
-  const storageFailedRef = useRef(false)
+  const [storageError, setStorageError] = useState<'upgrade-failed' | null>(null)
+  const storageErrorRef = useRef<'upgrade-failed' | null>(null)
   const [storageRetrying, setStorageRetrying] = useState(false)
   const [activationAttempt, setActivationAttempt] = useState(0)
   const [activationSuccessCount, setActivationSuccessCount] = useState(0)
@@ -554,32 +552,25 @@ export default function MainApp() {
       } catch (e) {
         console.error('[Init] Failed to activate Coco:', e)
         if (cancelled) return
-        const storageKind = classifyStorageError(e)
-        if (isStorageInitFailure(e) || storageKind) {
-          const kind = storageKind === 'newer-version' ? 'newer-version' : 'upgrade-failed'
-          setStorageError(kind)
-          storageErrorRef.current = kind
-          storageFailedRef.current = true
+        if (isStorageInitFailure(e) || isStorageError(e)) {
+          const firstFailure = storageErrorRef.current === null
+          setStorageError('upgrade-failed')
+          storageErrorRef.current = 'upgrade-failed'
           setStorageRetrying(false)
-          if (!storageErrorCountedRef.current) {
-            storageErrorCountedRef.current = true
-            serviceRegistry.diagnostics.recordDbUpgradeFailed?.()
-          }
+          if (firstFailure) serviceRegistry.diagnostics.recordDbUpgradeFailed()
           return
         }
         // Non-storage failure: keep the pre-M4b behaviour (log, then continue).
       }
 
       if (cancelled) return
-      setStorageError(null)
-      storageErrorRef.current = null
-      setStorageRetrying(false)
-      storageErrorCountedRef.current = false
-      if (storageFailedRef.current) {
-        storageFailedRef.current = false
+      if (storageErrorRef.current !== null) {
         anchorCheckedRef.current = false
         setActivationSuccessCount((n) => n + 1)
       }
+      setStorageError(null)
+      storageErrorRef.current = null
+      setStorageRetrying(false)
 
       // Show balance immediately + run recovery in parallel
       await refreshAndRecover()
@@ -980,7 +971,6 @@ export default function MainApp() {
     }
     const errorScreen = (
       <WalletStorageError
-        kind={storageError}
         onRetry={retryStorageActivation}
         onContact={() => setShowStorageSupport(true)}
         retrying={storageRetrying}
