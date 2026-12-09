@@ -180,6 +180,31 @@ export function createLifecycle(deps: {
   // Survives activate()'s memo being cleared on retry; keyed per manager instance.
   const observersAttachedManagers = new WeakSet<object>();
 
+  // Backfill onchain claims coco missed while closed/frozen. Single-flight: an
+  // overlapping trigger shares the running pass instead of starting a second.
+  let onchainSync: Promise<void> | null = null;
+  const syncOnchainDeposits = (): Promise<void> => {
+    if (disposed) return Promise.resolve();
+    if (onchainSync) return onchainSync;
+    const mintUrls = [...useAppStore.getState().settings.mints];
+    onchainSync = (async () => {
+      try {
+        for (const mintUrl of mintUrls) {
+          if (disposed) return;
+          try {
+            await getOnchainReceive().sync(mintUrl);
+          } catch (error) {
+            // One mint's failure must never block the others (or activate/resume).
+            console.warn("[Onchain] sync failed", mintUrl, error);
+          }
+        }
+      } finally {
+        onchainSync = null;
+      }
+    })();
+    return onchainSync;
+  };
+
   const runActivate = async () => {
     if (disposed) return;
     const manager = await getCashuRuntimeManager().catch((error) => {
@@ -280,6 +305,9 @@ export function createLifecycle(deps: {
     await enableCashuWatchers();
     if (disposed) return;
 
+    // After the watchers: coco auto-claims first, then history is backfilled.
+    void syncOnchainDeposits();
+
     // Start the Nostr incoming watcher (once, after app unlock)
     getNostrIncomingWatcher().start(derivePublicKey(nostrPrivateKeyHex));
 
@@ -341,6 +369,8 @@ export function createLifecycle(deps: {
       enableCashuWatchers().catch((e) =>
         console.error("[Resume] watcher enable failed:", e)
       );
+      // Backfill deposits that arrived while the app was backgrounded; fire-and-forget.
+      void syncOnchainDeposits();
       // recheck (restart watcher → re-verify all pending quotes) runs only on an
       // absence >5min: this drops the burst of full rechecks on every short
       // transition; short-absence gaps are covered by subscription resume + bridge
