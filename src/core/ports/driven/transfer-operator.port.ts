@@ -65,6 +65,12 @@ export interface TransferOperator {
    */
   settledRef?(transfer: PendingTransfer): Promise<unknown>
 
+  /**
+   * Decide a crash-leftover outgoing transfer found in 'preparing' from local
+   * state only. null = unknown, the caller keeps its default (fail).
+   */
+  recoverPreparing?(transfer: PendingTransfer): Promise<TransferPhase | null>
+
   processIncoming?(transfer: PendingTransfer): Promise<PendingTransfer>
 }
 

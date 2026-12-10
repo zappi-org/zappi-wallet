@@ -150,8 +150,9 @@ export async function executeOnchainMelt(operationId: string): Promise<OnchainMe
         // Execution failed before anything was sent; restore the reserved balance.
         try {
           await cancelOnchainMelt(operationId, 'execute failed', operation)
-        } catch {
-          /* the caller still needs the original error */
+        } catch (cancelError) {
+          // Proofs stay reserved until the startup sweep; the caller needs the original error.
+          console.warn('[Onchain] cancel after failed execute failed:', cancelError)
         }
         throw error
       }

@@ -226,11 +226,60 @@ describe('CashuOnchainSendOperator poll / pollLocal / confirmStuck', () => {
       for (const key of ['outpoint', 'txid', 'effectiveFee']) expect(key in ref).toBe(keys.includes(key))
     })
 
+    it('not finalized on the local read: ONE remote read (refresh true) is used instead', async () => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState
+        .mockResolvedValueOnce({ state: 'pending' })
+        .mockResolvedValueOnce({ state: 'finalized', outpoint: OUTPOINT, effectiveFeeSats: 11_000 })
+      const ref = (await settledRef(operator)) as Record<string, unknown>
+      expect(backend.getOnchainMeltState.mock.calls.map((c) => c[1])).toEqual([{ refresh: false }, { refresh: true }])
+      expect(ref).toMatchObject({ outpoint: OUTPOINT, txid: TXID, effectiveFee: 11_000 })
+    })
+
+    it('finalized on the local read: no remote read', async () => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState.mockResolvedValue({ state: 'finalized', outpoint: OUTPOINT })
+      await settledRef(operator)
+      expect(backend.getOnchainMeltState).toHaveBeenCalledOnce()
+    })
+
+    it('not finalized locally and the remote read fails: unchanged ref (no further retries)', async () => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState.mockResolvedValueOnce({ state: 'pending' }).mockRejectedValueOnce(new Error('offline'))
+      const transfer = makeTransfer()
+      expect(await settledRef(operator, transfer)).toEqual(transfer.transportRef)
+      expect(backend.getOnchainMeltState).toHaveBeenCalledTimes(2)
+    })
+
     it('a read error returns the unchanged ref', async () => {
       const { operator, backend } = setup()
       backend.getOnchainMeltState.mockRejectedValue(new Error('offline'))
       const transfer = makeTransfer()
       expect(await settledRef(operator, transfer)).toEqual(transfer.transportRef)
+    })
+  })
+
+  describe('recoverPreparing (local state only, never refreshes)', () => {
+    it.each<[string, Record<string, unknown>, TransferPhase | null]>([
+      ['pending', { state: 'pending' }, 'awaiting_confirmation'],
+      ['executing', { state: 'executing' }, 'awaiting_confirmation'],
+      ['rolling_back', { state: 'rolling_back' }, 'awaiting_confirmation'],
+      ['finalized', { state: 'finalized', outpoint: OUTPOINT }, 'settled'],
+      ['failed', { state: 'failed' }, 'failed'],
+      ['rolled_back', { state: 'rolled_back' }, 'failed'],
+      ['prepared (the startup sweep cancels it)', { state: 'prepared' }, null],
+      ['init', { state: 'init' }, null],
+    ])('op %s -> %s', async (_name, state, expected) => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState.mockResolvedValue(state)
+      expect(await operator.recoverPreparing!(makeTransfer('preparing'))).toBe(expected)
+      expect(backend.getOnchainMeltState).toHaveBeenCalledExactlyOnceWith('op1', { refresh: false })
+    })
+
+    it.each([['a read error', () => Promise.reject(new Error('db closed'))], ['an operation that is not found', () => Promise.reject(new Error('onchain melt operation not found'))]])('%s -> null', async (_name, reject) => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState.mockImplementation(reject)
+      expect(await operator.recoverPreparing!(makeTransfer('preparing'))).toBeNull()
     })
   })
 

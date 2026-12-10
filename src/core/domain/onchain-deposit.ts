@@ -40,10 +40,6 @@ export function isAddressUsed(address: OnchainDepositAddress): boolean {
   return address.receivedSats > 0n
 }
 
-export function isAddressExpired(address: OnchainDepositAddress, now: number): boolean {
-  return address.expiresAt !== null && address.expiresAt <= now
-}
-
 /** Minimum remaining validity for reuse: a payment needs time to confirm after the QR is shown. */
 export const ONCHAIN_ADDRESS_MIN_REMAINING_MS = 60 * 60 * 1000
 
