@@ -70,6 +70,8 @@ describe('getOnchainSendSupport', () => {
     ['an unsafe limit is null', { minAmount: '546', maxAmount: '9007199254740993' }, 546, null],
     ['an unparsable limit is null', { minAmount: 'abc', maxAmount: '' }, null, null],
     ['a fractional limit is null', { minAmount: '1.5', maxAmount: '500000' }, null, 500_000],
+    ['SDK Amount objects are parsed', { minAmount: { toNumber: () => 546 }, maxAmount: { toNumber: () => 500_000 } }, 546, 500_000],
+    ['an unsafe Amount object is null', { minAmount: { toNumber: () => 546 }, maxAmount: { toNumber: () => 2 ** 60 } }, 546, null],
   ])('supported: %s', async (_name, extra, minSats, maxSats) => {
     manager.mint.checkPaymentMethodCapability.mockResolvedValue(capability(extra))
     await expect(getOnchainSendSupport(MINT)).resolves.toStrictEqual({ supported: true, minSats, maxSats })

@@ -216,8 +216,13 @@ async function toOpState(manager: Manager, operation: MeltOperation): Promise<On
 }
 
 function parseLimit(value: unknown): number | null {
-  if (typeof value === 'string' && value.trim() === '') return null
-  if (typeof value !== 'string' && typeof value !== 'number') return null
-  const parsed = Number(value)
+  // The SDK returns Amount objects (they only stringify to "546"); older shapes were strings.
+  const raw =
+    typeof value === 'object' && value !== null && 'toNumber' in value && typeof value.toNumber === 'function'
+      ? value.toNumber()
+      : value
+  if (typeof raw === 'string' && raw.trim() === '') return null
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null
+  const parsed = Number(raw)
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null
 }
