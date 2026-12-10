@@ -108,8 +108,10 @@ export class CashuOnchainSendOperator implements TransferOperator {
       )
     }
     if (isFailure(state)) return transitionPhase(transfer, 'failed', Date.now())
-    if (isPending(state)) return transitionPhase(transfer, 'awaiting_confirmation', Date.now())
-    return transfer
+    // Any other non-failure state (pending, executing, rolling_back, unknown) means
+    // the melt has started: 'preparing' is never polled, so never leave it there.
+    if (state.state === 'prepared') return transfer
+    return transitionPhase(transfer, 'awaiting_confirmation', Date.now())
   }
 
   /** Remote check of the melt operation. */
@@ -138,16 +140,25 @@ export class CashuOnchainSendOperator implements TransferOperator {
     }
     if (state.state === 'finalized') return 'settled'
     if (isFailure(state)) return 'failed'
+    // A non-terminal unknown state still means started: get out of 'preparing'
+    // (not in listActive) so the sweep keeps polling it.
+    if (transfer.phase === 'preparing') return 'awaiting_confirmation'
     return transfer.phase
+  }
+
+  /** Final outpoint/txid/fee, persisted on settle; a read error keeps the old ref. */
+  async settledRef(transfer: PendingTransfer): Promise<unknown> {
+    const ref = transfer.transportRef as OnchainMeltRef
+    try {
+      return withOutpoint(ref, await this.backend.getOnchainMeltState(ref.operationId, { refresh: false }))
+    } catch {
+      return ref
+    }
   }
 }
 
 function isFailure(state: OnchainMeltOpState): boolean {
   return state.state === 'failed' || state.state === 'rolled_back'
-}
-
-function isPending(state: OnchainMeltOpState): boolean {
-  return state.state === 'pending' || state.state === 'executing'
 }
 
 function withOutpoint(ref: OnchainMeltRef, state: OnchainMeltOpState): OnchainMeltRef {

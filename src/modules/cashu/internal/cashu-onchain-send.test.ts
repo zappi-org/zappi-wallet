@@ -13,6 +13,7 @@ vi.mock('./coco-sdk', () => ({ getCocoManager: mocks.getCocoManager, getPendingM
 vi.mock('@cashu/cashu-ts', () => ({ getTokenMetadata: vi.fn() }))
 
 import { Amount } from '@cashu/coco-core'
+import { OnchainSendQuoteExpiredError } from '@/core/errors'
 import {
   cancelOnchainMelt,
   createOnchainMeltQuote,
@@ -153,7 +154,14 @@ describe('prepareOnchainMelt', () => {
     expect(manager.ops.melt.prepare.mock.calls[0][0].feeIndex).toBe(3)
   })
 
-  it.each([['already tracked'], ['quote is expired'], ['Not enough proofs to send']])('the SDK error "%s" propagates', async (message) => {
+  it.each([['CashuMint: quote is expired'], ['Melt quote q1: quote is expired (code 20007)']])('the SDK expired-quote error "%s" becomes OnchainSendQuoteExpiredError', async (message) => {
+    manager.ops.melt.prepare.mockRejectedValue(new Error(message))
+    const error = await prepareOnchainMelt(MINT, 'q1', 0).catch((e) => e)
+    expect(error).toBeInstanceOf(OnchainSendQuoteExpiredError)
+    expect(error.message).not.toContain(ADDRESS)
+  })
+
+  it.each([['already tracked'], ['Not enough proofs to send']])('the SDK error "%s" propagates unchanged', async (message) => {
     const boom = new Error(message)
     manager.ops.melt.prepare.mockRejectedValue(boom)
     await expect(prepareOnchainMelt(MINT, 'q1', 0)).rejects.toBe(boom)
@@ -195,6 +203,36 @@ describe('executeOnchainMelt', () => {
     await expect(executeOnchainMelt('op1')).resolves.toMatchObject({ state })
     expect(manager.ops.melt.cancel).not.toHaveBeenCalled()
     expect(manager.ops.melt.reclaim).not.toHaveBeenCalled()
+  })
+
+  describe('read-back failure after a throw (a started melt is never reported failed)', () => {
+    beforeEach(() => {
+      manager.ops.melt.execute.mockRejectedValue(new Error('timeout'))
+    })
+
+    it('get throws every time -> retried once, then {state: pending}; nothing cancelled', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      manager.ops.melt.get.mockRejectedValue(new Error('IndexedDB closed'))
+      await expect(executeOnchainMelt('op1')).resolves.toMatchObject({ state: 'pending' })
+      expect(manager.ops.melt.get).toHaveBeenCalledTimes(2)
+      expect(manager.ops.melt.cancel).not.toHaveBeenCalled()
+      expect(warn).toHaveBeenCalled()
+      warn.mockRestore()
+    })
+
+    it('get throws once then answers -> the real state is used', async () => {
+      manager.ops.melt.get.mockRejectedValueOnce(new Error('blip')).mockResolvedValueOnce(finalized())
+      await expect(executeOnchainMelt('op1')).resolves.toMatchObject({ state: 'finalized', outpoint: OUTPOINT })
+      expect(manager.ops.melt.get).toHaveBeenCalledTimes(2)
+    })
+
+    it('get throws once then reports prepared -> still cancelled and the original error rethrown', async () => {
+      const boom = new Error('timeout')
+      manager.ops.melt.execute.mockRejectedValue(boom)
+      manager.ops.melt.get.mockRejectedValueOnce(new Error('blip')).mockResolvedValueOnce(makeOp({ state: 'prepared' }))
+      await expect(executeOnchainMelt('op1')).rejects.toBe(boom)
+      expect(manager.ops.melt.cancel).toHaveBeenCalledOnce()
+    })
   })
 
   it('a throw and an unknown operation rethrows the original error', async () => {

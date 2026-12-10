@@ -215,6 +215,93 @@ describe('TransferLifecycleService', () => {
     })
   })
 
+  // ─── settledRef write-back (operator-owned protocol data persisted on settle) ───
+
+  describe('settledRef', () => {
+    const OLD_REF = { protocol: 'mock', operationId: 'op-1', quoteId: 'q-1' }
+    const NEW_REF = { ...OLD_REF, outpoint: 'abc:0', txid: 'abc', effectiveFee: 11 }
+
+    const seedOutgoing = async (direction: 'outgoing' | 'incoming' = 'outgoing') => {
+      const base = createPendingTransfer({
+        id: 't1', txId: 'tx-1', direction, finality: 'deferred', onExpiry: 'fail', transportRef: OLD_REF, now: Date.now(),
+      })
+      await store.create(transitionPhase(base, 'awaiting_confirmation', Date.now()))
+    }
+    const settledEventRef = () => {
+      const event = emittedEvents.find((e) => e.type === 'transfer:settled')
+      return (event?.payload as { transfer: PendingTransfer } | undefined)?.transfer.transportRef
+    }
+    const operator = (settledRef: TransferOperator['settledRef']) =>
+      makeMockOperator({ poll: vi.fn().mockResolvedValue('settled'), settledRef })
+
+    // every path that ends an outgoing transfer in 'settled'
+    const PATHS: [string, () => Promise<unknown>][] = [
+      ['poll', () => service.pollPendingTransfers()],
+      ['resolveTransfer', () => service.resolveTransfer('t1', 'settled')],
+      ['resolveByOperationRef', () => service.resolveByOperationRef('op-1', 'settled')],
+    ]
+
+    it.each(PATHS)('%s: persists the settledRef before transfer:settled, and the event carries it', async (_name, run) => {
+      const settledRef = vi.fn().mockResolvedValue(NEW_REF)
+      createService(new Map([['mock', operator(settledRef)]]))
+      await seedOutgoing()
+      let storedWhenEmitted: unknown
+      const emit = eventBus.emit
+      eventBus.emit = (event) => {
+        if (event.type === 'transfer:settled') void store.get('t1').then((t) => { storedWhenEmitted = t?.transportRef })
+        emit(event)
+      }
+
+      await run()
+      await Promise.resolve()
+
+      expect(settledRef).toHaveBeenCalledOnce()
+      expect(settledRef.mock.calls[0][0]).toMatchObject({ id: 't1' })
+      expect((await store.get('t1'))?.transportRef).toEqual(NEW_REF)
+      expect(settledEventRef()).toEqual(NEW_REF)
+      expect(storedWhenEmitted).toEqual(NEW_REF)
+    })
+
+    it.each(PATHS)('%s: a failing settledRef keeps the old ref (warned) and still settles', async (_name, run) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      createService(new Map([['mock', operator(vi.fn().mockRejectedValue(new Error('read failed')))]]))
+      await seedOutgoing()
+
+      await run()
+
+      expect((await store.get('t1'))?.phase).toBe('settled')
+      expect((await store.get('t1'))?.transportRef).toEqual(OLD_REF)
+      expect(settledEventRef()).toEqual(OLD_REF)
+      expect(warn).toHaveBeenCalled()
+      warn.mockRestore()
+    })
+
+    it.each(PATHS)('%s: an operator without settledRef is unchanged', async (_name, run) => {
+      createService(new Map([['mock', operator(undefined)]]))
+      await seedOutgoing()
+      await run()
+      expect((await store.get('t1'))?.phase).toBe('settled')
+      expect((await store.get('t1'))?.transportRef).toEqual(OLD_REF)
+    })
+
+    it('is not asked for failed transfers', async () => {
+      const settledRef = vi.fn().mockResolvedValue(NEW_REF)
+      createService(new Map([['mock', makeMockOperator({ poll: vi.fn().mockResolvedValue('failed'), settledRef })]]))
+      await seedOutgoing()
+      await service.pollPendingTransfers()
+      expect(settledRef).not.toHaveBeenCalled()
+    })
+
+    it('stuck sweep (pollLocal -> settled) also writes the ref back', async () => {
+      const settledRef = vi.fn().mockResolvedValue(NEW_REF)
+      createService(new Map([['mock', makeMockOperator({ pollLocal: vi.fn().mockResolvedValue('settled'), settledRef })]]))
+      await seedOutgoing()
+      await service.runStuckSweepOnce()
+      expect((await store.get('t1'))?.transportRef).toEqual(NEW_REF)
+      expect(settledEventRef()).toEqual(NEW_REF)
+    })
+  })
+
   // ─── reclaimTransfer ───
 
   describe('reclaimTransfer', () => {

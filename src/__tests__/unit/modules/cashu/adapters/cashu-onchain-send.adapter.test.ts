@@ -30,7 +30,7 @@ const makeRecord = (o: Partial<OnchainMeltQuoteRecord> = {}): OnchainMeltQuoteRe
 function setup(opts: { support?: { supported: boolean; minSats: number | null; maxSats: number | null }; record?: OnchainMeltQuoteRecord; networks?: readonly Network[] } = {}) {
   const backend = {
     getOnchainSendSupport: vi.fn(async () => opts.support ?? { supported: true, minSats: MIN, maxSats: MAX }),
-    createOnchainMeltQuote: vi.fn(async () => opts.record ?? makeRecord()),
+    createOnchainMeltQuote: vi.fn(async (_account: string, _address: string, amountSats: number) => opts.record ?? makeRecord({ amountSats })),
   } satisfies OnchainSendBackend
   const gateway = new CashuOnchainSendGateway(backend, { sha256, allowedNetworks: opts.networks ?? ['mainnet'] })
   return { backend, gateway }
@@ -95,7 +95,7 @@ describe('CashuOnchainSendGateway.quote', () => {
     ['above the maximum', MAX + 1, false],
   ])('amount %s (limits 546..500000 known)', async (_name, amountSats, accepted) => {
     const promise = t.gateway.quote(request({ amountSats }))
-    if (accepted) await expect(promise).resolves.toMatchObject({ amountSats: AMOUNT })
+    if (accepted) await expect(promise).resolves.toMatchObject({ amountSats })
     else {
       const error = await promise.catch((e) => e)
       expect(error).toBeInstanceOf(OnchainSendInvalidRequestError)
@@ -118,6 +118,13 @@ describe('CashuOnchainSendGateway.quote', () => {
     t = setup({ support: { supported: false, minSats: null, maxSats: null } })
     await expect(t.gateway.quote(request())).rejects.toBeInstanceOf(OnchainSendUnsupportedError)
     expect(t.backend.createOnchainMeltQuote).not.toHaveBeenCalled()
+  })
+
+  it.each([AMOUNT - 1, AMOUNT + 1, 0])('a backend amount (%d) that differs from the request is an invalid request: no quote returned, address not in the message', async (amountSats) => {
+    t = setup({ record: makeRecord({ amountSats }) })
+    const error = await t.gateway.quote(request()).catch((e) => e)
+    expect(error).toBeInstanceOf(OnchainSendInvalidRequestError)
+    expect(error.message).not.toContain(P2WPKH)
   })
 
   it('a quote without fee options is an invalid request', async () => {
