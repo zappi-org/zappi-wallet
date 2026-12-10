@@ -31,7 +31,7 @@ export class OnchainDepositAddressInvalidError extends BaseError {
   readonly code = 'ONCHAIN_DEPOSIT_ADDRESS_INVALID' as const
   readonly isRetryable = false
 
-  constructor(message = 'Mint returned an unusable onchain deposit address', cause?: unknown) {
+  constructor(message = 'Backend returned an unusable onchain deposit address', cause?: unknown) {
     super(message, cause)
   }
 }

@@ -6,6 +6,7 @@ import {
   claimableSats,
   isAddressExpired,
   isAddressUsed,
+  ONCHAIN_ADDRESS_MIN_REMAINING_MS,
   onchainDepositTxId,
   pickReusableAddress,
 } from '@/core/domain/onchain-deposit'
@@ -59,6 +60,11 @@ describe('isAddressExpired', () => {
 })
 
 describe('pickReusableAddress', () => {
+  const H = ONCHAIN_ADDRESS_MIN_REMAINING_MS
+  it('the minimum remaining lifetime is one hour', () => {
+    expect(H).toBe(60 * 60 * 1000)
+  })
+
   const pick = (list: readonly OnchainDepositAddress[], accountId = ACCOUNT) => pickReusableAddress(list, accountId, NOW)?.id
 
   it.each<[string, OnchainDepositAddress[], string | undefined]>([
@@ -72,7 +78,10 @@ describe('pickReusableAddress', () => {
     ['expired old address is skipped for a newer unused one', [makeAddress({ id: 'old', createdAt: 1, expiresAt: NOW - 1 }), makeAddress({ id: 'new', createdAt: 2 })], 'new'],
     ['address of another account is ignored', [makeAddress({ accountId: 'other' })], undefined],
     ['tie on createdAt picks the lower id', [makeAddress({ id: 'b', createdAt: 5 }), makeAddress({ id: 'a', createdAt: 5 })], 'a'],
-    ['unexpired with future expiry is reusable', [makeAddress({ expiresAt: NOW + 1 })], 'a1'],
+    ['null expiry is reusable', [makeAddress({ expiresAt: null })], 'a1'],
+    ['exactly the minimum remaining lifetime is reusable', [makeAddress({ expiresAt: NOW + H })], 'a1'],
+    ['1 ms below the minimum remaining lifetime is not', [makeAddress({ expiresAt: NOW + H - 1 })], undefined],
+    ['unexpired but about to expire is skipped for a newer long-lived one', [makeAddress({ id: 'old', createdAt: 1, expiresAt: NOW + 1 }), makeAddress({ id: 'new', createdAt: 2, expiresAt: NOW + 2 * H })], 'new'],
   ])('%s', (_name, list, expectedId) => {
     expect(pick(list)).toBe(expectedId)
   })

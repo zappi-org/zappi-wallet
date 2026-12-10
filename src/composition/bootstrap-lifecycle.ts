@@ -369,8 +369,9 @@ export function createLifecycle(deps: {
       enableCashuWatchers().catch((e) =>
         console.error("[Resume] watcher enable failed:", e)
       );
-      // Backfill deposits that arrived while the app was backgrounded; fire-and-forget.
-      void syncOnchainDeposits();
+      // Backfill after a long absence only (same threshold as the recheck): avoids a
+      // network burst on every short transition. Activate always syncs.
+      if (shouldRecheck) void syncOnchainDeposits();
       // recheck (restart watcher → re-verify all pending quotes) runs only on an
       // absence >5min: this drops the burst of full rechecks on every short
       // transition; short-absence gaps are covered by subscription resume + bridge

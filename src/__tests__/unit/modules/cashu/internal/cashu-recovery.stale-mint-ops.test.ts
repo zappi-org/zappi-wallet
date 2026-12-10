@@ -29,7 +29,7 @@ const DAY = 24 * 60 * 60 * 1000
 const { refresh } = mocks.manager.quotes.mint
 
 const staleOp = (quoteId = 'q1') => ({
-  id: `op-${quoteId}`, mintUrl: MINT, quoteId, state: 'pending', amount: Amount.from(21), createdAt: Date.now() - 2 * DAY,
+  id: `op-${quoteId}`, method: 'bolt11', mintUrl: MINT, quoteId, state: 'pending', amount: Amount.from(21), createdAt: Date.now() - 2 * DAY,
 })
 const remote = (paid: number, issued: number, expirySec: number | null) => ({
   method: 'bolt11', quoteId: 'q1', mintUrl: MINT, amount: Amount.from(21),
@@ -88,6 +88,36 @@ describe('cleanAndRecoverStaleMintOps', () => {
 
     await expect(cleanAndRecoverStaleMintOps()).resolves.toMatchObject({ abandoned: 0, skipped: 1 })
     expect(mocks.abandonMintQuote).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a stale onchain op', { createdAt: Date.now() - 2 * DAY }],
+    ['a young onchain op', { createdAt: Date.now() - 1000 }],
+    ['a bolt12 op', { createdAt: Date.now() - 2 * DAY, method: 'bolt12' }],
+  ])('only bolt11 (or legacy method-less) ops are considered: %s is skipped entirely and not counted', async (_name, overrides) => {
+    mocks.manager.ops.mint.listPending.mockResolvedValue([{ ...staleOp('on1'), method: 'onchain', ...overrides }])
+    refresh.mockResolvedValue(remote(0, 0, past())) // would be abandonable if it were considered
+
+    await expect(cleanAndRecoverStaleMintOps()).resolves.toEqual({ recovered: 0, abandoned: 0, failed: 0, skipped: 0 })
+    expect(refresh).not.toHaveBeenCalled()
+    expect(mocks.mintAndReceive).not.toHaveBeenCalled()
+    expect(mocks.abandonMintQuote).not.toHaveBeenCalled()
+  })
+
+  it('a legacy op without a method field is still processed as bolt11', async () => {
+    mocks.manager.ops.mint.listPending.mockResolvedValue([{ ...staleOp('legacy'), method: undefined }])
+    refresh.mockResolvedValue(remote(0, 0, past()))
+
+    await expect(cleanAndRecoverStaleMintOps()).resolves.toEqual({ recovered: 0, abandoned: 1, failed: 0, skipped: 0 })
+    expect(mocks.abandonMintQuote).toHaveBeenCalledExactlyOnceWith(MINT, 'legacy')
+  })
+
+  it('a bolt11 op next to an onchain op is still processed', async () => {
+    mocks.manager.ops.mint.listPending.mockResolvedValue([{ ...staleOp('on1'), method: 'onchain' }, staleOp('b1')])
+    refresh.mockResolvedValue(remote(0, 0, past()))
+
+    await expect(cleanAndRecoverStaleMintOps()).resolves.toEqual({ recovered: 0, abandoned: 1, failed: 0, skipped: 0 })
+    expect(mocks.abandonMintQuote).toHaveBeenCalledExactlyOnceWith(MINT, 'b1')
   })
 
   it('returns the full result shape (incl. skipped) when nothing is pending', async () => {

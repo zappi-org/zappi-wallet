@@ -10,7 +10,6 @@ import { toNumber } from '@/core/domain/amount'
 import { MAX_AMOUNT_SATS, formatBip21 } from '@/core/domain/bip21'
 import {
   buildOnchainDepositTransaction,
-  claimableSats,
   onchainDepositTxId,
   pickReusableAddress,
   type OnchainDepositAddress,
@@ -65,15 +64,16 @@ export class OnchainReceiveService implements OnchainReceiveUseCase {
 
   async sync(accountId: string): Promise<number> {
     return this.serialize(accountId, async () => {
+      // Ask the backend to refresh once so its own auto-claim starts. Claiming here
+      // would race that auto-claim (two ops for the same funds); history comes from listClaims.
+      try {
+        await this.gateway.listAddresses(accountId, { refresh: true })
+      } catch (error) {
+        console.warn('[Onchain] address refresh failed', error)
+      }
       let recorded = 0
       for (const claim of await this.gateway.listClaims(accountId)) {
-        if (claim.accountId === accountId && (await this.recordClaim(claim))) recorded++
-      }
-      for (const address of await this.gateway.listAddresses(accountId, { refresh: true })) {
-        if (claimableSats(address) <= 0n) continue
-        for (const claim of await this.gateway.claim(address.id, accountId)) {
-          if (claim.accountId === accountId && (await this.recordClaim(claim))) recorded++
-        }
+        if (await this.recordClaim(claim)) recorded++
       }
       return recorded
     })

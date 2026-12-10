@@ -155,6 +155,22 @@ describe('listOnchainQuotes', () => {
         ['unused', 900, 100], ['claimed', 700, 700], ['partial', 900, 100], ['unclaimed', 900, 100],
       ])
     })
+    it('skips quotes that are expired with nothing paid (nothing can arrive any more); null expiry and paid expired quotes are refreshed', async () => {
+      const NOW = 5_000_000_000
+      vi.spyOn(Date, 'now').mockReturnValue(NOW)
+      const sec = (ms: number) => ms / 1000 // the SDK reports expiry in seconds
+      listPendingReturns(
+        makeQuote({ quoteId: 'expired-unpaid', expiry: sec(NOW - 1000) }),
+        makeQuote({ quoteId: 'expires-now-unpaid', expiry: sec(NOW) }),
+        makeQuote({ quoteId: 'expired-paid', expiry: sec(NOW - 1000), paid: 5 }),
+        makeQuote({ quoteId: 'live-unpaid', expiry: sec(NOW + 1000) }),
+        makeQuote({ quoteId: 'no-expiry' }),
+      )
+      const list = await listOnchainQuotes(MINT, { refresh: true })
+      expect(manager.quotes.mint.refresh.mock.calls.map(([i]) => i.quoteId).sort()).toStrictEqual(['expired-paid', 'live-unpaid', 'no-expiry'])
+      expect(list.map((q) => q.quoteId)).toStrictEqual(['expired-unpaid', 'expires-now-unpaid', 'expired-paid', 'live-unpaid', 'no-expiry'])
+      vi.restoreAllMocks()
+    })
     it('refreshes with bounded concurrency (at most 4 in flight, and 4 are used)', async () => {
       listPendingReturns(...Array.from({ length: 10 }, (_, i) => makeQuote({ quoteId: `q${i}` })))
       let inFlight = 0
@@ -307,6 +323,17 @@ describe('onOnchainClaimed', () => {
     const { unsubscribe, sdkUnsubscribe } = await subscribe()
     unsubscribe()
     expect(sdkUnsubscribe).toHaveBeenCalledOnce()
+  })
+  it('a manager lookup failure is warned (no address in the log) instead of swallowed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const boom = new Error('db closed')
+    mocks.getCocoManager.mockRejectedValue(boom)
+    onOnchainClaimed(vi.fn())
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+    expect(warn.mock.calls[0][0]).toMatch(/^\[Onchain\]/)
+    expect(warn.mock.calls[0]).toContain(boom)
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('bcrt1')
+    warn.mockRestore()
   })
   it('never subscribes when unsubscribed before the manager resolved', async () => {
     let resolveManager!: (m: typeof manager) => void

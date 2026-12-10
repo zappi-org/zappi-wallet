@@ -36,12 +36,10 @@ const makeClaim = (overrides: Partial<OnchainDepositClaim> = {}): OnchainDeposit
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-function makeGateway(initial: OnchainDepositAddress[] = [], opts: { supported?: boolean; createDelayMs?: number; claimMarksClaimed?: boolean } = {}) {
+function makeGateway(initial: OnchainDepositAddress[] = [], opts: { supported?: boolean; createDelayMs?: number } = {}) {
   const addresses = [...initial]
   const handlers: ((claim: OnchainDepositClaim) => void)[] = []
   const unsubscribe = vi.fn()
-  const claims = new Map<string, OnchainDepositClaim[]>()
-  // deliberately NOT filtered by account: the service must ignore other accounts itself
   const listed: OnchainDepositClaim[] = []
   let created = 0
   const gateway = {
@@ -54,20 +52,13 @@ function makeGateway(initial: OnchainDepositAddress[] = [], opts: { supported?: 
     }),
     listAddresses: vi.fn(async () => [...addresses]),
     listClaims: vi.fn(async () => [...listed]),
-    claim: vi.fn(async (addressId: string) => {
-      await sleep(5) // lets a concurrent caller interleave
-      if (opts.claimMarksClaimed) {
-        const i = addresses.findIndex((a) => a.id === addressId)
-        if (i >= 0) addresses[i] = { ...addresses[i], claimedSats: addresses[i].receivedSats }
-      }
-      return claims.get(addressId) ?? []
-    }),
+    claim: vi.fn(async (): Promise<OnchainDepositClaim[]> => []),
     onClaimed: vi.fn((handler: (claim: OnchainDepositClaim) => void) => {
       handlers.push(handler)
       return unsubscribe
     }),
   } satisfies OnchainDepositGateway
-  return { gateway, addresses, handlers, unsubscribe, claims, listed }
+  return { gateway, addresses, handlers, unsubscribe, listed }
 }
 
 function makeRepo(saveDelayMs = 0) {
@@ -174,20 +165,27 @@ describe('OnchainReceiveService', () => {
   })
 
   describe('sync', () => {
-    const claimable = makeAddress({ id: 'a1', receivedSats: 500n })
-    const nothing = makeAddress({ id: 'a2', receivedSats: 0n })
-    const settled = makeAddress({ id: 'a3', receivedSats: 300n, claimedSats: 300n })
+    const paid = makeAddress({ id: 'a1', receivedSats: 500n })
 
-    it('claims only addresses with claimable > 0, records one tx and one event per claim', async () => {
-      const t = build([claimable, nothing, settled])
-      const claim = makeClaim()
-      t.claims.set('a1', [claim])
+    it('never claims itself: coco auto-claims, sync only refreshes the backend once and backfills listClaims', async () => {
+      const t = build([paid, makeAddress({ id: 'a2' })])
+      t.listed.push(makeClaim())
 
       await expect(t.service.sync(ACCOUNT)).resolves.toBe(1)
 
+      expect(t.gateway.claim).not.toHaveBeenCalled()
+      expect(t.gateway.listAddresses).toHaveBeenCalledTimes(1)
       expect(t.gateway.listAddresses).toHaveBeenCalledWith(ACCOUNT, { refresh: true })
-      expect(t.gateway.claim).toHaveBeenCalledTimes(1)
-      expect(t.gateway.claim).toHaveBeenCalledWith('a1', ACCOUNT)
+      expect(t.gateway.listAddresses.mock.invocationCallOrder[0]).toBeLessThan(t.gateway.listClaims.mock.invocationCallOrder[0])
+    })
+
+    it('records one tx and one event per claim', async () => {
+      const t = build([])
+      const claim = makeClaim()
+      t.listed.push(claim)
+
+      await t.service.sync(ACCOUNT)
+
       expect(t.repo.save).toHaveBeenCalledTimes(1)
       expect(t.store.get('onchain-deposit:d1')).toMatchObject({
         id: 'onchain-deposit:d1', direction: 'receive', method: 'onchain', protocol: 'onchain', status: 'settled', accountId: ACCOUNT,
@@ -206,8 +204,8 @@ describe('OnchainReceiveService', () => {
     })
 
     it('a second sync with the same claim ids records nothing and counts 0', async () => {
-      const t = build([claimable])
-      t.claims.set('a1', [makeClaim()])
+      const t = build([])
+      t.listed.push(makeClaim())
       await t.service.sync(ACCOUNT)
       all.length = 0
 
@@ -216,24 +214,36 @@ describe('OnchainReceiveService', () => {
       expect(all).toEqual([])
     })
 
-    it('two deposits claimed on the same address give two transactions and two events', async () => {
-      const t = build([claimable])
-      t.claims.set('a1', [makeClaim({ depositId: 'd1' }), makeClaim({ depositId: 'd2', amount: sat(700) })])
+    it('two claims on the same address give two transactions and two events', async () => {
+      const t = build([paid])
+      t.listed.push(makeClaim({ depositId: 'd1' }), makeClaim({ depositId: 'd2', amount: sat(700) }))
 
       await expect(t.service.sync(ACCOUNT)).resolves.toBe(2)
       expect([...t.store.keys()]).toEqual(['onchain-deposit:d1', 'onchain-deposit:d2'])
       expect(events.map((e) => e.type === 'receive:settled' && e.payload.amount)).toEqual([500, 700])
     })
 
-    it('returns 0 when nothing is claimable', async () => {
-      const t = build([nothing, settled])
+    it('returns 0 when the backend knows no claims', async () => {
+      const t = build([paid])
       await expect(t.service.sync(ACCOUNT)).resolves.toBe(0)
       expect(t.gateway.claim).not.toHaveBeenCalled()
     })
 
+    it('a failing refresh is warned and does not stop the backfill', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const t = build([])
+      t.listed.push(makeClaim())
+      t.gateway.listAddresses.mockRejectedValueOnce(new Error('mint offline'))
+
+      await expect(t.service.sync(ACCOUNT)).resolves.toBe(1)
+      expect(warn).toHaveBeenCalled()
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('bc1q')
+      warn.mockRestore()
+    })
+
     it('a failing save emits no event', async () => {
-      const t = build([claimable])
-      t.claims.set('a1', [makeClaim()])
+      const t = build([])
+      t.listed.push(makeClaim())
       t.repo.save.mockRejectedValueOnce(new Error('disk full'))
 
       await expect(t.service.sync(ACCOUNT)).rejects.toThrow('disk full')
@@ -241,41 +251,14 @@ describe('OnchainReceiveService', () => {
     })
   })
 
-  describe('sync: backfill, dedupe, account filter, single-flight', () => {
-    const claimable = makeAddress({ id: 'a1', receivedSats: 500n })
-    const other = { accountId: 'other-acct' }
-
-    it('records claims reported by listClaims even when no address is claimable (closed-app recovery)', async () => {
+  describe('sync: backfill, dedupe, single-flight', () => {
+    it('records claims reported by listClaims even when there are no addresses (closed-app recovery)', async () => {
       const t = build([])
       t.listed.push(makeClaim({ depositId: 'd1' }), makeClaim({ depositId: 'd2', amount: sat(7) }))
 
       await expect(t.service.sync(ACCOUNT)).resolves.toBe(2)
       expect(t.gateway.listClaims).toHaveBeenCalledWith(ACCOUNT)
-      expect(t.gateway.claim).not.toHaveBeenCalled()
       expect([...t.store.keys()]).toEqual(['onchain-deposit:d1', 'onchain-deposit:d2'])
-    })
-
-    it('a deposit present in both listClaims and the claim() result is counted once', async () => {
-      const t = build([claimable])
-      t.listed.push(makeClaim({ depositId: 'd1' }))
-      t.claims.set('a1', [makeClaim({ depositId: 'd1' }), makeClaim({ depositId: 'd2' })])
-
-      await expect(t.service.sync(ACCOUNT)).resolves.toBe(2)
-      expect(t.repo.save).toHaveBeenCalledTimes(2)
-      expect(events).toHaveLength(2)
-    })
-
-    it('ignores claims of other accounts in both the backfill and the claim() result, but not in the callback', async () => {
-      const t = build([claimable])
-      t.listed.push(makeClaim({ depositId: 'x1', ...other }), makeClaim({ depositId: 'd2' }))
-      t.claims.set('a1', [makeClaim({ depositId: 'x3', ...other })])
-
-      await expect(t.service.sync(ACCOUNT)).resolves.toBe(1)
-      expect([...t.store.keys()]).toEqual(['onchain-deposit:d2'])
-
-      t.service.start()
-      t.handlers[0](makeClaim({ depositId: 'x4', ...other }))
-      await vi.waitFor(() => expect(t.store.has('onchain-deposit:x4')).toBe(true))
     })
 
     it('sync and the callback delivering the same depositId concurrently save and emit once', async () => {
@@ -303,13 +286,19 @@ describe('OnchainReceiveService', () => {
       expect(events).toHaveLength(1)
     })
 
-    it('concurrent syncs are serialized: gateway.claim runs once per address', async () => {
-      const t = build([claimable], { claimMarksClaimed: true })
-      t.claims.set('a1', [makeClaim()])
-
-      const counts = await Promise.all([t.service.sync(ACCOUNT), t.service.sync(ACCOUNT)])
-      expect(t.gateway.claim).toHaveBeenCalledTimes(1)
-      expect(counts.reduce((a, b) => a + b, 0)).toBe(1)
+    it('concurrent syncs are serialized: one refresh each, never overlapping', async () => {
+      const t = build([])
+      let running = 0
+      let overlap = false
+      t.gateway.listAddresses.mockImplementation(async () => {
+        overlap ||= ++running > 1
+        await sleep(10)
+        running--
+        return []
+      })
+      await Promise.all([t.service.sync(ACCOUNT), t.service.sync(ACCOUNT)])
+      expect(t.gateway.listAddresses).toHaveBeenCalledTimes(2)
+      expect(overlap).toBe(false)
     })
 
     it('a failed save clears the in-flight entry so a retry saves', async () => {

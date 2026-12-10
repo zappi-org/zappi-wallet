@@ -8,8 +8,8 @@ import type { OnchainDepositAddress, OnchainDepositClaim } from '@/core/domain/o
  * already persists: there is no separate address store. `createdAt` is the backend's last
  * observation time, not the creation time.
  *
- * The backend's quote list may include quotes of mints the app no longer trusts; callers
- * rely on `isSupported` for support/unknown-mint handling.
+ * The backend's list may include records the app no longer trusts; callers rely on
+ * `isSupported` for support/unknown handling.
  */
 export interface OnchainDepositGateway {
   /** True when the account can receive onchain deposits. */

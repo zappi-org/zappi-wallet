@@ -13,7 +13,7 @@ describe('resolveOnchainNetworks', () => {
     expect(resolveOnchainNetworks({ prod, override: undefined })).toStrictEqual(expected)
   })
 
-  // [name, override, networks]: a valid override wins in both prod and non-prod
+  // [name, override, networks]: a valid override applies in non-prod builds only
   const VALID: [string, string, string[]][] = [
     ['mainnet only', 'mainnet', ['mainnet']],
     ['regtest only', 'regtest', ['regtest']],
@@ -21,10 +21,11 @@ describe('resolveOnchainNetworks', () => {
     ['trimmed and case-insensitive', ' MainNet , REGTEST ', ['mainnet', 'regtest']],
     ['duplicates removed', 'mainnet,regtest,MAINNET', ['mainnet', 'regtest']],
   ]
-  it.each(VALID)('override %s', (_name, override, expected) => {
-    for (const prod of [true, false]) {
-      expect(resolveOnchainNetworks({ prod, override })).toStrictEqual(expected)
-    }
+  it.each(VALID)('non-prod override %s', (_name, override, expected) => {
+    expect(resolveOnchainNetworks({ prod: false, override })).toStrictEqual(expected)
+  })
+  it.each(VALID)('prod ignores the override (%s): mainnet only', (_name, override) => {
+    expect(resolveOnchainNetworks({ prod: true, override })).toStrictEqual(PROD_DEFAULT)
   })
 
   // an empty or partly unknown override is ignored as a whole

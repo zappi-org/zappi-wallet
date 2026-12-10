@@ -4,6 +4,7 @@ import Dexie from 'dexie'
 import { createLifecycle } from '@/composition/bootstrap-lifecycle'
 import { isStorageInitFailure } from '@/utils/classify-storage-error'
 import { useAppStore } from '@/store'
+import { STORAGE_KEYS } from '@/core/constants'
 
 const runtime = vi.hoisted(() => ({
   getCashuRuntimeManager: vi.fn(),
@@ -195,6 +196,13 @@ describe('lifecycle activate()', () => {
       const promise = new Promise<number>((r) => { resolve = r })
       return { promise, resolve }
     }
+    /** Pretend the app was last alive `ms` ago (null = no record, which counts as a long absence). */
+    const awayFor = (ms: number | null) => {
+      if (ms === null) localStorage.removeItem(STORAGE_KEYS.LAST_ALIVE)
+      else localStorage.setItem(STORAGE_KEYS.LAST_ALIVE, String(Date.now() - ms))
+    }
+    const LONG = 6 * 60 * 1000
+    const SHORT = 4 * 60 * 1000
     const syncedUrls = (h: ReturnType<typeof harness>) => h.onchainReceive.sync.mock.calls.map((c) => c[0])
 
     beforeEach(() => {
@@ -238,12 +246,13 @@ describe('lifecycle activate()', () => {
       expect(console.warn).toHaveBeenCalledWith('[Onchain] sync failed', MINTS[0], boom)
     })
 
-    it('onResume while active syncs every mint again', async () => {
+    it('onResume after a long absence (> 5 min) syncs every mint again', async () => {
       const h = harness()
       await h.lifecycle.activate()
       await tick()
       h.onchainReceive.sync.mockClear()
 
+      awayFor(LONG)
       await h.lifecycle.onResume()
       await tick()
 
@@ -252,10 +261,36 @@ describe('lifecycle activate()', () => {
         .toBeLessThan(h.onchainReceive.sync.mock.invocationCallOrder[0])
     })
 
+    it.each<[string, number | null, boolean]>([
+      ['a short absence (4 min)', SHORT, false],
+      ['a long absence (6 min)', LONG, true],
+      ['no alive record', null, true],
+    ])('onResume after %s syncs: %s', async (_name, away, expected) => {
+      const h = harness()
+      await h.lifecycle.activate()
+      await tick()
+      h.onchainReceive.sync.mockClear()
+
+      awayFor(away)
+      await h.lifecycle.onResume()
+      await tick()
+
+      expect(h.onchainReceive.sync).toHaveBeenCalledTimes(expected ? MINTS.length : 0)
+    })
+
+    it('activate always syncs, whatever the last alive time was', async () => {
+      awayFor(1_000)
+      const h = harness()
+      await h.lifecycle.activate()
+      await tick()
+      expect(syncedUrls(h)).toEqual(MINTS)
+    })
+
     it.each(['paused', 'disposed'] as const)('onResume does not sync when %s during the resume', async (how) => {
       const h = harness()
       let finish!: () => void
       runtime.resumeCashuSubscriptions.mockImplementationOnce(() => new Promise<void>((r) => { finish = r }))
+      awayFor(LONG)
       const resume = h.lifecycle.onResume()
       await (how === 'paused' ? h.lifecycle.onPause() : h.lifecycle.dispose())
       finish()
@@ -282,6 +317,7 @@ describe('lifecycle activate()', () => {
       await h.lifecycle.activate()
       await tick()
 
+      awayFor(LONG)
       await h.lifecycle.onResume()
       await tick()
       expect(syncedUrls(h)).toEqual([MINTS[0]])

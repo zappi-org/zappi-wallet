@@ -76,6 +76,11 @@ export async function listOnchainQuotes(
     // A fully claimed address is never handed out again, and the SDK scheduler plus
     // listClaims cover later deposits, so refreshing it is wasted work.
     if (record.amountPaid > 0 && record.amountPaid === record.amountIssued) return record
+    // An expired quote with nothing paid can never receive; coco never drops it from
+    // listPending, so refreshing it forever is wasted network work.
+    if (record.amountPaid === 0 && record.expiry !== null && record.expiry <= Date.now()) {
+      return record
+    }
     try {
       const refreshed = await manager.quotes.mint.refresh({
         mintUrl: normalizedMintUrl,
@@ -152,7 +157,7 @@ export function onOnchainClaimed(handler: (claim: OnchainClaimRecord) => void): 
         }
       })
     })
-    .catch(() => {})
+    .catch((error) => console.warn('[Onchain] coco manager unavailable for deposit claims:', error))
 
   return () => {
     cancelled = true
