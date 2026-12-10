@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEventBus } from '@/core/events/event-bus'
 import type { OnchainDepositClaim } from '@/core/domain/onchain-deposit'
 import type { TransactionRepository } from '@/core/ports/driven/transaction.repository.port'
 import { sat } from '@/core/domain/amount'
+import { useAppStore } from '@/store'
 
 const modules = vi.hoisted(() => ({ createCashuOnchainDepositGateway: vi.fn() }))
 vi.mock('@/modules/cashu', () => modules)
@@ -35,8 +36,12 @@ function setup() {
   return { onchainReceive, gateway, handlers, txRepo }
 }
 
+const SAVED_MINTS = useAppStore.getState().settings.mints
 beforeEach(() => {
   vi.resetAllMocks()
+})
+afterEach(() => {
+  useAppStore.setState((s) => ({ settings: { ...s.settings, mints: SAVED_MINTS } }))
 })
 
 describe('assembleOnchainReceive', () => {
@@ -89,5 +94,26 @@ describe('assembleOnchainReceive', () => {
     expect(gateway.onClaimed).toHaveBeenCalledOnce()
     await vi.waitFor(() => expect(txRepo.save).toHaveBeenCalledOnce())
     expect(txRepo.save.mock.calls[0][0]).toMatchObject({ id: 'onchain-deposit:d1', protocol: 'onchain' })
+  })
+})
+
+describe('resolveAccountId (coco mint url -> the app\'s configured mint url)', () => {
+  function resolver(mints: string[]) {
+    useAppStore.setState((s) => ({ settings: { ...s.settings, mints } }))
+    setup()
+    return modules.createCashuOnchainDepositGateway.mock.calls[0][0].resolveAccountId as (url: string) => string
+  }
+
+  it.each([
+    ['different host case', 'https://mint.example', 'https://Mint.Example'],
+    ['explicit :443', 'https://mint.example', 'https://mint.example:443'],
+    ['trailing slash', 'https://mint.example', 'https://mint.example/'],
+    ['configured with port and slash', 'https://Mint.Example:443/', 'https://mint.example'],
+  ])('maps to the configured entry (%s)', (_name, configured, fromCoco) => {
+    expect(resolver(['https://other.test', configured])(fromCoco)).toBe(configured)
+  })
+
+  it('falls back to the given url when no configured mint matches', () => {
+    expect(resolver(['https://other.test'])('https://mint.example')).toBe('https://mint.example')
   })
 })

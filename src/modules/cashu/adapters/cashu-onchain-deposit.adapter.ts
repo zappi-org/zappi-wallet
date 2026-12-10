@@ -41,6 +41,8 @@ export interface OnchainDepositBackend {
 export interface CashuOnchainDepositAdapterDeps {
   sha256: BitcoinAddressDeps['sha256']
   allowedNetworks: readonly BitcoinNetwork[]
+  /** Maps the backend's mint url to the app's account key (identity when absent). */
+  resolveAccountId?: (mintUrl: string) => string
 }
 
 // ─── Adapter ───
@@ -120,7 +122,7 @@ export class CashuOnchainDepositAdapter implements OnchainDepositGateway {
         .then((mapped) => {
           if (mapped) handler(mapped)
         })
-        .catch(() => {})
+        .catch((error) => console.warn('[Onchain] failed to record deposit claim', error))
     })
   }
 
@@ -136,11 +138,12 @@ export class CashuOnchainDepositAdapter implements OnchainDepositGateway {
   }
 
   private async mapClaim(claim: OnchainClaimRecord): Promise<OnchainDepositClaim | undefined> {
-    // No caller accountId here: report the claim's mint url as is.
     const addressesByQuote = await this.addressesByQuote(claim.mintUrl)
     const address = addressesByQuote.get(claim.quoteId)
     if (!address) return undefined
-    return toDepositClaim(claim, address, claim.quoteId, claim.mintUrl)
+    // No caller accountId here: resolve the backend's mint url to the app account key.
+    const accountId = this.deps.resolveAccountId?.(claim.mintUrl) ?? claim.mintUrl
+    return toDepositClaim(claim, address, claim.quoteId, accountId)
   }
 
   /** Warn-once wrapper for list paths: an unusable quote is skipped, never thrown. */

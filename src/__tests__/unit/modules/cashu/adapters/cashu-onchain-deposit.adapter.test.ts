@@ -34,7 +34,7 @@ const depositClaim = (o: Record<string, unknown> = {}) => ({
   depositId: 'op1', addressId: 'q1', accountId: ACCOUNT, address: P2WPKH, amount: sat(700), completedAt: 9_000, ...o,
 })
 
-function setup(quotes: OnchainQuoteRecord[] = [makeQuote()], allowedNetworks: readonly Network[] = BOTH) {
+function setup(quotes: OnchainQuoteRecord[] = [makeQuote()], allowedNetworks: readonly Network[] = BOTH, resolveAccountId?: (mintUrl: string) => string) {
   const handlers: ((claim: OnchainClaimRecord) => void)[] = []
   const unsubscribe = vi.fn()
   const backend = {
@@ -48,7 +48,7 @@ function setup(quotes: OnchainQuoteRecord[] = [makeQuote()], allowedNetworks: re
       return unsubscribe
     }),
   } satisfies OnchainDepositBackend
-  const adapter = new CashuOnchainDepositAdapter(backend, { sha256, allowedNetworks })
+  const adapter = new CashuOnchainDepositAdapter(backend, { sha256, allowedNetworks, resolveAccountId })
   return { backend, adapter, handlers, unsubscribe }
 }
 
@@ -215,6 +215,28 @@ describe('CashuOnchainDepositAdapter', () => {
       await vi.waitFor(() => expect(handler).toHaveBeenCalledOnce())
       expect(handler).toHaveBeenCalledWith(depositClaim({ depositId: 'op9', accountId: NORMALIZED, amount: sat(123), completedAt: 42 }))
       expect(backend.listOnchainQuotes).toHaveBeenCalledWith(NORMALIZED, expect.anything())
+    })
+    it('reports the app accountId produced by resolveAccountId (given the claim mint url)', async () => {
+      const resolve = vi.fn(() => ACCOUNT)
+      const { adapter, handlers } = setup(undefined, BOTH, resolve)
+      const handler = vi.fn()
+      adapter.onClaimed(handler)
+      handlers[0](makeClaim())
+      await vi.waitFor(() => expect(handler).toHaveBeenCalledOnce())
+      expect(resolve).toHaveBeenCalledWith(NORMALIZED)
+      expect(handler).toHaveBeenCalledWith(depositClaim())
+    })
+    it('a failing lookup is warned with the [Onchain] prefix and no address, and later claims still arrive', async () => {
+      const { adapter, handlers, backend } = setup()
+      const handler = vi.fn()
+      backend.listOnchainQuotes.mockRejectedValueOnce(new Error('db closed'))
+      adapter.onClaimed(handler)
+      handlers[0](makeClaim({ operationId: 'lost' }))
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+      expect(warn.mock.calls[0][0]).toMatch(/^\[Onchain\]/)
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(P2WPKH)
+      handlers[0](makeClaim({ operationId: 'next' }))
+      await vi.waitFor(() => expect(handler).toHaveBeenCalledOnce())
     })
     it('drops a claim of an unknown quote and still delivers later ones', async () => {
       const { adapter, handlers } = setup()

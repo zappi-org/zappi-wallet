@@ -44,9 +44,13 @@ export function isAddressExpired(address: OnchainDepositAddress, now: number): b
   return address.expiresAt !== null && address.expiresAt <= now
 }
 
+/** Minimum remaining validity for reuse: a payment needs time to confirm after the QR is shown. */
+export const ONCHAIN_ADDRESS_MIN_REMAINING_MS = 60 * 60 * 1000
+
 /**
- * Policy: reuse an UNUSED and unexpired address (oldest first) before creating a
- * new one. A used address is never reused, even when unexpired — privacy rule.
+ * Policy: reuse an UNUSED address that stays valid well past a confirmation (oldest
+ * first) before creating a new one. A used address is never reused, even when
+ * unexpired — privacy rule.
  */
 export function pickReusableAddress(
   list: readonly OnchainDepositAddress[],
@@ -56,7 +60,13 @@ export function pickReusableAddress(
   let best: OnchainDepositAddress | undefined
   for (const address of list) {
     if (address.accountId !== accountId) continue
-    if (isAddressUsed(address) || isAddressExpired(address, now)) continue
+    if (isAddressUsed(address)) continue
+    if (
+      address.expiresAt !== null &&
+      address.expiresAt - now < ONCHAIN_ADDRESS_MIN_REMAINING_MS
+    ) {
+      continue
+    }
     if (
       !best ||
       address.createdAt < best.createdAt ||

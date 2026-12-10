@@ -14,7 +14,8 @@ export function resolveOnchainNetworks(input: {
   override?: string
 }): readonly BitcoinNetwork[] {
   const fallback = input.prod ? PROD_NETWORKS : DEV_NETWORKS
-  if (input.override === undefined) return fallback
+  // Vite bakes .env into prod builds; a stray dev override must never enable regtest there.
+  if (input.prod || input.override === undefined) return fallback
 
   const tokens = input.override
     .split(',')
