@@ -11,6 +11,8 @@ export interface TransferIntent {
   memo?: string
   /** Human-readable target for the archived record (recipient may be a raw invoice). */
   displayDestination?: string
+  /** Operator-specific parameters (opaque to the lifecycle). */
+  options?: Readonly<Record<string, unknown>>
 }
 
 export interface MessageTransport {

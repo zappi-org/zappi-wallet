@@ -24,6 +24,8 @@ export const PaymentRoute = {
   MELT_TO_LN: 5,
   /** #6 — own mint token send, creq has no m field (~2 sat) */
   OWN_MINT_TOKEN: 6,
+  /** #7 — direct onchain payment to a bitcoin address */
+  ONCHAIN: 7,
 } as const
 
 export type PaymentRoute = (typeof PaymentRoute)[keyof typeof PaymentRoute]
@@ -36,6 +38,7 @@ export const ROUTE_LABELS: Record<PaymentRoute, string> = {
   [PaymentRoute.MINT_AND_DM]: 'Mint + DM',
   [PaymentRoute.MELT_TO_LN]: 'Lightning',
   [PaymentRoute.OWN_MINT_TOKEN]: 'eCash token',
+  [PaymentRoute.ONCHAIN]: 'Onchain',
 }
 
 // ─── Route Input/Output Types ───
@@ -108,6 +111,10 @@ export function selectRoute(input: RouteInput): PaymentRoute {
   const senderMintUrls = Object.keys(senderMints).filter((m) => senderMints[m] > 0)
 
   // Non-creq paths
+  if (validatedData.type === 'onchain') {
+    return PaymentRoute.ONCHAIN
+  }
+
   if (
     validatedData.type === 'bolt11' ||
     validatedData.type === 'email-address' ||

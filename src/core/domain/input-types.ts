@@ -6,6 +6,7 @@
  */
 
 import type { Amount } from './amount'
+import type { BitcoinNetwork } from './bitcoin-address'
 
 // ─── LNURL Types (originally in services/lnurl and ports/driven/lnurl-gateway) ───
 
@@ -40,6 +41,7 @@ export type InputType =
   | CashuTokenInput
   | CashuRequestInput
   | NostrDirectInput
+  | OnchainInput
   | AmountInput
   | UnknownInput
 
@@ -82,6 +84,15 @@ export interface NostrDirectInput {
   address: string
 }
 
+export interface OnchainInput {
+  type: 'onchain'
+  address: string
+  network: BitcoinNetwork
+  amountSats?: number
+  label?: string
+  message?: string
+}
+
 export interface AmountInput {
   type: 'amount'
   amount: number
@@ -102,8 +113,18 @@ export type ValidatedData =
   | ValidatedCashuToken
   | ValidatedCashuRequest
   | ValidatedNostrDirect
+  | ValidatedOnchain
   | ValidatedMyWallet
   | ValidatedAmount
+
+export interface ValidatedOnchain {
+  type: 'onchain'
+  address: string
+  network: BitcoinNetwork
+  amountSats?: number
+  label?: string
+  message?: string
+}
 
 export interface ValidatedBolt11 {
   type: 'bolt11'
