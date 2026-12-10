@@ -107,6 +107,9 @@ describe('CashuOnchainSendOperator.execute', () => {
     ['finalized', { state: 'finalized', outpoint: OUTPOINT, effectiveFeeSats: 11_000 }, 'settled'],
     ['failed', { state: 'failed', error: 'melt failed' }, 'failed'],
     ['rolled_back', { state: 'rolled_back' }, 'failed'],
+    ['rolling_back (non-terminal)', { state: 'rolling_back' }, 'awaiting_confirmation'],
+    ['init after execute (non-terminal)', { state: 'init' }, 'awaiting_confirmation'],
+    ['unknown future state', { state: 'something_new' }, 'awaiting_confirmation'],
   ])('backend state %s -> phase %s', async (_name, result, phase) => {
     const { operator, backend } = setup()
     backend.executeOnchainMelt.mockResolvedValue(result)
@@ -182,6 +185,52 @@ describe('CashuOnchainSendOperator poll / pollLocal / confirmStuck', () => {
       backend.getOnchainMeltState.mockRejectedValue(new Error('mint offline'))
       const outcome = await call(operator, makeTransfer()).then((phase) => phase, () => 'threw')
       expect(outcome).not.toBe('failed')
+    })
+  })
+
+  describe('unknown / non-terminal SDK states never strand a started transfer in preparing', () => {
+    it.each(['rolling_back', 'init', 'something_new'])('%s: a preparing transfer moves to awaiting_confirmation (pollLocal and confirmStuck too)', async (state) => {
+      for (const method of ['poll', 'pollLocal', 'confirmStuck'] as const) {
+        const { operator, backend } = setup()
+        backend.getOnchainMeltState.mockResolvedValue({ state })
+        expect(await operator[method]!(makeTransfer('preparing'))).toBe('awaiting_confirmation')
+      }
+    })
+
+    it.each<TransferPhase>(['submitted', 'in_transit', 'awaiting_confirmation'])('%s: an unknown state leaves the phase unchanged', async (phase) => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState.mockResolvedValue({ state: 'something_new' })
+      expect(await operator.poll(makeTransfer(phase))).toBe(phase)
+    })
+  })
+
+  describe('settledRef', () => {
+    const settledRef = (operator: CashuOnchainSendOperator, transfer = makeTransfer()) => operator.settledRef!(transfer)
+
+    it('adds outpoint, txid (before the colon) and effectiveFee from a refresh=false read, keeping the rest of the ref', async () => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState.mockResolvedValue({ state: 'finalized', outpoint: OUTPOINT, effectiveFeeSats: 11_000 })
+      const transfer = makeTransfer()
+      expect(await settledRef(operator, transfer)).toEqual({ ...(transfer.transportRef as object), outpoint: OUTPOINT, txid: TXID, effectiveFee: 11_000 })
+      expect(backend.getOnchainMeltState).toHaveBeenCalledExactlyOnceWith('op1', { refresh: false })
+    })
+
+    it.each<[string, Record<string, unknown>, string[]]>([
+      ['no outpoint', { state: 'finalized', effectiveFeeSats: 5 }, ['effectiveFee']],
+      ['no fee', { state: 'finalized', outpoint: OUTPOINT }, ['outpoint', 'txid']],
+      ['neither', { state: 'finalized' }, []],
+    ])('fields only when present (%s)', async (_name, state, keys) => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState.mockResolvedValue(state)
+      const ref = (await settledRef(operator)) as Record<string, unknown>
+      for (const key of ['outpoint', 'txid', 'effectiveFee']) expect(key in ref).toBe(keys.includes(key))
+    })
+
+    it('a read error returns the unchanged ref', async () => {
+      const { operator, backend } = setup()
+      backend.getOnchainMeltState.mockRejectedValue(new Error('offline'))
+      const transfer = makeTransfer()
+      expect(await settledRef(operator, transfer)).toEqual(transfer.transportRef)
     })
   })
 

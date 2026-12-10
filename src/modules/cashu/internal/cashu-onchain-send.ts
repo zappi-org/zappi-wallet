@@ -8,6 +8,7 @@
 
 import { normalizeMintUrl, type Manager, type MeltOperation } from '@cashu/coco-core'
 import { flattenSdkAmount } from '@/core/domain/amount'
+import { OnchainSendQuoteExpiredError } from '@/core/errors'
 import { ensureMintTrusted } from './cashu-backend'
 import { getCocoManager } from './coco-sdk'
 
@@ -101,11 +102,20 @@ export async function prepareOnchainMelt(
   feeIndex: number,
 ): Promise<{ operationId: string; feeReserveSats: number; amountSats: number }> {
   const manager = await getCocoManager()
-  const operation = await manager.ops.melt.prepare({
-    // The method in the quote ref is REQUIRED for onchain quotes.
-    quote: { mintUrl: normalizeMintUrl(mintUrl), quoteId, method: 'onchain' },
-    feeIndex,
-  })
+  let operation: MeltOperation
+  try {
+    operation = await manager.ops.melt.prepare({
+      // The method in the quote ref is REQUIRED for onchain quotes.
+      quote: { mintUrl: normalizeMintUrl(mintUrl), quoteId, method: 'onchain' },
+      feeIndex,
+    })
+  } catch (error) {
+    // The quote can expire between the app-clock check and this call.
+    if (error instanceof Error && error.message.includes('quote is expired')) {
+      throw new OnchainSendQuoteExpiredError()
+    }
+    throw error
+  }
   return {
     operationId: operation.id,
     feeReserveSats: flattenSdkAmount(operation.fee_reserve),
@@ -119,12 +129,23 @@ export async function executeOnchainMelt(operationId: string): Promise<OnchainMe
     return await toOpState(manager, await manager.ops.melt.execute(operationId))
   } catch (error) {
     // Never lose a melt that already started: report the persisted state instead.
-    const operation = await manager.ops.melt.get(operationId)
+    // A local read can itself fail (locked DB) — assume started, never failed.
+    let operation: MeltOperation | null = null
+    try {
+      operation = await manager.ops.melt.get(operationId)
+    } catch {
+      try {
+        operation = await manager.ops.melt.get(operationId)
+      } catch (readError) {
+        console.warn('[Onchain] melt read-back failed, assuming pending:', readError)
+        return { state: 'pending' }
+      }
+    }
     if (operation) {
       if (operation.state === PREPARED) {
         // Execution failed before anything was sent; restore the reserved balance.
         try {
-          await manager.ops.melt.cancel(operationId, 'execute failed')
+          await cancelOnchainMelt(operationId, 'execute failed', operation)
         } catch {
           /* the caller still needs the original error */
         }
@@ -149,9 +170,15 @@ export async function getOnchainMeltState(
 }
 
 /** Cancels only a prepared melt (pending/executed melts cannot be taken back). */
-export async function cancelOnchainMelt(operationId: string, reason: string): Promise<boolean> {
+export async function cancelOnchainMelt(
+  operationId: string,
+  reason: string,
+  knownOperation?: MeltOperation | null,
+): Promise<boolean> {
   const manager = await getCocoManager()
-  const operation = await manager.ops.melt.get(operationId)
+  const operation = knownOperation !== undefined
+    ? knownOperation
+    : await manager.ops.melt.get(operationId)
   if (!operation || operation.state !== PREPARED) return false
   await manager.ops.melt.cancel(operationId, reason)
   return true

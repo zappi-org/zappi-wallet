@@ -58,6 +58,13 @@ export interface TransferOperator {
 
   reclaim?(transfer: PendingTransfer): Promise<void>
 
+  /**
+   * Protocol data to persist when the transfer settles; opaque to the lifecycle.
+   * Called on the transition into 'settled' for an outgoing transfer, before the
+   * 'transfer:settled' event, so the event carries the final reference.
+   */
+  settledRef?(transfer: PendingTransfer): Promise<unknown>
+
   processIncoming?(transfer: PendingTransfer): Promise<PendingTransfer>
 }
 

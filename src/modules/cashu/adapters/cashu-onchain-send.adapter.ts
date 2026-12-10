@@ -53,6 +53,10 @@ export class CashuOnchainSendGateway implements OnchainSendGateway {
     }
 
     const record = await this.backend.createOnchainMeltQuote(params.accountId, address, params.amountSats)
+    if (record.amountSats !== params.amountSats) {
+      // A backend echoing another amount must not decide what the user sends.
+      throw new OnchainSendInvalidRequestError('Onchain send quote amount mismatch')
+    }
     if (record.feeOptions.length === 0) {
       throw new OnchainSendInvalidRequestError('Onchain send quote has no fee options')
     }

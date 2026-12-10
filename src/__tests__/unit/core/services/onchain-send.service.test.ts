@@ -108,6 +108,13 @@ describe('OnchainSendService.quote', () => {
     expect((await service.quote(request())).recommendedFeeId).toBe(6)
   })
 
+  it('options with no usable (non-finite) target are an invalid request ("no usable fee option")', async () => {
+    const { service } = setup({ quote: makeQuote({ feeOptions: [{ id: 5, fee: 1, targetBlocks: NaN }, { id: 6, fee: 2, targetBlocks: Infinity }] }) })
+    const error = await service.quote(request()).catch((e) => e)
+    expect(error).toBeInstanceOf(OnchainSendInvalidRequestError)
+    expect(error.message).toContain('no usable fee option')
+  })
+
   it('a gateway failure propagates unchanged', async () => {
     const { service, gateway } = setup()
     const boom = new Error('backend down')
@@ -181,15 +188,17 @@ describe('OnchainSendService.send', () => {
       t.transfers.initiateTransfer.mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
       const first = t.service.send({ quote: makeQuote(), feeId: 10 })
 
-      await expect(t.service.send({ quote: makeQuote(), feeId: 11 })).rejects.toBeInstanceOf(OnchainSendInvalidRequestError)
+      await expect(t.service.send({ quote: makeQuote(), feeId: 11 })).rejects.toBeInstanceOf(OnchainSendQuoteExpiredError)
       release(transferIn('submitted'))
       await first
       expect(t.transfers.initiateTransfer).toHaveBeenCalledOnce()
     })
 
-    it('a successfully started quote stays blocked for the session', async () => {
+    it('a successfully started quote stays blocked for the session: "already used"', async () => {
       await t.service.send({ quote: makeQuote(), feeId: 10 })
-      await expect(t.service.send({ quote: makeQuote(), feeId: 10 })).rejects.toBeInstanceOf(OnchainSendInvalidRequestError)
+      const error = await t.service.send({ quote: makeQuote(), feeId: 10 }).catch((e) => e)
+      expect(error).toBeInstanceOf(OnchainSendQuoteExpiredError)
+      expect(error.message).toBe('Onchain send quote already used; request a new quote')
       expect(t.transfers.initiateTransfer).toHaveBeenCalledOnce()
     })
 
@@ -199,16 +208,24 @@ describe('OnchainSendService.send', () => {
       await expect(t.service.send({ quote: makeQuote({ id: 'b' }), feeId: 10 })).resolves.toBeDefined()
     })
 
-    it('is released after a thrown initiate, so the same quote can be retried', async () => {
-      t.transfers.initiateTransfer.mockRejectedValueOnce(new Error('prepare failed'))
-      await expect(t.service.send({ quote: makeQuote(), feeId: 10 })).rejects.toThrow('prepare failed')
-      await expect(t.service.send({ quote: makeQuote(), feeId: 10 })).resolves.toBeDefined()
+    // Quotes are single-use on the backend (one op per quote, ever): never released.
+    it.each<[string, () => void]>([
+      ['a thrown initiate', () => t.transfers.initiateTransfer.mockRejectedValueOnce(new Error('prepare failed'))],
+      ['a failed phase', () => t.transfers.initiateTransfer.mockResolvedValueOnce(transferIn('failed'))],
+    ])('is NOT released after %s: a retry is QuoteExpired (already used) and starts nothing', async (_name, arrange) => {
+      arrange()
+      await expect(t.service.send({ quote: makeQuote(), feeId: 10 })).rejects.toBeDefined()
+      const error = await t.service.send({ quote: makeQuote(), feeId: 10 }).catch((e) => e)
+      expect(error).toBeInstanceOf(OnchainSendQuoteExpiredError)
+      expect(error.message).toContain('already used')
+      expect(t.transfers.initiateTransfer).toHaveBeenCalledOnce()
     })
 
-    it('is released after a failed phase, so the same quote can be retried', async () => {
-      t.transfers.initiateTransfer.mockResolvedValueOnce(transferIn('failed'))
-      await expect(t.service.send({ quote: makeQuote(), feeId: 10 })).rejects.toBeInstanceOf(OnchainSendFailedError)
-      await expect(t.service.send({ quote: makeQuote(), feeId: 10 })).resolves.toBeDefined()
+    it('check order: expiry, then feeId, then used', async () => {
+      await t.service.send({ quote: makeQuote(), feeId: 10 })
+      await expect(t.service.send({ quote: makeQuote(), feeId: 99 })).rejects.toBeInstanceOf(OnchainSendInvalidRequestError)
+      const expired = await t.service.send({ quote: makeQuote({ expiresAt: NOW }), feeId: 10 }).catch((e) => e)
+      expect(expired.message).not.toContain('already used')
     })
   })
 })

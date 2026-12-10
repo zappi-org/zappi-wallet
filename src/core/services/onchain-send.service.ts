@@ -10,7 +10,6 @@ import { MAX_AMOUNT_SATS } from '@/core/domain/bip21'
 import {
   ONCHAIN_DEFAULT_TARGET_BLOCKS,
   selectOnchainFeeOption,
-  type OnchainFeeOption,
 } from '@/core/domain/onchain-fee'
 import {
   OnchainSendFailedError,
@@ -81,7 +80,10 @@ export class OnchainSendService implements OnchainSendUseCase {
 
     const target = params.targetBlocks ?? ONCHAIN_DEFAULT_TARGET_BLOCKS
     const recommended = selectOnchainFeeOption(quote.feeOptions, target)
-    return { quote, recommendedFeeId: recommended?.id ?? lowestFeeId(quote.feeOptions) }
+    if (!recommended) {
+      throw new OnchainSendInvalidRequestError('no usable fee option')
+    }
+    return { quote, recommendedFeeId: recommended.id }
   }
 
   async send(params: {
@@ -96,44 +98,32 @@ export class OnchainSendService implements OnchainSendUseCase {
     if (!quote.feeOptions.some((option) => option.id === feeId)) {
       throw new OnchainSendInvalidRequestError(`Unknown onchain fee option: ${feeId}`)
     }
+    // Quotes are single-use on the backend: one operation per quote, for ever.
+    // Never released, even on failure — a retry needs a fresh quote.
     if (this.startedQuoteIds.has(quote.id)) {
-      throw new OnchainSendInvalidRequestError(
-        `Onchain send already started for quote ${quote.id}`,
-      )
+      throw new OnchainSendQuoteExpiredError('Onchain send quote already used; request a new quote')
     }
     this.startedQuoteIds.add(quote.id)
     const txId = this.newTxId()
 
-    try {
-      const transfer = await this.transfers.initiateTransfer(
-        {
-          txId,
-          accountId: quote.accountId,
-          amount: sat(quote.amountSats),
-          recipient: quote.address,
-          memo,
-          displayDestination: quote.address,
-          options: { quoteId: quote.id, feeId },
-        },
-        'onchain',
+    const transfer = await this.transfers.initiateTransfer(
+      {
+        txId,
+        accountId: quote.accountId,
+        amount: sat(quote.amountSats),
+        recipient: quote.address,
+        memo,
+        displayDestination: quote.address,
+        options: { quoteId: quote.id, feeId },
+      },
+      'onchain',
+    )
+    if (transfer.phase === 'failed') {
+      throw new OnchainSendFailedError(
+        `Onchain send failed for quote ${quote.id}`,
+        transfer.id,
       )
-      if (transfer.phase === 'failed') {
-        throw new OnchainSendFailedError(
-          `Onchain send failed for quote ${quote.id}`,
-          transfer.id,
-        )
-      }
-      return { transferId: transfer.id, txId }
-    } catch (error) {
-      // Failed/aborted starts may be retried for the same quote; a started one stays blocked.
-      this.startedQuoteIds.delete(quote.id)
-      throw error
     }
+    return { transferId: transfer.id, txId }
   }
-}
-
-function lowestFeeId(options: readonly OnchainFeeOption[]): number {
-  return options.reduce((best, option) =>
-    option.fee < best.fee || (option.fee === best.fee && option.id < best.id) ? option : best,
-  ).id
 }
