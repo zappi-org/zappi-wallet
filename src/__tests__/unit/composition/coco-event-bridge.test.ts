@@ -102,6 +102,25 @@ describe('CocoEventBridge', () => {
     })
   })
 
+  // onchain deposits are recorded by OnchainReceiveService; the bridge only reports the balance change
+  it.each([
+    ['onchain', 0],
+    ['bolt11', 1],
+  ])('a finalized %s op emits balance:changed and %i receive:settled', (method, settled) => {
+    const { manager, handlers } = makeManager()
+    connectCocoEventBridge(manager, eventBus)
+    emit.mockClear()
+
+    handlers['mint-op:finalized']({
+      operation: { method, state: 'finalized', quoteId: 'quote-m', amount: Amount.from(21) },
+      mintUrl: 'https://mint.example.com',
+    })
+
+    expect(balanceChangedCount()).toBe(1)
+    const settledEvents = emit.mock.calls.filter(([e]) => e.type === 'receive:settled')
+    expect(settledEvents.map(([e]) => e.payload.method)).toStrictEqual(settled ? ['bolt11'] : [])
+  })
+
   it('swap quote is flagged isSwapStep=true on receive:settled', () => {
     const { manager, handlers } = makeManager()
     connectCocoEventBridge(manager, eventBus)

@@ -41,6 +41,7 @@ import { MintInfoService } from "@/modules/cashu/mint-info.service";
 import { DexieMintMetadataRepository } from "@/adapters/storage/dexie/dexie-mint-metadata.repository";
 import { createNut18HttpPollerFactory } from "./nut18-poller-factory";
 import { assembleNpubcashWatcher } from "./bootstrap-npubcash";
+import { onchainSha256, resolveBuildNetworks } from "./bootstrap-onchain";
 
 // ─── Coco (composition root access only) ───
 import {
@@ -118,7 +119,10 @@ export function assembleFacadeServices(deps: {
   const cryptoGateway = new CryptoGatewayAdapter();
   const crypto = new CryptoService(cryptoGateway);
 
-  const inputParser = new InputParserService(tokenCodec, lnurlAdapter, addressResolver);
+  const inputParser = new InputParserService(tokenCodec, lnurlAdapter, addressResolver, {
+    sha256: onchainSha256,
+    allowedNetworks: resolveBuildNetworks(),
+  });
 
   const feeEstimator = new CashuFeeEstimatorAdapter(cashuBackend);
   const routing = new RoutingService(feeEstimator);

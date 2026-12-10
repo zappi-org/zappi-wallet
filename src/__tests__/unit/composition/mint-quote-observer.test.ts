@@ -191,7 +191,7 @@ describe('connectMintQuoteObserver', () => {
   })
 
   type FinalizedHandler = (event: {
-    operation: { state: string; quoteId: string; amount: Amount; request?: string }
+    operation: { state: string; quoteId: string; amount: Amount; request?: string; method?: string }
     mintUrl: string
   }) => Promise<void>
 
@@ -257,6 +257,25 @@ describe('connectMintQuoteObserver', () => {
     } finally {
       errorSpy.mockRestore()
     }
+  })
+
+  // onchain deposits are recorded by OnchainReceiveService, never as lightning
+  it.each([
+    ['onchain', false],
+    ['bolt11', true],
+  ])('a finalized %s op is recorded as a lightning receive: %s', async (method, recorded) => {
+    const { observer } = await load()
+    const { manager, handlers } = makeManager()
+    observer.connectMintQuoteObserver(manager)
+
+    await handlers['mint-op:finalized']({
+      operation: { method, state: 'finalized', quoteId: 'quote-m', amount: Amount.from(5), request: 'req' },
+      mintUrl: 'https://mint.example.com',
+    })
+
+    expect(legacyRepoMock.findById).toHaveBeenCalledTimes(recorded ? 1 : 0)
+    expect(legacyRepoMock.save).toHaveBeenCalledTimes(recorded ? 1 : 0)
+    expect(broadcastSyncMock).toHaveBeenCalledTimes(recorded ? 1 : 0)
   })
 
   it('ignores non-finalized states', async () => {

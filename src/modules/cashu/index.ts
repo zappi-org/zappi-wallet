@@ -48,3 +48,60 @@ export {
   recoverLegacySendTokens,
 } from './internal/cashu-recovery'
 export { redeemPendingReceivedTokens } from './internal/offline-token-recovery'
+
+// Onchain receive gateway — composition supplies sha256 and the allowed networks
+import { CashuOnchainDepositAdapter } from './adapters/cashu-onchain-deposit.adapter'
+import type { CashuOnchainDepositAdapterDeps } from './adapters/cashu-onchain-deposit.adapter'
+import {
+  claimOnchainQuote,
+  createOnchainQuote,
+  isOnchainReceiveSupported,
+  listOnchainClaims,
+  listOnchainQuotes,
+  onOnchainClaimed,
+} from './internal/cashu-onchain-deposit'
+
+export function createCashuOnchainDepositGateway(
+  deps: CashuOnchainDepositAdapterDeps,
+): CashuOnchainDepositAdapter {
+  return new CashuOnchainDepositAdapter(
+    {
+      isOnchainReceiveSupported,
+      createOnchainQuote,
+      listOnchainQuotes,
+      claimOnchainQuote,
+      listOnchainClaims,
+      onOnchainClaimed,
+    },
+    deps,
+  )
+}
+
+// Onchain send gateway + transfer operator — composition supplies sha256 and networks
+import { CashuOnchainSendGateway } from './adapters/cashu-onchain-send.adapter'
+import type { CashuOnchainSendGatewayDeps } from './adapters/cashu-onchain-send.adapter'
+import { CashuOnchainSendOperator } from './adapters/cashu-onchain-send.operator'
+import {
+  createOnchainMeltQuote,
+  executeOnchainMelt,
+  getOnchainMeltState,
+  getOnchainSendSupport,
+  prepareOnchainMelt,
+} from './internal/cashu-onchain-send'
+
+export function createCashuOnchainSendGateway(
+  deps: CashuOnchainSendGatewayDeps,
+): CashuOnchainSendGateway {
+  return new CashuOnchainSendGateway({ getOnchainSendSupport, createOnchainMeltQuote }, deps)
+}
+
+// The operator takes its backend via DI like the deposit adapter.
+export { CashuOnchainSendOperator }
+
+export function createCashuOnchainSendOperator(): CashuOnchainSendOperator {
+  return new CashuOnchainSendOperator({
+    prepareOnchainMelt,
+    executeOnchainMelt,
+    getOnchainMeltState,
+  })
+}

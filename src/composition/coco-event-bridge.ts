@@ -38,6 +38,8 @@ export function connectCocoEventBridge(
 
     const { operation, mintUrl } = event
     if (operation.state !== 'finalized') return
+    // Onchain deposits are recorded by OnchainReceiveService: only the balance change applies.
+    if (operation.method === 'onchain') return
 
     eventBus.emit({
       type: 'receive:settled',

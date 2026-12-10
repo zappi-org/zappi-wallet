@@ -381,7 +381,8 @@ export class TransferLifecycleService {
     if (!transfer || isTerminal(transfer.phase)) return false
 
     const previousPhase = transfer.phase
-    const updated = transitionPhase(transfer, phase, Date.now())
+    const enriched = await this.withSettledRef(this.findOperator(transfer), transfer, phase)
+    const updated = transitionPhase(enriched, phase, Date.now())
     await this.transferStore.update(updated.id, updated)
 
     this.eventBus.emit({
@@ -461,7 +462,8 @@ export class TransferLifecycleService {
       return
     }
     const previousPhase = fresh.phase
-    const updated = transitionPhase(fresh, newPhase, Date.now())
+    const enriched = await this.withSettledRef(this.findOperator(fresh), fresh, newPhase)
+    const updated = transitionPhase(enriched, newPhase, Date.now())
     await this.transferStore.update(updated.id, updated)
 
     this.eventBus.emit({
@@ -518,13 +520,35 @@ export class TransferLifecycleService {
           payload: { transfer: updated, previousPhase: 'preparing' },
         })
       } else {
-        // outgoing: crashed mid-execute → unknown whether it ran, so mark failed
-        const failed = transitionPhase(transfer, 'failed', Date.now())
-        await this.transferStore.update(failed.id, failed)
-        this.eventBus.emit({
-          type: 'transfer:failed',
-          payload: { transfer: failed, reason: 'app-crashed-during-execution' },
-        })
+        // A crash between execute and the phase write leaves 'preparing'; the op may
+        // already be on its way, so ask the operator before declaring failure.
+        const operator = this.findOperator(transfer)
+        let recovered: TransferPhase | null = null
+        if (operator?.recoverPreparing) {
+          try {
+            recovered = await operator.recoverPreparing(transfer)
+          } catch (error) {
+            console.warn('[TLS] recoverPreparing failed:', error)
+          }
+        }
+        if (recovered === 'settled' || recovered === 'awaiting_confirmation') {
+          await this.applyPhaseTransition(transfer, recovered)
+        } else if (recovered === 'failed') {
+          const failed = transitionPhase(transfer, 'failed', Date.now())
+          await this.transferStore.update(failed.id, failed)
+          this.eventBus.emit({
+            type: 'transfer:failed',
+            payload: { transfer: failed, reason: 'recovered-operation-failed' },
+          })
+        } else {
+          // outgoing: crashed mid-execute → unknown whether it ran, so mark failed
+          const failed = transitionPhase(transfer, 'failed', Date.now())
+          await this.transferStore.update(failed.id, failed)
+          this.eventBus.emit({
+            type: 'transfer:failed',
+            payload: { transfer: failed, reason: 'app-crashed-during-execution' },
+          })
+        }
       }
     }
 
@@ -539,6 +563,24 @@ export class TransferLifecycleService {
   }
 
   // ─── Private helpers ───
+
+  /** On settle, let the operator write back its final protocol data (outpoint,
+   *  real fee) — the only chance, since the sweep stops polling a terminal phase. */
+  private async withSettledRef(
+    operator: TransferOperator | undefined,
+    transfer: PendingTransfer,
+    newPhase: TransferPhase,
+  ): Promise<PendingTransfer> {
+    if (newPhase !== 'settled' || transfer.direction !== 'outgoing' || !operator?.settledRef) {
+      return transfer
+    }
+    try {
+      return { ...transfer, transportRef: await operator.settledRef(transfer) }
+    } catch (error) {
+      console.warn('[TLS] settledRef failed, keeping the previous ref:', error)
+      return transfer
+    }
+  }
 
   private findOperator(transfer: PendingTransfer): TransferOperator | undefined {
     const ref = transfer.transportRef as { type?: string; protocol?: string }

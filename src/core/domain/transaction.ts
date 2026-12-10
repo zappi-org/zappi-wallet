@@ -45,11 +45,12 @@ export interface Transaction {
 
 // ─── UI helper types ───
 
-export type TransactionType = 'lightning' | 'ecash' | 'ecash-token' | 'nutzap' | 'swap'
+export type TransactionType = 'lightning' | 'ecash' | 'ecash-token' | 'nutzap' | 'swap' | 'onchain'
 
 /** Derive display type from method + protocol + intent */
 export function getTransactionType(tx: Transaction): TransactionType {
   if (tx.intent === 'swap') return 'swap'
+  if (tx.protocol === 'onchain') return 'onchain'
   if (tx.protocol === 'bolt11') return 'lightning'
   if (tx.protocol === 'nut18') return 'ecash'
   if (tx.protocol === 'cashu-token' && tx.intent === 'nutzap') return 'nutzap'

@@ -181,6 +181,21 @@ describe('connectTransferSdkBridge', () => {
     expect(lifecycle.resolveByOperationRef).not.toHaveBeenCalled()
   })
 
+  // an onchain deposit is not a transfer: no push count, no transfer resolution
+  it.each([
+    ['onchain', 0, 0],
+    ['bolt11', 1, 1],
+  ])('mint-op:finalized of a %s op counts %i push and resolves %i time(s)', async (method, pushes, resolves) => {
+    const { manager, handlers } = makeManager()
+    const lifecycle = makeLifecycle()
+    connectTransferSdkBridge(manager, lifecycle)
+
+    await handlers['mint-op:finalized']({ mintUrl: MINT, operation: { method, quoteId: 'quote-m', state: 'finalized' } })
+
+    expect(pushCount()).toBe(pushes)
+    expect(lifecycle.resolveByOperationRef).toHaveBeenCalledTimes(resolves)
+  })
+
   it('disconnect unsubscribes every handler', () => {
     const { manager, unsubs } = makeManager()
     const stop = connectTransferSdkBridge(manager, makeLifecycle())

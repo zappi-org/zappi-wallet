@@ -1,0 +1,27 @@
+# cdk-mintd config for onchain e2e: real BDK onchain backend on a local bitcoind regtest.
+# Imported once by `scripts/onchain-e2e-dev.sh up` (config init --new-mint).
+[info]
+url = "http://localhost:8086"
+listen_host = "0.0.0.0"
+listen_port = 8086
+mnemonic = "env:CDK_MINTD_MNEMONIC"
+
+[database]
+engine = "sqlite"
+
+[payment_backend]
+backend = "none"
+
+[onchain]
+onchain_backend = "bdk"
+
+[bdk]
+mnemonic = "env:CDK_MINTD_BDK_MNEMONIC"
+network = "regtest"
+num_confs = 1
+min_receive_amount_sat = 1
+chain_source_type = "bitcoinrpc"
+bitcoind_rpc_host = "127.0.0.1"
+bitcoind_rpc_port = 18543
+bitcoind_rpc_user = "zappi"
+bitcoind_rpc_password = "env:CDK_MINTD_BDK_BITCOIND_RPC_PASSWORD"

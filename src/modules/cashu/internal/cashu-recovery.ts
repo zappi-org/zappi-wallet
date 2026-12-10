@@ -524,7 +524,11 @@ export async function cleanAndRecoverStaleMintOps(): Promise<{
 
   try {
     const manager = await getCocoManager()
-    const pending = await manager.ops.mint.listPending()
+    // bolt11 only: onchain ops are coco's MintOnchainHandler's job, and this
+    // abandon/recover flow only understands bolt11 quotes (method-less = legacy).
+    const pending = (await manager.ops.mint.listPending()).filter(
+      (op) => op.method === undefined || op.method === 'bolt11',
+    )
 
     if (pending.length === 0) return { recovered, abandoned, failed, skipped }
 
