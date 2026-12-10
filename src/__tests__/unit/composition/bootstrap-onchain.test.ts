@@ -5,10 +5,10 @@ import type { TransactionRepository } from '@/core/ports/driven/transaction.repo
 import { sat } from '@/core/domain/amount'
 import { useAppStore } from '@/store'
 
-const modules = vi.hoisted(() => ({ createCashuOnchainDepositGateway: vi.fn() }))
+const modules = vi.hoisted(() => ({ createCashuOnchainDepositGateway: vi.fn(), createCashuOnchainSendGateway: vi.fn() }))
 vi.mock('@/modules/cashu', () => modules)
 
-import { assembleOnchainReceive } from '@/composition/bootstrap-onchain'
+import { assembleOnchainReceive, assembleOnchainSend, onchainSha256, resolveBuildNetworks } from '@/composition/bootstrap-onchain'
 
 const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
 
@@ -115,5 +115,68 @@ describe('resolveAccountId (coco mint url -> the app\'s configured mint url)', (
 
   it('falls back to the given url when no configured mint matches', () => {
     expect(resolver(['https://other.test'])('https://mint.example')).toBe('https://mint.example')
+  })
+})
+
+describe('assembleOnchainSend', () => {
+  function sendSetup() {
+    const gateway = {
+      isSupported: vi.fn(async () => true),
+      quote: vi.fn(async () => ({
+        id: 'q1', accountId: 'https://mint.example', address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+        amountSats: 30_000, feeOptions: [{ id: 0, fee: 300, targetBlocks: 1 }], expiresAt: null,
+      })),
+    }
+    modules.createCashuOnchainSendGateway.mockReturnValue(gateway)
+    const transferLifecycle = {
+      initiateTransfer: vi.fn(async () => ({ id: 'transfer-1', phase: 'awaiting_confirmation' })),
+    }
+    const { onchainSend } = assembleOnchainSend({ transferLifecycle: transferLifecycle as never })
+    return { onchainSend, gateway, transferLifecycle }
+  }
+
+  it('returns an OnchainSendUseCase', () => {
+    const { onchainSend } = sendSetup()
+    for (const method of ['quote', 'send'] as const) expect(onchainSend[method]).toBeTypeOf('function')
+  })
+
+  it('builds the send gateway once with the shared sha256 and build networks', () => {
+    sendSetup()
+    expect(modules.createCashuOnchainSendGateway).toHaveBeenCalledOnce()
+    const deps = modules.createCashuOnchainSendGateway.mock.calls[0][0]
+    expect(deps.sha256).toBe(onchainSha256)
+    expect(deps.allowedNetworks).toStrictEqual(resolveBuildNetworks())
+    expect(deps.allowedNetworks).toStrictEqual(['mainnet', 'regtest'])
+  })
+
+  it('receive and send share the same sha256 and networks', () => {
+    setup()
+    sendSetup()
+    const receive = modules.createCashuOnchainDepositGateway.mock.calls[0][0]
+    const send = modules.createCashuOnchainSendGateway.mock.calls[0][0]
+    expect(send.sha256).toBe(receive.sha256)
+    expect(send.allowedNetworks).toStrictEqual(receive.allowedNetworks)
+  })
+
+  it('send() starts the transfer through the lifecycle with protocol "onchain"', async () => {
+    const { onchainSend, gateway, transferLifecycle } = sendSetup()
+    const { quote } = await onchainSend.quote({ accountId: 'https://mint.example', address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', amountSats: 30_000 })
+    await expect(onchainSend.send({ quote, feeId: 0 })).resolves.toMatchObject({ transferId: 'transfer-1' })
+    expect(gateway.quote).toHaveBeenCalledOnce()
+    expect(transferLifecycle.initiateTransfer).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ options: { quoteId: 'q1', feeId: 0 }, recipient: quote.address }),
+      'onchain',
+    )
+  })
+})
+
+describe('shared onchain helpers', () => {
+  it('onchainSha256 is a synchronous sha256 over raw bytes', () => {
+    const digest = onchainSha256(new TextEncoder().encode('abc'))
+    expect(hex(digest)).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+  })
+
+  it('resolveBuildNetworks gives mainnet + regtest on a non-prod build', () => {
+    expect(resolveBuildNetworks()).toStrictEqual(['mainnet', 'regtest'])
   })
 })

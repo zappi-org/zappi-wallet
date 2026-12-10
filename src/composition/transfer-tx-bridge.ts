@@ -20,6 +20,7 @@ import {
 } from "@/core/domain/transaction";
 import type { PendingTransfer } from "@/core/domain/pending-transfer";
 import { sat } from "@/core/domain/amount";
+import { buildOnchainSendMetadata } from "@/core/domain/onchain-send";
 
 export interface TransferTxBridgeDeps {
   eventBus: EventBus;
@@ -123,6 +124,26 @@ async function updatePendingSendIfMatched(
 /**
  * Transfer의 transportRef에서 mint URL을 추출
  */
+/** Onchain transfers are identified by ref.type ("onchain-melt"), never by ref.protocol. */
+function isOnchainTransfer(transfer: PendingTransfer): boolean {
+  const ref = transfer.transportRef as { type?: string } | undefined;
+  return ref?.type?.split("-")[0] === "onchain";
+}
+
+interface OnchainRef {
+  quoteId?: string;
+  operationId?: string;
+  address?: string;
+  mintUrl?: string;
+  feeId?: number;
+  feeReserve?: number;
+  destination?: string;
+  memo?: string;
+  outpoint?: string;
+  txid?: string;
+  effectiveFee?: number;
+}
+
 function extractMintFromTransfer(transfer: PendingTransfer): string {
   const ref = transfer.transportRef as
     | {
@@ -176,7 +197,38 @@ export function connectTransferTxBridge(
       // Outgoing: submitted/settled 모두 처리
       if (transfer.direction === "outgoing") {
         try {
-          if (protocol === "bolt11") {
+          if (isOnchainTransfer(transfer)) {
+            // Onchain send: the fee is a reserve until the melt reports the real fee.
+            const onchainRef = transfer.transportRef as OnchainRef;
+            const baseTx = createTransaction({
+              id: transfer.txId,
+              direction: "send",
+              method: "onchain",
+              protocol: "onchain",
+              amount: sat(amount),
+              accountId: onchainRef.mintUrl || mint,
+              ...(onchainRef.feeReserve != null
+                ? { fee: { quoted: sat(onchainRef.feeReserve) } }
+                : {}),
+              ...(onchainRef.memo ? { memo: onchainRef.memo } : {}),
+              metadata: {
+                ...buildOnchainSendMetadata({
+                  address: onchainRef.address ?? "",
+                  quoteId: onchainRef.quoteId ?? "",
+                  feeId: onchainRef.feeId ?? 0,
+                }),
+                operationId: onchainRef.operationId,
+                ...(onchainRef.destination
+                  ? { destination: onchainRef.destination }
+                  : {}),
+                direction: transfer.direction,
+              },
+            });
+            const tx =
+              transfer.phase === "settled" ? settleAsDelivered(baseTx) : baseTx;
+            await deps.txRepo.save(tx);
+            deps.triggerTxRefresh?.();
+          } else if (protocol === "bolt11") {
             //bolt11 outgoing send
             const bolt11Ref = transfer.transportRef as
               | {
@@ -312,7 +364,30 @@ export function connectTransferTxBridge(
             tx = settleAsDelivered(tx);
           } else {
             // outgoing이 settled면 = 상대방이 받음 (claimed)]
-            if (tx.protocol === "bolt11") {
+            if (isOnchainTransfer(transfer)) {
+              // An already-settled onchain tx is re-stamped: the settle carries the
+              // txid that creation could not know.
+              const onchainRef = transfer.transportRef as OnchainRef;
+              tx = {
+                ...settleAsDelivered(tx),
+                ...(onchainRef.effectiveFee != null && tx.fee
+                  ? {
+                      fee: {
+                        quoted: tx.fee.quoted,
+                        effective: sat(onchainRef.effectiveFee),
+                      },
+                    }
+                  : {}),
+                metadata: {
+                  ...tx.metadata,
+                  ...(onchainRef.txid && { txid: onchainRef.txid }),
+                  ...(onchainRef.outpoint && { outpoint: onchainRef.outpoint }),
+                  ...(onchainRef.effectiveFee != null && {
+                    feeSats: onchainRef.effectiveFee,
+                  }),
+                },
+              };
+            } else if (tx.protocol === "bolt11") {
               const ref = transfer.transportRef as
                 | { preimage?: string; effectiveFee?: number }
                 | undefined;
@@ -352,6 +427,41 @@ export function connectTransferTxBridge(
           }
           await deps.txRepo.update(transfer.txId, tx);
           console.log("[TransferTxBridge] Transaction settled:", transfer.txId);
+          deps.triggerTxRefresh?.();
+        } else if (isOnchainTransfer(transfer)) {
+          const onchainRef = transfer.transportRef as OnchainRef;
+          const onchainTx = createTransaction({
+            id: transfer.txId,
+            direction: "send",
+            method: "onchain",
+            protocol: "onchain",
+            amount: sat(extractAmountFromTransfer(transfer)),
+            accountId: onchainRef.mintUrl || extractMintFromTransfer(transfer),
+            ...(onchainRef.feeReserve != null
+              ? {
+                  fee: {
+                    quoted: sat(onchainRef.feeReserve),
+                    ...(onchainRef.effectiveFee != null && {
+                      effective: sat(onchainRef.effectiveFee),
+                    }),
+                  },
+                }
+              : {}),
+            ...(onchainRef.memo ? { memo: onchainRef.memo } : {}),
+            metadata: {
+              ...buildOnchainSendMetadata({
+                address: onchainRef.address ?? "",
+                quoteId: onchainRef.quoteId ?? "",
+                feeId: onchainRef.feeId ?? 0,
+                feeSats: onchainRef.effectiveFee,
+              }),
+              operationId: onchainRef.operationId,
+              ...(onchainRef.txid && { txid: onchainRef.txid }),
+              ...(onchainRef.outpoint && { outpoint: onchainRef.outpoint }),
+              direction: transfer.direction,
+            },
+          });
+          await deps.txRepo.save(settleAsDelivered(onchainTx));
           deps.triggerTxRefresh?.();
         } else {
           // Transaction이 없으면 새로 생성 (incoming ecash 등록 시
@@ -472,6 +582,9 @@ export function connectTransferTxBridge(
     on("transfer:reclaimed", async (event) => {
       const transfer = event.payload.transfer;
 
+      // An onchain melt can never be reclaimed; never run ecash relabelling on it.
+      if (isOnchainTransfer(transfer)) return;
+
       try {
         const tx = await deps.txRepo.getById(transfer.txId);
         if (!tx) {
@@ -529,7 +642,20 @@ export function connectTransferTxBridge(
           let proto: string;
           let metadata: Record<string, unknown>;
 
-          if (protocol === "bolt11") {
+          if (isOnchainTransfer(transfer)) {
+            const onchainRef = transfer.transportRef as OnchainRef;
+            method = "onchain";
+            proto = "onchain";
+            metadata = {
+              ...buildOnchainSendMetadata({
+                address: onchainRef.address ?? "",
+                quoteId: onchainRef.quoteId ?? "",
+                feeId: onchainRef.feeId ?? 0,
+              }),
+              operationId: onchainRef.operationId,
+              direction: transfer.direction,
+            };
+          } else if (protocol === "bolt11") {
             method = "cashu:lightning";
             proto = "bolt11";
             metadata = {

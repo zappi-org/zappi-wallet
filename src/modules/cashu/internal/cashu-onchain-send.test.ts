@@ -13,7 +13,8 @@ vi.mock('./coco-sdk', () => ({ getCocoManager: mocks.getCocoManager, getPendingM
 vi.mock('@cashu/cashu-ts', () => ({ getTokenMetadata: vi.fn() }))
 
 import { Amount } from '@cashu/coco-core'
-import { OnchainSendQuoteExpiredError } from '@/core/errors'
+import { InsufficientBalanceError, OnchainSendQuoteExpiredError } from '@/core/errors'
+import { ProofValidationError } from '@cashu/coco-core'
 import {
   cancelOnchainMelt,
   createOnchainMeltQuote,
@@ -161,7 +162,20 @@ describe('prepareOnchainMelt', () => {
     expect(error.message).not.toContain(ADDRESS)
   })
 
-  it.each([['already tracked'], ['Not enough proofs to send']])('the SDK error "%s" propagates unchanged', async (message) => {
+  it('the SDK shortfall (ProofValidationError "Not enough proofs to send") becomes InsufficientBalanceError with the cause kept', async () => {
+    const cause = new ProofValidationError('Not enough proofs to send')
+    manager.ops.melt.prepare.mockRejectedValue(cause)
+    const error = await prepareOnchainMelt(MINT, 'q1', 0).catch((e) => e)
+    expect(error).toBeInstanceOf(InsufficientBalanceError)
+    expect(error.cause).toBe(cause)
+  })
+
+  it('the expired-quote translation is checked before the shortfall mapping', async () => {
+    manager.ops.melt.prepare.mockRejectedValue(new ProofValidationError('quote is expired; Not enough proofs'))
+    await expect(prepareOnchainMelt(MINT, 'q1', 0)).rejects.toBeInstanceOf(OnchainSendQuoteExpiredError)
+  })
+
+  it.each([['already tracked'], ['mint exploded']])('the SDK error "%s" propagates unchanged', async (message) => {
     const boom = new Error(message)
     manager.ops.melt.prepare.mockRejectedValue(boom)
     await expect(prepareOnchainMelt(MINT, 'q1', 0)).rejects.toBe(boom)
