@@ -8,7 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Amount } from '@cashu/coco-core'
 
 const mocks = vi.hoisted(() => ({
-  manager: { ops: { mint: { listPending: vi.fn() } }, quotes: { mint: { refresh: vi.fn() } } },
+  manager: {
+    ops: { mint: { listPending: vi.fn() }, melt: { listPrepared: vi.fn(), cancel: vi.fn() }, send: { listPrepared: vi.fn(), cancel: vi.fn() } },
+    quotes: { mint: { refresh: vi.fn() } },
+  },
   abandonMintQuote: vi.fn(),
   mintAndReceive: vi.fn(),
 }))
@@ -22,7 +25,7 @@ vi.mock('@/modules/cashu/internal/cashu-backend', async (importOriginal) => ({
   mintAndReceive: mocks.mintAndReceive,
 }))
 
-import { cleanAndRecoverStaleMintOps } from '@/modules/cashu/internal/cashu-recovery'
+import { cleanAndRecoverStaleMintOps, sweepStalePreparedOps } from '@/modules/cashu/internal/cashu-recovery'
 
 const MINT = 'https://mint.example'
 const DAY = 24 * 60 * 60 * 1000
@@ -124,5 +127,23 @@ describe('cleanAndRecoverStaleMintOps', () => {
     mocks.manager.ops.mint.listPending.mockResolvedValue([])
 
     await expect(cleanAndRecoverStaleMintOps()).resolves.toEqual({ recovered: 0, abandoned: 0, failed: 0, skipped: 0 })
+  })
+})
+
+describe('sweepStalePreparedOps', () => {
+  it('cancels stale prepared melts of every method, an onchain one included (they hold reserved proofs and cannot be reused)', async () => {
+    mocks.manager.ops.send.listPrepared.mockResolvedValue([])
+    mocks.manager.ops.melt.listPrepared.mockResolvedValue([
+      { id: 'onchain-1', method: 'onchain', updatedAt: 0 },
+      { id: 'bolt11-1', method: 'bolt11', updatedAt: 0 },
+      { id: 'fresh', method: 'onchain', updatedAt: Date.now() + 60_000 },
+    ])
+    mocks.manager.ops.melt.cancel.mockResolvedValue(undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await sweepStalePreparedOps()
+
+    expect(mocks.manager.ops.melt.cancel.mock.calls.map(([id]) => id)).toEqual(['onchain-1', 'bolt11-1'])
+    warn.mockRestore()
   })
 })
