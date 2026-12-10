@@ -25,8 +25,10 @@ export function routeValidatedInput(data: ValidatedData): InputRouteTarget {
     case 'lnurl-pay':
     case 'cashu-request':
     case 'my-wallet':
-    case 'onchain':
       return { screen: 'send', validatedData: data }
+    case 'onchain':
+      // No onchain send UI yet: never open a flow that cannot complete.
+      return { screen: 'unsupported', type: 'onchain' }
     case 'cashu-token':
       return { screen: 'receive-redeem', token: data }
     case 'amount':

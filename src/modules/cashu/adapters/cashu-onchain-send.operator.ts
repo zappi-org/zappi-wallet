@@ -150,10 +150,31 @@ export class CashuOnchainSendOperator implements TransferOperator {
   async settledRef(transfer: PendingTransfer): Promise<unknown> {
     const ref = transfer.transportRef as OnchainMeltRef
     try {
-      return withOutpoint(ref, await this.backend.getOnchainMeltState(ref.operationId, { refresh: false }))
+      let state = await this.backend.getOnchainMeltState(ref.operationId, { refresh: false })
+      if (state.state !== 'finalized') {
+        // The local op can lag coco's finalization handler: ask the mint once.
+        state = await this.backend.getOnchainMeltState(ref.operationId, { refresh: true })
+      }
+      return withOutpoint(ref, state)
     } catch {
       return ref
     }
+  }
+
+  /** Local state only; null = unknown, the lifecycle keeps its default (fail). */
+  async recoverPreparing(transfer: PendingTransfer): Promise<TransferPhase | null> {
+    const ref = transfer.transportRef as OnchainMeltRef
+    let state: OnchainMeltOpState
+    try {
+      state = await this.backend.getOnchainMeltState(ref.operationId, { refresh: false })
+    } catch {
+      return null
+    }
+    if (state.state === 'finalized') return 'settled'
+    if (isFailure(state)) return 'failed'
+    // Nothing was sent (or nothing started): the startup sweep cancels a prepared op.
+    if (state.state === 'prepared' || state.state === 'init') return null
+    return 'awaiting_confirmation'
   }
 }
 

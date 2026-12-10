@@ -213,6 +213,18 @@ describe('executeOnchainMelt', () => {
     expect(manager.ops.melt.reclaim).not.toHaveBeenCalled()
   })
 
+  it('a failing cancel is warned about ([Onchain] prefix), swallowed, and the original error still surfaces', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const boom = new Error('mint unreachable')
+    const cancelError = new Error('db closed')
+    manager.ops.melt.execute.mockRejectedValue(boom)
+    manager.ops.melt.get.mockResolvedValue(makeOp({ state: 'prepared' }))
+    manager.ops.melt.cancel.mockRejectedValue(cancelError)
+    await expect(executeOnchainMelt('op1')).rejects.toBe(boom)
+    expect(warn).toHaveBeenCalledWith('[Onchain] cancel after failed execute failed:', cancelError)
+    warn.mockRestore()
+  })
+
   it.each(['pending', 'executing', 'finalized', 'failed', 'rolled_back'])('a throw but the op is %s: that state is returned (a started melt is never lost), nothing cancelled', async (state) => {
     manager.ops.melt.execute.mockRejectedValue(new Error('timeout'))
     manager.ops.melt.get.mockResolvedValue(state === 'finalized' ? finalized() : makeOp({ state }))

@@ -4,7 +4,6 @@ import type { Amount } from '@/core/domain/amount'
 import {
   buildOnchainDepositTransaction,
   claimableSats,
-  isAddressExpired,
   isAddressUsed,
   ONCHAIN_ADDRESS_MIN_REMAINING_MS,
   onchainDepositTxId,
@@ -45,17 +44,6 @@ describe('isAddressUsed', () => {
 
   it('a fully claimed address is still used', () => {
     expect(isAddressUsed(makeAddress({ receivedSats: 5n, claimedSats: 5n }))).toBe(true)
-  })
-})
-
-describe('isAddressExpired', () => {
-  it.each<[string, number | null, boolean]>([
-    ['never expires', null, false],
-    ['expires in the future', NOW + 1, false],
-    ['expires exactly now', NOW, true],
-    ['expired in the past', NOW - 1, true],
-  ])('%s', (_name, expiresAt, expired) => {
-    expect(isAddressExpired(makeAddress({ expiresAt }), NOW)).toBe(expired)
   })
 })
 

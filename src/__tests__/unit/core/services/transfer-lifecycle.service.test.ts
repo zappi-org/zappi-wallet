@@ -646,6 +646,79 @@ describe('TransferLifecycleService', () => {
       expect(needsPolling).toHaveLength(1)
     })
 
+    describe('operator recoverPreparing (crash between execute and the phase write)', () => {
+      const OLD_REF = { protocol: 'mock', operationId: 'op-1' }
+      const NEW_REF = { ...OLD_REF, txid: 'abc', effectiveFee: 11 }
+      const seedPreparing = (direction: 'outgoing' | 'incoming' = 'outgoing') =>
+        store.create(createPendingTransfer({
+          id: 't1', txId: 'tx-1', direction, finality: 'deferred', onExpiry: 'fail', transportRef: OLD_REF, now: Date.now(),
+        }))
+      const eventTypes = () => emittedEvents.map((e) => e.type)
+
+      it.each<[string, TransferPhase, string]>([
+        ['settled', 'settled', 'transfer:settled'],
+        ['failed', 'failed', 'transfer:failed'],
+        ['awaiting_confirmation', 'awaiting_confirmation', 'transfer:phase-changed'],
+      ])('operator says %s: applied through the normal transition path (event %s)', async (_name, phase, event) => {
+        const recoverPreparing = vi.fn().mockResolvedValue(phase)
+        createService(new Map([['mock', makeMockOperator({ recoverPreparing })]]))
+        await seedPreparing()
+
+        await service.recoverTransfers()
+
+        expect(recoverPreparing).toHaveBeenCalledOnce()
+        expect(recoverPreparing.mock.calls[0][0]).toMatchObject({ id: 't1', phase: 'preparing' })
+        expect((await store.get('t1'))?.phase).toBe(phase)
+        expect(eventTypes()).toContain(event)
+        const failed = emittedEvents.find((e) => e.type === 'transfer:failed')
+        if (phase !== 'failed') expect(failed).toBeUndefined()
+        else expect(JSON.stringify(failed?.payload)).not.toContain('app-crashed-during-execution')
+      })
+
+      it('settled: settledRef is persisted before transfer:settled and the event carries it', async () => {
+        const settledRef = vi.fn().mockResolvedValue(NEW_REF)
+        createService(new Map([['mock', makeMockOperator({ recoverPreparing: vi.fn().mockResolvedValue('settled'), settledRef })]]))
+        await seedPreparing()
+
+        await service.recoverTransfers()
+
+        expect(settledRef).toHaveBeenCalledOnce()
+        expect((await store.get('t1'))?.transportRef).toEqual(NEW_REF)
+        const settled = emittedEvents.find((e) => e.type === 'transfer:settled')
+        expect((settled?.payload as { transfer: PendingTransfer }).transfer.transportRef).toEqual(NEW_REF)
+      })
+
+      it.each<[string, TransferOperator['recoverPreparing']]>([
+        ['null', vi.fn().mockResolvedValue(null)],
+        ['a throw', vi.fn().mockRejectedValue(new Error('db closed'))],
+      ])('%s keeps today\'s default: failed with app-crashed-during-execution', async (_name, recoverPreparing) => {
+        createService(new Map([['mock', makeMockOperator({ recoverPreparing })]]))
+        await seedPreparing()
+
+        await service.recoverTransfers()
+
+        expect((await store.get('t1'))?.phase).toBe('failed')
+        const failed = emittedEvents.find((e) => e.type === 'transfer:failed')
+        expect(JSON.stringify(failed?.payload)).toContain('app-crashed-during-execution')
+      })
+
+      it('an operator without the hook is unchanged (failed, default reason)', async () => {
+        createService(new Map([['mock', makeMockOperator()]]))
+        await seedPreparing()
+        await service.recoverTransfers()
+        expect((await store.get('t1'))?.phase).toBe('failed')
+      })
+
+      it('is not consulted for incoming transfers (they go to submitted)', async () => {
+        const recoverPreparing = vi.fn().mockResolvedValue('settled')
+        createService(new Map([['mock', makeMockOperator({ recoverPreparing })]]))
+        await seedPreparing('incoming')
+        await service.recoverTransfers()
+        expect(recoverPreparing).not.toHaveBeenCalled()
+        expect((await store.get('t1'))?.phase).toBe('submitted')
+      })
+    })
+
     it('preparing outgoing transitions to failed', async () => {
       createService(new Map())
 
