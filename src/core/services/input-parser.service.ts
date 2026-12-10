@@ -10,12 +10,19 @@ import type {
   ParsedCashuRequest,
 } from '@/core/domain/input-types'
 import { isNostrDirectAddress } from '@/core/domain/nostr-address'
+import { parseBip21 } from '@/core/domain/bip21'
+import { parseBitcoinAddress, type BitcoinNetwork } from '@/core/domain/bitcoin-address'
+import type { OnchainInput } from '@/core/domain/input-types'
 
 export class InputParserService implements InputParserUseCase {
   constructor(
     private readonly codec: TokenCodec,
     private readonly lnurl: LnurlGateway,
     private readonly addressResolver: AddressResolverUseCase,
+    private readonly onchain?: {
+      sha256: (data: Uint8Array) => Uint8Array
+      allowedNetworks: readonly BitcoinNetwork[]
+    },
   ) {}
 
   detectAndClassify(raw: string): InputType {
@@ -104,6 +111,10 @@ export class InputParserService implements InputParserUseCase {
       return { type: 'lnurl', lnurl: trimmed }
     }
 
+    // Onchain: a bare bitcoin address or a bitcoin: URI whose address parses.
+    const onchain = this.classifyOnchain(trimmed)
+    if (onchain) return onchain
+
     // Amount (pure number)
     const num = Number(trimmed)
     if (!isNaN(num) && num > 0 && Number.isInteger(num)) {
@@ -186,11 +197,52 @@ export class InputParserService implements InputParserUseCase {
       case 'nostr-direct':
         return { type: 'nostr-direct', address: input.address }
 
+      case 'onchain':
+        return {
+          type: 'onchain',
+          address: input.address,
+          network: input.network,
+          ...(input.amountSats !== undefined && { amountSats: input.amountSats }),
+          ...(input.label !== undefined && { label: input.label }),
+          ...(input.message !== undefined && { message: input.message }),
+        }
+
       case 'amount':
         return { type: 'amount', amount: input.amount }
 
       default:
         throw new UnrecognizedInputError(`Cannot validate input type: ${(input as { type: string }).type}`)
+    }
+  }
+
+  private classifyOnchain(input: string): OnchainInput | undefined {
+    if (!this.onchain) return undefined
+
+    let candidate = input
+    let amountSats: number | undefined
+    let label: string | undefined
+    let message: string | undefined
+    if (input.slice(0, 8).toLowerCase() === 'bitcoin:') {
+      const uri = parseBip21(input)
+      if (!uri.ok) return undefined
+      candidate = uri.value.address
+      amountSats = uri.value.amountSats
+      label = uri.value.label
+      message = uri.value.message
+    }
+
+    const address = parseBitcoinAddress(candidate, this.onchain, {
+      allowedNetworks: this.onchain.allowedNetworks,
+    })
+    if (!address.ok) return undefined
+
+    return {
+      type: 'onchain',
+      address: address.value.address,
+      network: address.value.network,
+      ...(amountSats !== undefined && { amountSats }),
+      ...(label !== undefined && { label }),
+      ...(message !== undefined && { message }),
     }
   }
 

@@ -8,7 +8,7 @@
   - `ports/driven/` — Port interfaces (NostrGateway, WalletModule, repos, ...)
   - `services/` — UseCase implementations
   - `events/` — EventBus + DomainEvent types
-  - `errors/` — Domain errors (65 error codes)
+  - `errors/` — Domain errors (69 error codes)
   - `constants/` — Domain constants (fiat, NUTs)
   - `types/` — Shared domain types
 - **`src/modules/cashu/`** — WalletModule impl (Coco SDK, bolt11/ecash). `internal/` must never be imported from outside.

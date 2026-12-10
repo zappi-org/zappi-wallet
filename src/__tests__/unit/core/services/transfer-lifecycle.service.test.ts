@@ -100,6 +100,19 @@ describe('TransferLifecycleService', () => {
       expect(submittedEvent).toBeDefined()
     })
 
+    it('passes the intent, including operator-specific options, to the operator unchanged', async () => {
+      const mockOp = makeMockOperator()
+      createService(new Map([['mock', mockOp]]))
+      const intent: TransferIntent = {
+        txId: 'tx-1', accountId: 'mint-1', amount: amount(1000, 'sat'), options: { quoteId: 'q1', feeId: 2 },
+      }
+
+      await service.initiateTransfer(intent, 'mock')
+
+      expect(vi.mocked(mockOp.prepare).mock.calls[0][0]).toBe(intent)
+      expect(vi.mocked(mockOp.prepare).mock.calls[0][0].options).toStrictEqual({ quoteId: 'q1', feeId: 2 })
+    })
+
     it('transitions to failed when execute fails', async () => {
       const mockOp = makeMockOperator({
         execute: vi.fn().mockRejectedValue(new Error('network error')),
