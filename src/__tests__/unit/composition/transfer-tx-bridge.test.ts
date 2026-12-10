@@ -3,6 +3,7 @@ import { connectTransferTxBridge } from "@/composition/transfer-tx-bridge";
 import type { EventBus } from "@/core/events/event-bus";
 import type { TransactionRepository } from "@/core/ports/driven/transaction.repository.port";
 import { sat } from "@/core/domain/amount";
+import { isReclaimableSend } from "@/core/domain/transaction";
 
 describe("TransferTxBridge - bolt 11 outgoing fee", () => {
   it("records both quoted and effective fee when effectiveFee is present", async () => {
@@ -662,5 +663,158 @@ describe("TransferTxBridge disposal", () => {
     finishSave();
     await idle;
     expect(drained).toBe(true);
+  });
+});
+
+describe("TransferTxBridge - onchain send (protocol from ref.type, not ref.protocol)", () => {
+  const ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+  const TXID = "64c5b56cec8de37451449955c80805c23e6474bbcbb39fad957f6376e75e13fc";
+  const baseRef = {
+    type: "onchain-melt", quoteId: "q1", operationId: "op1", address: ADDRESS, mintUrl: "https://mint.test",
+    feeId: 2, feeReserve: 14534, destination: ADDRESS, memo: "rent",
+  };
+  const settledRef = { ...baseRef, outpoint: `${TXID}:0`, txid: TXID, effectiveFee: 11000 };
+  const makeTransfer = (phase: string, transportRef: Record<string, unknown> = baseRef) => ({
+    id: "transfer-o1", txId: "tx-o1", direction: "outgoing", phase, finality: "deferred", onExpiry: "fail",
+    amount: 30000, transportRef, createdAt: Date.now(), updatedAt: Date.now(),
+  });
+  const pendingOnchainTx = {
+    id: "tx-o1", direction: "send", method: "onchain", protocol: "onchain", status: "pending",
+    fee: { quoted: sat(14534) }, metadata: { address: ADDRESS, quoteId: "q1", feeId: 2, operationId: "op1" },
+  };
+
+  function run(event: string, transfer: Record<string, unknown>, existingTx: Record<string, unknown> | null = null) {
+    const triggerTxRefresh = vi.fn();
+    const txRepo = {
+      getById: vi.fn().mockResolvedValue(existingTx),
+      save: vi.fn().mockResolvedValue(undefined),
+      update: vi.fn().mockResolvedValue(undefined),
+      list: vi.fn().mockResolvedValue([]),
+    };
+    const eventBus = {
+      on: vi.fn((name, handler) => {
+        if (name === event) handler({ payload: { transfer, reason: "boom" } });
+        return () => {};
+      }),
+    };
+    connectTransferTxBridge({
+      eventBus: eventBus as unknown as EventBus,
+      txRepo: txRepo as unknown as TransactionRepository,
+      triggerTxRefresh,
+    });
+    return { txRepo, triggerTxRefresh };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 10));
+
+  describe("transfer:submitted", () => {
+    it("saves a pending onchain send (not an unclaimed ecash token)", async () => {
+      const { txRepo, triggerTxRefresh } = run("transfer:submitted", makeTransfer("awaiting_confirmation"));
+      await settle();
+      expect(txRepo.save).toHaveBeenCalledOnce();
+      const tx = txRepo.save.mock.calls[0][0];
+      expect(tx).toMatchObject({
+        id: "tx-o1", direction: "send", method: "onchain", protocol: "onchain", status: "pending",
+        amount: sat(30000), accountId: "https://mint.test", fee: { quoted: sat(14534) }, memo: "rent",
+        metadata: { address: ADDRESS, quoteId: "q1", feeId: 2, operationId: "op1", destination: ADDRESS, direction: "outgoing" },
+      });
+      expect(tx.outcome).not.toBe("unclaimed");
+      expect(tx.metadata).not.toHaveProperty("feeSats");
+      expect(tx.metadata).not.toHaveProperty("tokenState");
+      expect(tx.metadata).not.toHaveProperty("token");
+      expect(triggerTxRefresh).toHaveBeenCalled();
+    });
+
+    it("omits fee when the ref carries no reserve", async () => {
+      const { feeReserve: _omit, ...ref } = baseRef;
+      const { txRepo } = run("transfer:submitted", makeTransfer("awaiting_confirmation", ref));
+      await settle();
+      expect(txRepo.save.mock.calls[0][0].fee).toBeUndefined();
+    });
+
+    it("an already settled transfer is saved settled (immediate finalize path)", async () => {
+      const { txRepo } = run("transfer:submitted", makeTransfer("settled", settledRef));
+      await settle();
+      expect(txRepo.save.mock.calls[0][0]).toMatchObject({ method: "onchain", protocol: "onchain", status: "settled" });
+    });
+
+    it("an existing tx is not saved again", async () => {
+      const { txRepo } = run("transfer:submitted", makeTransfer("awaiting_confirmation"), pendingOnchainTx);
+      await settle();
+      expect(txRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("transfer:settled", () => {
+    it("settles the existing tx; fee keeps the quoted reserve and adds the effective fee; metadata gets txid/outpoint/feeSats", async () => {
+      const { txRepo, triggerTxRefresh } = run("transfer:settled", makeTransfer("settled", settledRef), pendingOnchainTx);
+      await settle();
+      expect(txRepo.update).toHaveBeenCalledExactlyOnceWith("tx-o1", expect.objectContaining({
+        status: "settled", method: "onchain", protocol: "onchain",
+        fee: { quoted: sat(14534), effective: sat(11000) },
+        metadata: expect.objectContaining({ address: ADDRESS, operationId: "op1", txid: TXID, outpoint: `${TXID}:0`, feeSats: 11000 }),
+      }));
+      expect(txRepo.update.mock.calls[0][1].metadata).not.toHaveProperty("tokenState");
+      expect(triggerTxRefresh).toHaveBeenCalled();
+    });
+
+    it("without txid/fee in the ref: settles, no effective fee and no txid keys", async () => {
+      const { txRepo } = run("transfer:settled", makeTransfer("settled"), pendingOnchainTx);
+      await settle();
+      const tx = txRepo.update.mock.calls[0][1];
+      expect(tx.status).toBe("settled");
+      expect(tx.fee).toEqual({ quoted: sat(14534) });
+      for (const key of ["txid", "outpoint", "feeSats"]) expect(tx.metadata).not.toHaveProperty(key);
+    });
+
+    it("an onchain tx that is already settled is still updated with the settled ref (no ecash early return)", async () => {
+      const { txRepo } = run("transfer:settled", makeTransfer("settled", settledRef), { ...pendingOnchainTx, status: "settled" });
+      await settle();
+      expect(txRepo.update).toHaveBeenCalledOnce();
+      expect(txRepo.update.mock.calls[0][1].metadata).toMatchObject({ txid: TXID });
+    });
+
+    it("no existing tx: creates the onchain tx settled with the same fields", async () => {
+      const { txRepo } = run("transfer:settled", makeTransfer("settled", settledRef));
+      await settle();
+      expect(txRepo.save).toHaveBeenCalledOnce();
+      expect(txRepo.save.mock.calls[0][0]).toMatchObject({
+        id: "tx-o1", direction: "send", method: "onchain", protocol: "onchain", status: "settled", amount: sat(30000),
+        fee: { quoted: sat(14534), effective: sat(11000) },
+        metadata: { address: ADDRESS, txid: TXID, outpoint: `${TXID}:0`, feeSats: 11000 },
+      });
+      expect(txRepo.save.mock.calls[0][0].outcome).not.toBe("unclaimed");
+    });
+  });
+
+  describe("transfer:failed", () => {
+    it("no existing tx: creates a failed onchain tx with address + operationId metadata", async () => {
+      const { txRepo } = run("transfer:failed", makeTransfer("failed"));
+      await settle();
+      expect(txRepo.save).toHaveBeenCalledOnce();
+      expect(txRepo.save.mock.calls[0][0]).toMatchObject({
+        method: "onchain", protocol: "onchain", status: "failed", metadata: { address: ADDRESS, operationId: "op1" },
+      });
+    });
+
+    it("existing tx: failed in place, nothing created", async () => {
+      const { txRepo } = run("transfer:failed", makeTransfer("failed"), pendingOnchainTx);
+      await settle();
+      expect(txRepo.save).not.toHaveBeenCalled();
+      expect(txRepo.update).toHaveBeenCalledExactlyOnceWith("tx-o1", expect.objectContaining({ status: "failed" }));
+    });
+  });
+
+  it("transfer:reclaimed is ignored for onchain (no ecash relabel, no update, no refresh)", async () => {
+    const { txRepo, triggerTxRefresh } = run("transfer:reclaimed", makeTransfer("settled"), pendingOnchainTx);
+    await settle();
+    expect(txRepo.update).not.toHaveBeenCalled();
+    expect(txRepo.save).not.toHaveBeenCalled();
+    expect(triggerTxRefresh).not.toHaveBeenCalled();
+  });
+
+  it("a pending onchain send is never a reclaimable send", async () => {
+    const { txRepo } = run("transfer:submitted", makeTransfer("awaiting_confirmation"));
+    await settle();
+    expect(isReclaimableSend(txRepo.save.mock.calls[0][0])).toBe(false);
   });
 });

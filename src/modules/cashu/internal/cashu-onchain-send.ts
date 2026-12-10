@@ -8,7 +8,8 @@
 
 import { normalizeMintUrl, type Manager, type MeltOperation } from '@cashu/coco-core'
 import { flattenSdkAmount } from '@/core/domain/amount'
-import { OnchainSendQuoteExpiredError } from '@/core/errors'
+import { InsufficientBalanceError, OnchainSendQuoteExpiredError } from '@/core/errors'
+import { classifyCashuError } from './classify-error'
 import { ensureMintTrusted } from './cashu-backend'
 import { getCocoManager } from './coco-sdk'
 
@@ -114,6 +115,9 @@ export async function prepareOnchainMelt(
     if (error instanceof Error && error.message.includes('quote is expired')) {
       throw new OnchainSendQuoteExpiredError()
     }
+    // A proof shortfall must reach the UI as a funds problem, not a raw SDK error.
+    const classified = classifyCashuError(error)
+    if (classified instanceof InsufficientBalanceError) throw classified
     throw error
   }
   return {

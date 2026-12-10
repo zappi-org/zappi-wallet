@@ -394,4 +394,32 @@ describe('RouteExecutionService', () => {
     expect(result.value.status).toBe('in_transit')
     expect(result.value.fee).toBe(150)
   })
+
+  it('executeRoute rejects the ONCHAIN route with a pointer to the onchain send use case (no side effects)', async () => {
+    const operator = { prepareTokenSend: vi.fn(), createMintQuote: vi.fn() }
+    const emit = vi.fn()
+    const service = new RouteExecutionService(
+      operator as unknown as RoutePaymentOperator,
+      {} as TransactionRepository,
+      {} as RouteExecutionStore,
+      {} as PaymentDeliveryPort,
+      {} as TokenCodec,
+      {} as never,
+      { emit } as unknown as EventBus,
+      {} as TransferLifecycleService,
+    )
+
+    const result = await service.executeRoute(
+      createSelection({ route: PaymentRoute.ONCHAIN, targetMintUrl: undefined }),
+      {},
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.error.message).toBe('Onchain routes are executed through the onchain send use case')
+      expect(result.error.message).not.toContain('Cannot determine payment route')
+    }
+    expect(operator.prepareTokenSend).not.toHaveBeenCalled()
+    expect(emit).not.toHaveBeenCalled()
+  })
 })

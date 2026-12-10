@@ -24,7 +24,7 @@ import { connectStoreBridges } from "./bootstrap-store-bridges";
 import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { assembleFacadeServices } from "./bootstrap-facades";
-import { assembleOnchainReceive } from "./bootstrap-onchain";
+import { assembleOnchainReceive, assembleOnchainSend } from "./bootstrap-onchain";
 
 // ─── Remaining inline wiring (P2PK, cleanup, exchange rate, diagnostics) ───
 import { CocoP2PKKeyManager } from "@/adapters/crypto/p2pk-key-manager.adapter";
@@ -186,6 +186,9 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     nostrGateway,
   });
 
+  // Onchain send: use case now, operator registered above in the lifecycle map.
+  const { onchainSend } = assembleOnchainSend({ transferLifecycle });
+
   // 5. Services (+ 5b RecoveryScheduler + recovery-split delegation wiring)
   const {
     payment,
@@ -311,6 +314,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     payment,
     balance,
     onchainReceive,
+    onchainSend,
     swap,
     contact,
     profile,

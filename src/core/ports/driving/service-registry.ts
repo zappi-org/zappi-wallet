@@ -38,6 +38,7 @@ import type { NostrDirectPaymentUseCase } from '@/core/ports/driving/nostr-direc
 import type { ExternalWalletRecoveryUseCase } from '@/core/ports/driving/external-wallet-recovery.usecase'
 import type { DiagnosticsUseCase } from '@/core/ports/driving/diagnostics.usecase'
 import type { OnchainReceiveUseCase } from '@/core/ports/driving/onchain-receive.usecase'
+import type { OnchainSendUseCase } from '@/core/ports/driving/onchain-send.usecase'
 import type { TransferLifecycleService } from '@/core/services/transfer-lifecycle.service'
 
 export interface ServiceRegistry {
@@ -45,6 +46,7 @@ export interface ServiceRegistry {
   readonly payment: PaymentUseCase
   readonly balance: BalanceUseCase
   readonly onchainReceive: OnchainReceiveUseCase
+  readonly onchainSend: OnchainSendUseCase
   readonly swap: SwapUseCase
   readonly contact: ContactUseCase
   readonly inputRouter: InputRouterUseCase
