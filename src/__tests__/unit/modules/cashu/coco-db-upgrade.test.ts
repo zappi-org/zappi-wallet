@@ -1,4 +1,4 @@
-/** coco-indexeddb 1.0.1 (Dexie v17) -> 2.0.0 upgrade on a real raw-Dexie database: upgrade succeeds, data intact. */import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+/** coco-indexeddb 1.0.1 (Dexie v17) -> 2.0.x upgrade on a real raw-Dexie database: upgrade succeeds, data intact. */import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import Dexie from 'dexie'
@@ -160,7 +160,7 @@ const toNum = (a: unknown): number =>
 const readySum = async (repos: IndexedDbRepositories) =>
   (await repos.proofRepository.getReadyProofs(MINT)).reduce((s, p) => s + toNum(p.amount), 0)
 
-describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
+describe('coco-indexeddb 1.0.1 -> 2.0.x database upgrade', () => {
   beforeEach(async () => {
     logs.length = 0
     for (const level of ['error', 'warn', 'log', 'info'] as const) {
@@ -179,7 +179,7 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     await Dexie.delete('fresh-ref')
   })
 
-  it('empty v17 database opens with 2.0.0', async () => {
+  it('empty v17 database opens with 2.0.x', async () => {
     await createV17(false)
     await expect(openWith2()).resolves.toBeDefined()
   })
@@ -360,15 +360,14 @@ describe('coco-indexeddb 1.0.1 -> 2.0.0 database upgrade', () => {
     ])
   })
 
-  it('GUARD: the coco-indexeddb bun patch is applied', () => {
+  it('GUARD: the installed coco-indexeddb carries the upstream v28 melt-quote rekey fix', () => {
     const dist = readFileSync(
       resolve(process.cwd(), 'node_modules/@cashu/coco-indexeddb/dist/index.js'),
       'utf8',
     )
     const msg =
-      'coco-indexeddb patch is not applied: re-create it for the new version or drop it if upstream fixed v28'
-    expect(dist.includes('db.version(27.1)'), msg).toBe(true)
-    expect(dist.includes('coco_cashu_melt_quotes_rekey_tmp: null'), msg).toBe(true)
+      'coco-indexeddb no longer re-keys melt quotes via coco_cashu_legacy_melt_quotes (the 2.0.1 fix): 1.0.1 databases cannot upgrade'
+    expect(dist.includes('coco_cashu_legacy_melt_quotes'), msg).toBe(true)
   })
 
   it('legacy melt quote that already has method/quoteId keeps them', async () => {
