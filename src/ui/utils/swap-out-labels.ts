@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import type { TranslationKey } from '@/i18n'
 import { PAYOUT_LOCKTIME_SAFETY_BLOCKS, type SwapOutStage } from '@/core/domain/swap-out'
 import type { SwapOutDeadline } from '@/core/ports/driven/swap-out-provider.port'
 import type { SwapOutView } from '@/core/ports/driving/swap-out.usecase'
@@ -156,9 +157,9 @@ export function swapOutWaitingHint(
   payoutTxId: string | null,
   t: TFunction,
 ): { short: string; long: string } | null {
-  const hint = (name: string) => ({
-    short: t(`swapOut.hint.${name}.short`),
-    long: t(`swapOut.hint.${name}.long`),
+  const hint = (name: 'paying' | 'lockup' | 'feeHigh' | 'nearDeadline' | 'sweeping' | 'confirming') => ({
+    short: t(`swapOut.hint.${name}.short` as TranslationKey),
+    long: t(`swapOut.hint.${name}.long` as TranslationKey),
   })
   switch (stage) {
     case 'paying':
