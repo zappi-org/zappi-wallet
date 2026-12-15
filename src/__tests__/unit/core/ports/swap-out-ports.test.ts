@@ -218,6 +218,9 @@ const useCase = {
   async listActive() {
     return [view]
   },
+  async listRecent() {
+    return [view]
+  },
   async inFlightAmount(_mintUrl?: string) {
     return quote.sendAmount
   },
