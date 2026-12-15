@@ -69,3 +69,10 @@ which still fronts the legacy prod deployment.
 
 `server-assets/bot.html` (crawler OG page) is nginx-only, so link previews for these
 domains show the SPA shell without OG tags. A Pages Function can restore it.
+
+## On-chain payout flag
+
+The More-tab on-chain payout is built in only when `VITE_SWAP_OUT_ENABLED=true`. The staging,
+nightly and production workflows set it (with `VITE_SWAP_OUT_NETWORK=mainnet`), so every deploy
+channel ships the feature. To turn it off for a channel, remove those two lines from that
+channel's workflow and redeploy. Local `.env.local` stays off unless you opt in; see `.env.example`.
