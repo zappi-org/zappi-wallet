@@ -6,6 +6,7 @@
  * store 변경은 event-store-bridge가 담당.
  */
 
+import { flattenSdkAmount } from '@/core/domain/amount'
 import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime'
 import type { EventBus } from '@/core/events/event-bus'
 import { isSwapQuote } from '@/modules/cashu'
@@ -42,7 +43,7 @@ export function connectCocoEventBridge(
       type: 'receive:settled',
       payload: {
         requestId: operation.quoteId,
-        amount: operation.amount,
+        amount: flattenSdkAmount(operation.amount),
         accountId: mintUrl,
         method: 'bolt11',
         isSwapStep: isSwapQuote(operation.quoteId),
@@ -51,7 +52,17 @@ export function connectCocoEventBridge(
   }))
 
   // Melt quote 결제 완료 → balance:changed
-  unsubscribers.push(manager.on('melt-quote:paid', emitBalanceChanged))
+  // Emit only on the paid transition, once per mint+quote.
+  const paidMeltKeys = new Set<string>()
+  const meltQuoteKey = (mintUrl: string, quoteId: string) => `${mintUrl}\u0000${quoteId}`
+  unsubscribers.push(manager.on('melt-quote:updated', ({ mintUrl, quoteId, quote }) => {
+    if (quote.state !== 'PAID') return
+    const key = meltQuoteKey(mintUrl, quoteId)
+    if (paidMeltKeys.has(key)) return
+    paidMeltKeys.add(key)
+    // Covered by proofs:state-changed for immediate sends; kept for recovery paths.
+    emitBalanceChanged()
+  }))
 
   // 초기 balance 트리거
   emitBalanceChanged()
