@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 
 const stableT = (key: string) => key
 
@@ -21,7 +21,7 @@ vi.mock('@/utils/format', async () => {
   }
 })
 
-const storeState = {
+const storeState: Record<string, unknown> = {
   settings: { mints: ['https://mint.test'], mintAliases: {}, mintColors: {}, balanceHidden: false },
   updateSettings: vi.fn(),
 }
@@ -90,6 +90,7 @@ const renderScreen = (props: Partial<React.ComponentProps<typeof HomeScreen>> = 
 beforeEach(() => {
   cleanup()
   pendingItemsState.items = []
+  delete storeState.swapOuts
 })
 
 describe('HomeScreen pending + empty-state coexistence', () => {
@@ -242,5 +243,60 @@ describe('HomeScreen pending + empty-state coexistence', () => {
     renderScreen({ transactions: [settledTx] })
 
     expect(screen.getByText('-321 sats')).toBeInTheDocument()
+  })
+
+  describe('payout status chip', () => {
+    const payout = (patch: Record<string, unknown> = {}) => ({
+      id: 'payout-1',
+      mintUrl: 'https://other-mint.test',
+      offerId: null,
+      identifier: null,
+      destination: 'bc1qdestination',
+      sendAmount: 50000,
+      receiveAmount: 49000,
+      stage: 'funded',
+      phase: 'in_transit',
+      payoutTxId: null,
+      failureReason: null,
+      hasOpenPayments: false,
+      deadline: { blockHeight: 300, estimatedAt: Date.now() + 8 * 3_600_000 },
+      createdAt: 1,
+      updatedAt: 1,
+      ...patch,
+    })
+
+    it('is absent when no payout needs the app', () => {
+      renderScreen()
+      expect(screen.queryByTestId('swap-out-pill')).toBeNull()
+    })
+
+    it('shows next to the profile button while a payout needs the app, whichever mint is selected', () => {
+      storeState.swapOuts = [payout()]
+      renderScreen()
+      expect(screen.getByTestId('swap-out-pill')).toBeInTheDocument()
+    })
+
+    it('hides once the sweep is broadcast and only the chain is left to wait on', () => {
+      storeState.swapOuts = [payout({ stage: 'sweeping', payoutTxId: 'tx' })]
+      renderScreen()
+      expect(screen.queryByTestId('swap-out-pill')).toBeNull()
+    })
+
+    it('shows a finished payout once, until the user confirms it', () => {
+      localStorage.clear()
+      storeState.swapOuts = [
+        payout({ id: 'done-1', stage: 'completed', payoutTxId: 'tx', updatedAt: Date.now() }),
+      ]
+      renderScreen()
+      const chip = screen.getByTestId('swap-out-pill')
+      expect(chip).toHaveAttribute('data-result', 'completed')
+      fireEvent.click(chip)
+      fireEvent.click(screen.getByTestId('swap-out-pill-confirm'))
+      expect(screen.queryByTestId('swap-out-pill')).toBeNull()
+
+      cleanup()
+      renderScreen()
+      expect(screen.queryByTestId('swap-out-pill')).toBeNull()
+    })
   })
 })

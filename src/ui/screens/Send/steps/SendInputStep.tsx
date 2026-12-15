@@ -287,6 +287,7 @@ export function SendInputStep({
           {preValidationError && <p className="text-label text-accent-danger">{preValidationError}</p>}
         </div>
 
+
         {/* My wallets dropdown — @ search mode */}
         <AnimatePresence initial={false} mode="sync">
           {showMyWallets && (
