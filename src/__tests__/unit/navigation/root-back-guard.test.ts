@@ -67,7 +67,7 @@ describe('root-back-guard', () => {
 
   it('does not arm when the app is not at the Home root', () => {
     seedStackflowRoot()
-    navigateToScreen('settings', { reset: true }) // leaves Home in the store mirror
+    navigateToScreen('more', { reset: true }) // leaves Home in the store mirror
 
     armRootSentinel()
 
@@ -112,7 +112,7 @@ describe('root-back-guard', () => {
     // Simulate the plugin pushing a screen ABOVE the buried sentinel while the
     // store mirror says we are no longer at the Home root.
     window.history.pushState(STACKFLOW_STATE, '', '#/settings/')
-    navigateToScreen('settings', { reset: true })
+    navigateToScreen('more', { reset: true })
 
     // Back lands on the buried sentinel → guard must issue one more back,
     // ending on Home's real (stackflow) entry.

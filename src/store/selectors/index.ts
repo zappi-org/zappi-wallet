@@ -38,6 +38,9 @@ export const selectIsInitializing = (state: AppState) => state.isInitializing
 export const selectIsProcessingPayment = (state: AppState) => state.isProcessingPayment
 export const selectCurrentAmount = (state: AppState) => state.currentAmount
 export const selectSupportUnreadCount = (state: AppState) => state.supportUnreadCount
+
+/** Unread count on the More tab: every service's unread is summed here as it ships. */
+export const selectMoreBadgeCount = (state: AppState) => selectSupportUnreadCount(state)
 export const selectSupportUnreadTicketIds = (state: AppState) => state.supportUnreadTicketIds
 
 // ===== Settings Selectors =====

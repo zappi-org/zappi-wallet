@@ -1081,10 +1081,17 @@ export default {
     reload: 'Recargar',
   },
 
+  // More tab (services + settings hub)
+  more: {
+    services: 'Servicios',
+    settings: 'Ajustes',
+  },
+
   nav: {
     wallet: 'Billetera',
     contacts: 'Contactos',
     settings: 'Ajustes',
+    more: 'Más',
   },
 
   token: {

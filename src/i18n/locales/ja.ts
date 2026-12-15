@@ -1079,10 +1079,17 @@ export default {
     reload: 'リロード',
   },
 
+  // More tab (services + settings hub)
+  more: {
+    services: 'サービス',
+    settings: '設定',
+  },
+
   nav: {
     wallet: 'ウォレット',
     contacts: '連絡先',
     settings: '設定',
+    more: 'その他',
   },
 
   token: {

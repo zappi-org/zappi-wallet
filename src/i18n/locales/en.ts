@@ -1078,10 +1078,17 @@ export default {
   },
 
   // Bottom Navigation
+  // More tab (services + settings hub)
+  more: {
+    services: 'Services',
+    settings: 'Settings',
+  },
+
   nav: {
     wallet: 'Wallet',
     contacts: 'Contacts',
     settings: 'Settings',
+    more: 'More',
   },
 
   // Token tab toolbar

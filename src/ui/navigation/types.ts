@@ -5,7 +5,12 @@ export type Screen =
   // unregistered 'Token' would crash-loop restored sessions. Renders a redirect
   // to 'history'. Safe to drop only after a release cycle.
   | 'token'
+  // Renamed to 'more'. Kept registered because historySyncPlugin replays stored
+  // history state by activity NAME (and old `#/settings` links resolve to it) — an
+  // unregistered 'Settings' would crash-loop restored sessions. Renders a redirect
+  // to 'more'. Safe to drop only after a release cycle.
   | 'settings'
+  | 'more'
   | 'contacts'
   | 'history'
   | 'notifications'
@@ -24,12 +29,12 @@ export type Screen =
   | 'token-detail'
   | 'token-easter-egg'
 
-export type TabId = 'wallet' | 'contacts' | 'settings'
+export type TabId = 'wallet' | 'contacts' | 'more'
 
 export const TAB_SCREENS: Record<TabId, Screen> = {
   wallet: 'home',
   contacts: 'contacts',
-  settings: 'settings',
+  more: 'more',
 }
 
 // 'token' is intentionally absent: the screen survives only as a redirect stub
@@ -37,7 +42,7 @@ export const TAB_SCREENS: Record<TabId, Screen> = {
 export const SCREEN_TO_TAB: Partial<Record<Screen, TabId>> = {
   home: 'wallet',
   contacts: 'contacts',
-  settings: 'settings',
+  more: 'more',
 }
 
 /**
@@ -57,6 +62,7 @@ export type StackActivityName =
   | 'Home'
   | 'Token'
   | 'Settings'
+  | 'More'
   | 'Contacts'
   | 'History'
   | 'Notifications'
@@ -79,6 +85,7 @@ export const SCREEN_TO_ACTIVITY: Record<Screen, StackActivityName> = {
   home: 'Home',
   token: 'Token',
   settings: 'Settings',
+  more: 'More',
   contacts: 'Contacts',
   history: 'History',
   notifications: 'Notifications',

@@ -11,6 +11,7 @@ import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { cn } from '@/ui/lib/utils'
 import { Button } from '@/ui/components/common/Button'
 import { useActivityStepNavigation } from '@/ui/navigation/activity-step-navigation'
+import type { Screen } from '@/ui/navigation/types'
 
 import { PinChangePage } from './pages/PinChangePage'
 import { usePinChange } from './usePinChange'
@@ -54,6 +55,7 @@ export interface SettingsScreenProps {
   onOpenMyAddress?: () => void
   onTransfer?: () => void
   onAnalytics?: () => void
+  onOpenService?: (screen: Screen) => void
   onSubPageChange?: (hasSubPage: boolean) => void
 }
 
@@ -68,6 +70,7 @@ export function SettingsScreen({
   onRelayManagement,
   onOpenMyAddress,
   onAnalytics,
+  onOpenService,
   onSubPageChange,
 }: SettingsScreenProps) {
   const { t } = useTranslation()
@@ -560,6 +563,7 @@ export function SettingsScreen({
       <SettingsMainList
         onNavigate={navigateTo}
         onOpenLogout={() => setShowLogoutModal(true)}
+        onOpenService={onOpenService}
       />
 
       {/* Category page overlay (z-65) */}

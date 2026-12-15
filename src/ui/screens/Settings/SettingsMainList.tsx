@@ -10,10 +10,16 @@ import { checkForAppUpdate, updateSW } from '@/registerSW'
 import { appBuildInfo } from '@/ui/utils/app-build-info'
 import { ENABLE_LIGHTNING_ADDRESS_SETTINGS } from '@/ui/config/feature-flags'
 import type { SettingsPage } from './SettingsScreen'
+import { MoreServicesSection } from './MoreServicesSection'
+import { getVisibleMoreServices, type MoreService } from '@/ui/config/more-services'
+import type { Screen } from '@/ui/navigation/types'
 
 interface SettingsMainListProps {
   onNavigate: (page: SettingsPage) => void
   onOpenLogout: () => void
+  onOpenService?: (screen: Screen) => void
+  /** Injectable for tests; defaults to the shipped (enabled) services. */
+  services?: readonly MoreService[]
 }
 
 const categories: { Icon: ElementType; titleKey: TranslationKey; descKey: TranslationKey; page: SettingsPage }[] = [
@@ -38,6 +44,8 @@ const UPDATE_LABEL_KEY: Record<UpdatePhase, TranslationKey> = {
 export function SettingsMainList({
   onNavigate,
   onOpenLogout,
+  onOpenService,
+  services,
 }: SettingsMainListProps) {
   const { t } = useTranslation()
   const updateAvailable = useAppStore((s) => s.updateAvailable)
@@ -68,6 +76,10 @@ export function SettingsMainList({
 
   return (
     <div className="flex-1 overflow-y-auto pb-app-nav">
+      {onOpenService && (
+        <MoreServicesSection services={services ?? getVisibleMoreServices()} onOpenService={onOpenService} />
+      )}
+
       {/* Category cards */}
       <div className="px-4 pt-4 flex flex-col gap-2.5">
         {categories.map(({ Icon, titleKey, descKey, page }) => {
