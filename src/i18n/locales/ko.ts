@@ -1088,10 +1088,17 @@ export default {
   },
 
   // Bottom Navigation
+  // More tab (services + settings hub)
+  more: {
+    services: '서비스',
+    settings: '설정',
+  },
+
   nav: {
     wallet: '지갑',
     contacts: '주소록',
     settings: '설정',
+    more: '더보기',
   },
 
   // Token tab toolbar

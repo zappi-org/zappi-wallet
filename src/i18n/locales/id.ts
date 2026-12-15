@@ -1081,10 +1081,17 @@ export default {
     reload: 'Muat Ulang',
   },
 
+  // More tab (services + settings hub)
+  more: {
+    services: 'Layanan',
+    settings: 'Pengaturan',
+  },
+
   nav: {
     wallet: 'Dompet',
     contacts: 'Kontak',
     settings: 'Pengaturan',
+    more: 'Lainnya',
   },
 
   token: {

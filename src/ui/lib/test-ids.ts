@@ -23,6 +23,10 @@ export const TEST_IDS = {
     /** "Skip install (dev only)" on the PWA install screen — i18n text must not be the handle. */
     installSkip: 'app-install-skip',
   },
+  more: {
+    /** Row in the More screen's services section; the service id is data-item-id. */
+    serviceRow: 'more-service-row',
+  },
   settings: {
     categoryRow: 'settings-category-row',
     /** Row inside a category detail page; the page key (`my-address`, …) is data-item-id. */

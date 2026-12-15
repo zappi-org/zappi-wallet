@@ -33,37 +33,37 @@ describe('useAppNavigation', () => {
         result.current.setCurrentScreen('transaction-detail')
       })
       act(() => {
-        result.current.handleTabSelect('settings')
+        result.current.handleTabSelect('more')
       })
 
-      expect(result.current.currentScreen).toBe('settings')
+      expect(result.current.currentScreen).toBe('more')
       expect(result.current.previousScreen).toBe('home')
-      expect(result.current.activeTab).toBe('settings')
+      expect(result.current.activeTab).toBe('more')
       // Home remains the root so a back from any tab returns to it.
-      expect(getNavigationSnapshot().stack).toEqual(['home', 'settings'])
+      expect(getNavigationSnapshot().stack).toEqual(['home', 'more'])
     })
 
     it('is a complete no-op when re-selecting the active tab', () => {
       const { result } = renderHook(() => useAppNavigation())
 
       act(() => {
-        result.current.handleTabSelect('settings')
+        result.current.handleTabSelect('more')
       })
       const stackBefore = getNavigationSnapshot().stack
 
       act(() => {
-        result.current.handleTabSelect('settings')
+        result.current.handleTabSelect('more')
       })
 
       expect(getNavigationSnapshot().stack).toBe(stackBefore)
-      expect(result.current.currentScreen).toBe('settings')
+      expect(result.current.currentScreen).toBe('more')
     })
 
     it('collapses to Home when selecting the wallet tab', () => {
       const { result } = renderHook(() => useAppNavigation())
 
       act(() => {
-        result.current.handleTabSelect('settings')
+        result.current.handleTabSelect('more')
       })
       act(() => {
         result.current.handleTabSelect('wallet')
@@ -77,7 +77,7 @@ describe('useAppNavigation', () => {
       const { result } = renderHook(() => useAppNavigation())
 
       act(() => {
-        result.current.handleTabSelect('settings')
+        result.current.handleTabSelect('more')
       })
       act(() => {
         result.current.setHasSettingsSubPage(true)
@@ -148,7 +148,7 @@ describe('useAppNavigation', () => {
       const { result } = renderHook(() => useAppNavigation())
 
       act(() => {
-        result.current.handleTabSelect('settings')
+        result.current.handleTabSelect('more')
       })
       act(() => {
         result.current.setHasSettingsSubPage(true)

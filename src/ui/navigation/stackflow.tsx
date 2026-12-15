@@ -34,6 +34,7 @@ declare module '@stackflow/config' {
     Home: EmptyParams
     Token: EmptyParams
     Settings: EmptyParams
+    More: EmptyParams
     Contacts: EmptyParams
     History: EmptyParams
     Notifications: EmptyParams
@@ -58,6 +59,7 @@ const ACTIVITY_ROUTES: Record<StackActivityName, string> = {
   Home: '/',
   Token: '/token',
   Settings: '/settings',
+  More: '/more',
   Contacts: '/contacts',
   History: '/history',
   Notifications: '/notifications',
@@ -212,6 +214,7 @@ const components = {
   Home: makeScreenActivity('Home', 'home'),
   Token: makeScreenActivity('Token', 'token'),
   Settings: makeScreenActivity('Settings', 'settings'),
+  More: makeScreenActivity('More', 'more'),
   Contacts: makeScreenActivity('Contacts', 'contacts'),
   History: makeScreenActivity('History', 'history'),
   Notifications: makeScreenActivity('Notifications', 'notifications'),

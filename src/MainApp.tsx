@@ -25,6 +25,7 @@ import { setMintNameResolver, translateError } from '@/ui/utils/error-i18n'
 import { isStorageError, isStorageInitFailure } from '@/utils/classify-storage-error'
 import { broadcastSync, notifyKdfMigrated } from '@/utils/cross-tab-sync'
 import { useAppStore } from '@/store'
+import { selectMoreBadgeCount } from '@/store/selectors'
 import { useNetwork } from '@/ui/hooks/use-network'
 import { useWallet } from '@/ui/hooks/use-wallet'
 import { isSameMintUrl } from '@/utils/url'
@@ -43,12 +44,12 @@ import { HomeScreen } from '@/ui/screens/Home/HomeScreen'
 import { LockScreen } from '@/ui/screens/Lock/LockScreen'
 import { EasterEggScreen } from '@/ui/screens/Token/EasterEggScreen'
 import {
-  Cog6ToothIcon as Cog6ToothIconOutline,
+  EllipsisHorizontalCircleIcon as MoreIconOutline,
   IdentificationIcon as IdentificationIconOutline,
   WalletIcon as WalletIconOutline,
 } from '@heroicons/react/24/outline'
 import {
-  Cog6ToothIcon as Cog6ToothIconSolid,
+  EllipsisHorizontalCircleIcon as MoreIconSolid,
   IdentificationIcon as IdentificationIconSolid,
   WalletIcon as WalletIconSolid,
 } from '@heroicons/react/24/solid'
@@ -119,7 +120,7 @@ export default function MainApp() {
   const nostrPubkey = useAppStore((state) => state.nostrPubkey)
   const nostrPrivkey = useAppStore((state) => state.nostrPrivkey)
   const pendingIncomingReviews = useAppStore((state) => state.pendingIncomingReviews)
-  const supportUnreadCount = useAppStore((state) => state.supportUnreadCount)
+  const moreBadgeCount = useAppStore(selectMoreBadgeCount)
 
   const setLocked = useAppStore((state) => state.setLocked)
   const setInitializing = useAppStore((state) => state.setInitializing)
@@ -176,13 +177,13 @@ export default function MainApp() {
       activeIcon: <IdentificationIconSolid className="w-[20px] h-[20px]" />,
     },
     {
-      id: 'settings',
-      label: t('nav.settings'),
-      icon: <Cog6ToothIconOutline className="w-[20px] h-[20px]" />,
-      activeIcon: <Cog6ToothIconSolid className="w-[20px] h-[20px]" />,
-      badge: supportUnreadCount,
+      id: 'more',
+      label: t('nav.more'),
+      icon: <MoreIconOutline className="w-[20px] h-[20px]" />,
+      activeIcon: <MoreIconSolid className="w-[20px] h-[20px]" />,
+      badge: moreBadgeCount,
     },
-  ], [t, supportUnreadCount])
+  ], [t, moreBadgeCount])
 
   const [selectedMint, setSelectedMint] = useState<MintInfo | null>(null)
   const [selectedMintIndex, setSelectedMintIndex] = useState(0)
@@ -1070,7 +1071,10 @@ export default function MainApp() {
       />
     ),
 
-    settings: () => (
+    // Legacy name: stale sessions and old `#/settings` links land here and move on.
+    settings: () => <ScreenRedirect to="more" navigate={replaceScreen} />,
+
+    more: () => (
       <SettingsScreen
         onBack={() => handleTabSelect('wallet')}
         onChangePassword={handleChangePassword}
@@ -1079,24 +1083,28 @@ export default function MainApp() {
         onVerifyPin={handleVerifyPin}
         onSaveSettings={handleSaveSettings}
         onMintManagement={() => {
-          setPreviousScreen('settings')
+          setPreviousScreen('more')
           setCurrentScreen('mint-management')
         }}
         onRelayManagement={() => {
-          setPreviousScreen('settings')
+          setPreviousScreen('more')
           setCurrentScreen('relay-management')
         }}
         onOpenMyAddress={() => {
-          setPreviousScreen('settings')
+          setPreviousScreen('more')
           setCurrentScreen('my-address')
         }}
         onTransfer={() => {
-          setPreviousScreen('settings')
+          setPreviousScreen('more')
           setCurrentScreen('transfer')
         }}
         onAnalytics={() => {
-          setPreviousScreen('settings')
+          setPreviousScreen('more')
           setCurrentScreen('analytics')
+        }}
+        onOpenService={(screen) => {
+          setPreviousScreen('more')
+          setCurrentScreen(screen)
         }}
         onSubPageChange={setHasSettingsSubPage}
       />

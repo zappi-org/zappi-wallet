@@ -51,17 +51,17 @@ describe('navigation-store', () => {
     it('pushes a non-home tab above Home instead of replacing the only entry', () => {
       const actions = mountWithMock()
 
-      navigateToScreen('settings', { reset: true })
+      navigateToScreen('more', { reset: true })
 
       expect(actions.push).toHaveBeenCalledTimes(1)
-      expect(actions.push).toHaveBeenCalledWith('Settings', {}, expect.anything())
+      expect(actions.push).toHaveBeenCalledWith('More', {}, expect.anything())
       expect(actions.replace).not.toHaveBeenCalled()
-      expect(getNavigationSnapshot().stack).toEqual(['home', 'settings'])
+      expect(getNavigationSnapshot().stack).toEqual(['home', 'more'])
     })
 
     it('replaces one non-home tab with another, keeping depth at 2', () => {
       const actions = mountWithMock()
-      navigateToScreen('settings', { reset: true })
+      navigateToScreen('more', { reset: true })
       actions.push.mockClear()
 
       navigateToScreen('contacts', { reset: true })
@@ -102,7 +102,7 @@ describe('navigation-store', () => {
 
     it('pops back to Home when selecting the wallet tab', () => {
       const actions = mountWithMock()
-      navigateToScreen('settings', { reset: true })
+      navigateToScreen('more', { reset: true })
       actions.pop.mockClear()
 
       navigateToScreen('home', { reset: true })
@@ -119,13 +119,13 @@ describe('navigation-store', () => {
       actions.replace.mockClear()
       actions.push.mockClear()
 
-      navigateToScreen('settings', { reset: true })
+      navigateToScreen('more', { reset: true })
 
       // Pop only the detail above the tab layer, then swap the tab in place.
       expect(actions.pop).toHaveBeenCalledWith(1, expect.objectContaining({ animate: false }))
-      expect(actions.replace).toHaveBeenCalledWith('Settings', {}, expect.anything())
+      expect(actions.replace).toHaveBeenCalledWith('More', {}, expect.anything())
       expect(actions.push).not.toHaveBeenCalled()
-      expect(getNavigationSnapshot().stack).toEqual(['home', 'settings'])
+      expect(getNavigationSnapshot().stack).toEqual(['home', 'more'])
     })
   })
 
@@ -246,7 +246,7 @@ describe('navigation-store', () => {
       expect(isExternalNavigation()).toBe(true)
 
       mountWithMock()
-      navigateToScreen('settings', { reset: true }) // stamps the mark at t=1000
+      navigateToScreen('more', { reset: true }) // stamps the mark at t=1000
 
       expect(currentNavigationMark()).toEqual(expect.any(Number))
       expect(isExternalNavigation()).toBe(false)
@@ -285,7 +285,7 @@ describe('navigation-store', () => {
 
       // Tab select path: animate false — no transition will run, so no mark may be left
       // that could misclassify a genuinely external navigation inside the window.
-      navigateToScreen('settings', { reset: true, animate: false })
+      navigateToScreen('more', { reset: true, animate: false })
 
       expect(currentNavigationMark()).toBeNull()
       expect(isExternalNavigation()).toBe(true)
