@@ -47,6 +47,7 @@ declare module '@stackflow/config' {
     Send: EmptyParams
     Receive: EmptyParams
     MyAddress: EmptyParams
+    SwapOut: EmptyParams
     UsernameChange: EmptyParams
     TransactionDetail: EmptyParams
     MintDetail: EmptyParams
@@ -72,6 +73,7 @@ const ACTIVITY_ROUTES: Record<StackActivityName, string> = {
   Send: '/send',
   Receive: '/receive',
   MyAddress: '/my-address',
+  SwapOut: '/swap-out',
   UsernameChange: '/settings/username',
   TransactionDetail: '/transactions/detail',
   MintDetail: '/mints/detail',
@@ -227,6 +229,7 @@ const components = {
   Send: makeScreenActivity('Send', 'send'),
   Receive: makeScreenActivity('Receive', 'receive'),
   MyAddress: makeScreenActivity('MyAddress', 'my-address'),
+  SwapOut: makeScreenActivity('SwapOut', 'swap-out'),
   UsernameChange: makeScreenActivity('UsernameChange', 'username-change'),
   TransactionDetail: makeScreenActivity('TransactionDetail', 'transaction-detail'),
   MintDetail: makeScreenActivity('MintDetail', 'mint-detail'),

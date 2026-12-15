@@ -23,6 +23,7 @@ export type Screen =
   | 'send'
   | 'receive'
   | 'my-address'
+  | 'swap-out'
   | 'username-change'
   | 'transaction-detail'
   | 'mint-detail'
@@ -75,6 +76,7 @@ export type StackActivityName =
   | 'Send'
   | 'Receive'
   | 'MyAddress'
+  | 'SwapOut'
   | 'UsernameChange'
   | 'TransactionDetail'
   | 'MintDetail'
@@ -98,6 +100,7 @@ export const SCREEN_TO_ACTIVITY: Record<Screen, StackActivityName> = {
   send: 'Send',
   receive: 'Receive',
   'my-address': 'MyAddress',
+  'swap-out': 'SwapOut',
   'username-change': 'UsernameChange',
   'transaction-detail': 'TransactionDetail',
   'mint-detail': 'MintDetail',

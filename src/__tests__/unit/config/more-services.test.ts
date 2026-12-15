@@ -14,9 +14,16 @@ const service = (id: string, enabled: boolean): MoreService => ({
 })
 
 describe('more services registry', () => {
-  it('lists nothing until a service ships (the more screen looks like the old settings)', () => {
-    expect(MORE_SERVICES).toEqual([])
-    expect(getVisibleMoreServices()).toEqual([])
+  it('ships the swap-out service, opening its own screen', () => {
+    expect(MORE_SERVICES.map((s) => s.id)).toEqual(['swap-out'])
+    expect(MORE_SERVICES[0]).toMatchObject({ screen: 'swap-out', enabled: true })
+  })
+
+  it('hides a service the runtime reports unavailable (swap-out is off without its env config)', () => {
+    expect(getVisibleMoreServices(MORE_SERVICES, { 'swap-out': false })).toEqual([])
+    expect(getVisibleMoreServices(MORE_SERVICES, { 'swap-out': true }).map((s) => s.id)).toEqual(['swap-out'])
+    // no availability info = available (static flag decides)
+    expect(getVisibleMoreServices(MORE_SERVICES).map((s) => s.id)).toEqual(['swap-out'])
   })
 
   it('shows only enabled services, in declared order', () => {

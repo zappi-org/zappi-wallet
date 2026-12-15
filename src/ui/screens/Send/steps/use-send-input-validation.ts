@@ -259,6 +259,12 @@ export function useSendInputValidation({
 
       setDetectedTypes(toBadgeTypes(detected))
 
+      if (detected.type === 'bitcoin-address') {
+        setIsPreValidating(false)
+        setPreValidationError(t('swapOut.unavailable'))
+        return
+      }
+
       const sendableDetectedTypes = ['bolt11', 'email-address', 'lnurl', 'cashu-request']
       if (!sendableDetectedTypes.includes(detected.type)) {
         setIsPreValidating(false)
@@ -388,6 +394,19 @@ export function useSendInputValidation({
       // report `false` themselves.
       setDetectNonce((n) => n + 1)
       return false
+    }
+
+    if (inputType === 'bitcoin-address') {
+      applyDestinationState({
+        destination: initialDestination,
+        rawAddress: hasInitialDisplayName ? trimmed : null,
+        validatedData: null,
+        detectedTypes: hasInitialDisplayName ? [] : ['bitcoin-address'],
+        isPreValidating: false,
+      })
+      // Swap-out is opened from the More tab, not from Send (until the unified send UI lands).
+      setPreValidationError(t('swapOut.unavailable'))
+      return 'handled-error'
     }
 
     if (inputType === 'nostr-direct') {
