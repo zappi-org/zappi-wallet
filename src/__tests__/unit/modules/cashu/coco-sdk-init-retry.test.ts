@@ -15,10 +15,10 @@ const spies = vi.hoisted(() => ({
   initializeCoco: vi.fn(),
 }))
 
-vi.mock('@cashu/coco-core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@cashu/coco-core')>()
-  spies.initializeCoco.mockImplementation(actual.initializeCoco)
-  return { ...actual, initializeCoco: spies.initializeCoco }
+vi.mock('@/modules/cashu/internal/coco-init', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/cashu/internal/coco-init')>()
+  spies.initializeCoco.mockImplementation(actual.initializeCocoManager)
+  return { ...actual, initializeCocoManager: spies.initializeCoco }
 })
 
 vi.mock('@cashu/coco-indexeddb', async (importOriginal) => {

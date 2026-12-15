@@ -30,6 +30,9 @@ export function routeValidatedInput(data: ValidatedData): InputRouteTarget {
       return { screen: 'receive-redeem', token: data }
     case 'amount':
       return { screen: 'amount-action', amount: data.amount }
+    case 'bitcoin-address':
+      // Swap-out is opened from the More tab only until the unified send UI lands.
+      return { screen: 'unsupported', type: 'bitcoin-address' }
     case 'lnurl-withdraw':
       return { screen: 'unsupported', type: 'lnurl-withdraw' }
   }
