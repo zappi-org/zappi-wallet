@@ -10,40 +10,41 @@ import { isExpired as isPendingOperationExpired, type PendingOperation } from '@
 import type { PendingOperationRepository } from '@/core/ports/driven/pending-operation.repository.port'
 import type { TransactionRepository } from '@/core/ports/driven/transaction.repository.port'
 import type { ReconcileReport } from '@/core/ports/driving/recovery-scheduler.usecase'
-import { mintAndReceive } from './cashu-backend'
+import { getMintQuoteRemoteState } from '@cashu/coco-core'
+import { errorMessage, flattenAmount, mintAndReceive } from './cashu-backend'
 import { abandonMintQuote, getCocoManager } from './coco-sdk'
 import { cocoLogger as logger } from './logger'
 
 // ─── SDK interfaces (for DI — no direct Coco dependency) ───
 
-export interface MeltRecoveryOps {
+interface MeltRecoveryOps {
   listInFlight(): Promise<{ id: string; createdAt?: number }[]>
   refresh(id: string): Promise<{ state: string }>
   reclaim(id: string, reason: string): Promise<void>
 }
 
-export interface SendRecoveryOps {
+interface SendRecoveryOps {
   runRecovery(): Promise<void>
   get(operationId: string): Promise<{ state: string } | null>
 }
 
-export interface QuoteRecoveryOps {
+interface QuoteRecoveryOps {
   checkMintQuote(quoteId: string, mintUrl: string): Promise<{ state: string }>
   mintAndReceive(quoteId: string, mintUrl: string, amount: number): Promise<void>
 }
 
-export interface RecoverTokenFn {
+interface RecoverTokenFn {
   (token: string): Promise<{ amount: number }>
 }
 
 /** Look up mint op state from Coco's local repo (network 0) — reconcile-only */
-export interface MintOpLookup {
+interface MintOpLookup {
   (mintUrl: string, quoteId: string): Promise<{ state: string } | null>
 }
 
 // ─── Recovery deps ───
 
-export interface CashuRecoveryDeps {
+interface CashuRecoveryDeps {
   pendingOpRepo: PendingOperationRepository
   txRepo: TransactionRepository
   meltOps: MeltRecoveryOps
@@ -53,7 +54,8 @@ export interface CashuRecoveryDeps {
   activeMintUrls?: string[]
 }
 
-const MAX_AGE_MS = 24 * 60 * 60 * 1000
+const ONE_DAY_MS = 24 * 60 * 60 * 1000
+const MAX_AGE_MS = ONE_DAY_MS
 
 // ─── Melt Recovery ───
 
@@ -108,7 +110,7 @@ export async function recoverPendingMelts(
  * Marks the transaction DB settled/reclaimed from send-op local state.
  * sendOps.get reads the Coco repo, so network 0. A building block of reconcile().
  */
-export async function reconcileSendTokenOps(
+async function reconcileSendTokenOps(
   deps: Pick<CashuRecoveryDeps, 'pendingOpRepo' | 'txRepo'> & {
     sendOps: Pick<SendRecoveryOps, 'get'>
   },
@@ -234,7 +236,7 @@ export async function recoverLegacySendTokens(
       reclaimed++
     } catch (error) {
       const errorMsg = String(error).toLowerCase()
-      if (errorMsg.includes('already spent') || errorMsg.includes('token already spent')) {
+      if (errorMsg.includes('already spent')) {
         if (!existingTx) {
           await txRepo.save({
             id: pending.id,
@@ -357,7 +359,7 @@ export async function recoverPendingQuotes(
         failed++
       }
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error)
+      const errorMsg = errorMessage(error)
       if (errorMsg.includes('already issued')) {
         await txRepo.update(op.id, { status: 'settled', outcome: 'claimed', completedAt: now })
         recovered++
@@ -502,28 +504,55 @@ export async function reconcileCashu(
 
 // ─── Coco SDK Internal Stuck Mint Ops Cleanup ───
 
-const STALE_MINT_OP_MS = 24 * 60 * 60 * 1000
+const STALE_MINT_OP_MS = ONE_DAY_MS
 
 /**
  * Cleans up pending mint operations stuck inside the Coco SDK.
  * Past STALE_MINT_OP_MS → abandon; otherwise retry recovery via mintAndReceive.
  */
-export async function cleanAndRecoverStaleMintOps(): Promise<{ recovered: number; abandoned: number; failed: number }> {
+export async function cleanAndRecoverStaleMintOps(): Promise<{
+  recovered: number
+  abandoned: number
+  failed: number
+  skipped: number
+}> {
   let recovered = 0
   let abandoned = 0
   let failed = 0
+  let skipped = 0
   const now = Date.now()
 
   try {
     const manager = await getCocoManager()
     const pending = await manager.ops.mint.listPending()
 
-    if (pending.length === 0) return { recovered, abandoned, failed }
+    if (pending.length === 0) return { recovered, abandoned, failed, skipped }
 
     logger.info(`[Recovery] Found ${pending.length} stuck pending mint ops in Coco SDK`)
 
+    // Only an expired, still-UNPAID quote is safe to abandon: a PAID quote of a
+    // stalled claim may still be redeemable, and deleting it strands sats at the
+    // mint (seed restore cannot recover unsigned outputs).
+    const canAbandonQuote = async (op: { mintUrl: string; quoteId: string }): Promise<boolean> => {
+      const refreshed = await manager.quotes.mint.refresh({ mintUrl: op.mintUrl, quoteId: op.quoteId })
+      const expired = refreshed.expiry !== null && refreshed.expiry * 1000 <= Date.now()
+      return getMintQuoteRemoteState(refreshed) === 'UNPAID' && expired
+    }
+
     for (const op of pending) {
       if (op.createdAt && (now - op.createdAt) > STALE_MINT_OP_MS) {
+        try {
+          if (!await canAbandonQuote(op)) {
+            skipped++
+            logger.info(`[Recovery] Kept stale mint op (remote quote not abandonable): ${op.quoteId} (${op.mintUrl})`)
+            continue
+          }
+        } catch (e) {
+          skipped++
+          logger.error(`[Recovery] Kept stale mint op (remote quote check failed) ${op.quoteId}:`, e as Error)
+          continue
+        }
+
         try {
           await abandonMintQuote(op.mintUrl, op.quoteId)
           abandoned++
@@ -534,12 +563,24 @@ export async function cleanAndRecoverStaleMintOps(): Promise<{ recovered: number
         }
       } else {
         try {
-          await mintAndReceive(op.quoteId, op.mintUrl, op.amount ?? 0)
+          await mintAndReceive(op.quoteId, op.mintUrl, flattenAmount(op.amount))
           recovered++
           logger.info(`[Recovery] Recovered stuck mint op: ${op.quoteId} (${op.mintUrl})`)
         } catch (e) {
           const msg = String(e).toLowerCase()
           if (msg.includes('not paid') || msg.includes('400') || msg.includes('expired') || msg.includes('not found')) {
+            try {
+              if (!await canAbandonQuote(op)) {
+                skipped++
+                logger.info(`[Recovery] Kept unrecoverable mint op (remote quote not abandonable): ${op.quoteId}`)
+                continue
+              }
+            } catch (checkError) {
+              skipped++
+              logger.error(`[Recovery] Kept unrecoverable mint op (remote quote check failed) ${op.quoteId}:`, checkError as Error)
+              continue
+            }
+
             try {
               await abandonMintQuote(op.mintUrl, op.quoteId)
               abandoned++
@@ -555,12 +596,12 @@ export async function cleanAndRecoverStaleMintOps(): Promise<{ recovered: number
       }
     }
 
-    logger.info(`[Recovery] Stale mint ops: ${recovered} recovered, ${abandoned} abandoned, ${failed} failed`)
+    logger.info(`[Recovery] Stale mint ops: ${recovered} recovered, ${abandoned} abandoned, ${failed} failed, ${skipped} skipped`)
   } catch (e) {
     logger.error('[Recovery] cleanAndRecoverStaleMintOps failed:', e as Error)
   }
 
-  return { recovered, abandoned, failed }
+  return { recovered, abandoned, failed, skipped }
 }
 
 // ─── Stale 'prepared' operation sweep ───

@@ -14,6 +14,7 @@ import { getDatabase } from '@/adapters/storage/dexie/schema'
 
 export const NET_COUNTER_NAMES = [
   'coco_push_received',
+  'coco_db_upgrade_failed',
   'tls_stuck_detected',
   'tls_stuck_confirmed_settled',
   'giftwrap_events_received',
@@ -21,7 +22,7 @@ export const NET_COUNTER_NAMES = [
   'relay_notice_rate_limited',
 ] as const
 
-export type NetCounterName = (typeof NET_COUNTER_NAMES)[number]
+type NetCounterName = (typeof NET_COUNTER_NAMES)[number]
 
 const FLUSH_INTERVAL_MS = 30_000
 

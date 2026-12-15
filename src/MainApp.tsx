@@ -22,6 +22,7 @@ import { useSupportNotifications } from '@/ui/hooks/use-support-notifications'
 import { useSwapHandlers } from '@/ui/hooks/use-swap-handlers'
 import { useTransactions } from '@/ui/hooks/use-transactions'
 import { setMintNameResolver, translateError } from '@/ui/utils/error-i18n'
+import { isStorageError, isStorageInitFailure } from '@/utils/classify-storage-error'
 import { broadcastSync, notifyKdfMigrated } from '@/utils/cross-tab-sync'
 import { useAppStore } from '@/store'
 import { useNetwork } from '@/ui/hooks/use-network'
@@ -34,6 +35,7 @@ import { useTranslation } from 'react-i18next'
 
 // Tier 1: Always loaded (critical path for authenticated users)
 import { LoadingFallback } from '@/ui/components/common/LoadingFallback'
+import { WalletStorageError } from '@/ui/components/WalletStorageError'
 import { MainTabToolbar } from '@/ui/components/layout/TabToolbar'
 import { AppStack } from '@/ui/navigation/stackflow'
 import { PAYLOAD_DEPENDENT_PARENT } from '@/ui/navigation/types'
@@ -53,6 +55,7 @@ import {
 
 // Tier 2: Lazy loaded (frequently used)
 const SettingsScreen = lazy(() => import('@/ui/screens/Settings/SettingsScreen'))
+const SupportPage = lazy(() => import('@/ui/screens/Settings/pages/SupportPage').then((m) => ({ default: m.SupportPage })))
 const ContactsScreen = lazy(() => import('@/ui/screens/Contacts/ContactsScreen'))
 const HistoryScreen = lazy(() => import('@/ui/screens/History/HistoryScreen'))
 const TransferScreen = lazy(() => import('@/ui/screens/Transfer/TransferScreen'))
@@ -130,6 +133,12 @@ export default function MainApp() {
 
   // Service registry — created after bootstrap; null before unlock
   const [serviceRegistry, setServiceRegistry] = useState<BootstrapResult | null>(null)
+  const [storageError, setStorageError] = useState<'upgrade-failed' | null>(null)
+  const storageErrorRef = useRef<'upgrade-failed' | null>(null)
+  const [storageRetrying, setStorageRetrying] = useState(false)
+  const [activationAttempt, setActivationAttempt] = useState(0)
+  const [activationSuccessCount, setActivationSuccessCount] = useState(0)
+  const [showStorageSupport, setShowStorageSupport] = useState(false)
 
   const { refreshBalance, balance } = useWallet()
   const { isOnline } = useNetwork()
@@ -527,7 +536,7 @@ export default function MainApp() {
     }
 
     runRecovery()
-  }, [isLocked, isInitializing, nostrPubkey, nostrPrivkey, serviceRegistry, refreshAll, addToast, t, settings.relays])
+  }, [isLocked, isInitializing, nostrPubkey, nostrPrivkey, serviceRegistry, refreshAll, addToast, t, settings.relays, activationSuccessCount])
 
   const isSendingEcashRef = useRef(false)
 
@@ -542,9 +551,26 @@ export default function MainApp() {
         await serviceRegistry.activate()
       } catch (e) {
         console.error('[Init] Failed to activate Coco:', e)
+        if (cancelled) return
+        if (isStorageInitFailure(e) || isStorageError(e)) {
+          const firstFailure = storageErrorRef.current === null
+          setStorageError('upgrade-failed')
+          storageErrorRef.current = 'upgrade-failed'
+          setStorageRetrying(false)
+          if (firstFailure) serviceRegistry.diagnostics.recordDbUpgradeFailed()
+          return
+        }
+        // Non-storage failure: log and continue with the normal path.
       }
 
       if (cancelled) return
+      if (storageErrorRef.current !== null) {
+        anchorCheckedRef.current = false
+        setActivationSuccessCount((n) => n + 1)
+      }
+      setStorageError(null)
+      storageErrorRef.current = null
+      setStorageRetrying(false)
 
       // Show balance immediately + run recovery in parallel
       await refreshAndRecover()
@@ -555,6 +581,8 @@ export default function MainApp() {
     // Visibility-change watcher — foreground/background transitions
     const lifecycleWatcher = new AppLifecycleWatcher({
       onResume: async () => {
+        // Coco is unusable while the blocking storage error is shown.
+        if (storageErrorRef.current) return
         await serviceRegistry.onResume()
         await refreshAndRecover()
       },
@@ -566,7 +594,12 @@ export default function MainApp() {
       cancelled = true
       lifecycleWatcher.stop()
     }
-  }, [isLocked, isInitializing, serviceRegistry, refreshAndRecover])
+  }, [isLocked, isInitializing, serviceRegistry, refreshAndRecover, activationAttempt])
+
+  const retryStorageActivation = useCallback(() => {
+    setStorageRetrying(true)
+    setActivationAttempt((n) => n + 1)
+  }, [])
 
   // Post-unlock wiring for the PIN/passkey path.
   // Single-flight guard: a passkey auto-submit and a manual PIN unlock can both
@@ -924,6 +957,28 @@ export default function MainApp() {
 
   if (isLocked) {
     return <LockScreen onUnlock={handleUnlock} />
+  }
+
+  if (storageError) {
+    if (showStorageSupport && serviceRegistry) {
+      return (
+        <ServiceProvider registry={serviceRegistry}>
+          <Suspense fallback={<LoadingFallback />}>
+            <SupportPage onBack={() => setShowStorageSupport(false)} />
+          </Suspense>
+        </ServiceProvider>
+      )
+    }
+    const errorScreen = (
+      <WalletStorageError
+        onRetry={retryStorageActivation}
+        onContact={() => setShowStorageSupport(true)}
+        retrying={storageRetrying}
+      />
+    )
+    return serviceRegistry
+      ? <ServiceProvider registry={serviceRegistry}>{errorScreen}</ServiceProvider>
+      : errorScreen
   }
 
   // Shared by mint detail and history — both open the same pending-item detail.

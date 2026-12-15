@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ProofValidationError } from '@cashu/coco-core'
+import { Amount, ProofValidationError } from '@cashu/coco-core'
 import { InsufficientBalanceError } from '@/core/errors/payment.errors'
 import { InvalidProofError } from '@/core/errors/cashu'
 
@@ -35,7 +35,7 @@ describe('prepareSend — insufficient funds mapping', () => {
   beforeEach(() => {
     prepareMock.mockReset()
     balancesMock.mockReset()
-    balancesMock.mockResolvedValue({ [MINT]: { spendable: 40 } })
+    balancesMock.mockResolvedValue({ [MINT]: { spendable: Amount.from(40) } })
   })
 
   it('maps coco\'s shortfall to InsufficientBalanceError with the amount and balance', async () => {
