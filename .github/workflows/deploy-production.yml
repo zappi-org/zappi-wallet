@@ -67,6 +67,8 @@ jobs:
         env:
           VITE_ZAPPI_CHANNEL: main
           VITE_NPUBCASH_URL: https://zappi.space
+          VITE_SWAP_OUT_ENABLED: 'true'
+          VITE_SWAP_OUT_NETWORK: mainnet
 
       - run: bun run check:seed-leak
 

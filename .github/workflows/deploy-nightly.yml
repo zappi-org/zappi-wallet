@@ -51,6 +51,8 @@ jobs:
         env:
           VITE_ZAPPI_CHANNEL: nightly
           VITE_NPUBCASH_URL: ${{ inputs.npubcash_url || 'https://zappi.space' }}
+          VITE_SWAP_OUT_ENABLED: 'true'
+          VITE_SWAP_OUT_NETWORK: mainnet
 
       - run: bun run check:seed-leak
 
