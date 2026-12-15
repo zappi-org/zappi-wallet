@@ -69,3 +69,19 @@ describe('locale parity (en baseline)', () => {
     },
   )
 })
+
+describe('toast.onchainReceived', () => {
+  const EXPECTED = {
+    en: '{{unit}} {{amount}} onchain deposit received',
+    ko: '{{unit}} {{amount}} 온체인 입금이 도착했습니다',
+    ja: '{{unit}} {{amount}} オンチェーン入金が到着しました',
+    es: '{{unit}} {{amount}} depósito onchain recibido',
+    id: '{{unit}} {{amount}} deposit onchain diterima',
+  } as const
+  const LOCALES = { en, ...OTHERS } as const
+
+  it.each(Object.entries(EXPECTED))('%s has the onchain deposit toast', (locale, text) => {
+    const toasts = (LOCALES[locale as keyof typeof LOCALES] as { toast: Record<string, string> }).toast
+    expect(toasts.onchainReceived).toBe(text)
+  })
+})

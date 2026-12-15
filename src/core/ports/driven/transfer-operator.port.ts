@@ -11,6 +11,8 @@ export interface TransferIntent {
   memo?: string
   /** Human-readable target for the archived record (recipient may be a raw invoice). */
   displayDestination?: string
+  /** Operator-specific parameters (opaque to the lifecycle). */
+  options?: Readonly<Record<string, unknown>>
 }
 
 export interface MessageTransport {
@@ -55,6 +57,19 @@ export interface TransferOperator {
   confirmStuck?(transfer: PendingTransfer): Promise<TransferPhase | null>
 
   reclaim?(transfer: PendingTransfer): Promise<void>
+
+  /**
+   * Protocol data to persist when the transfer settles; opaque to the lifecycle.
+   * Called on the transition into 'settled' for an outgoing transfer, before the
+   * 'transfer:settled' event, so the event carries the final reference.
+   */
+  settledRef?(transfer: PendingTransfer): Promise<unknown>
+
+  /**
+   * Decide a crash-leftover outgoing transfer found in 'preparing' from local
+   * state only. null = unknown, the caller keeps its default (fail).
+   */
+  recoverPreparing?(transfer: PendingTransfer): Promise<TransferPhase | null>
 
   processIncoming?(transfer: PendingTransfer): Promise<PendingTransfer>
 }

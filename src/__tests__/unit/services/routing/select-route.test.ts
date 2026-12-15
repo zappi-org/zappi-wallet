@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { selectRoute, findCommonMints, selectSourceMint, PaymentRoute, type RouteInput } from '@/core/domain/routing'
-import type { ValidatedBolt11, ValidatedEmailAddress, ValidatedLnurlPay, ValidatedCashuRequest, ValidatedMyWallet } from '@/core/domain/input-types'
+import { selectRoute, findCommonMints, selectSourceMint, PaymentRoute, ROUTE_LABELS, type RouteInput } from '@/core/domain/routing'
+import type { ValidatedOnchain, ValidatedBolt11, ValidatedEmailAddress, ValidatedLnurlPay, ValidatedCashuRequest, ValidatedMyWallet } from '@/core/domain/input-types'
 
 // ─── Helpers ───
 
@@ -265,5 +265,23 @@ describe('selectSourceMint', () => {
   it('returns null for empty mints', () => {
     const result = selectSourceMint(PaymentRoute.MELT_TO_LN, {}, 1000)
     expect(result).toBeNull()
+  })
+})
+
+describe('selectRoute onchain', () => {
+  const onchain: ValidatedOnchain = { type: 'onchain', address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', network: 'mainnet', amountSats: 5000 }
+
+  it('is route 7 with the label "Onchain"', () => {
+    expect(PaymentRoute.ONCHAIN).toBe(7)
+    expect(ROUTE_LABELS[PaymentRoute.ONCHAIN]).toBe('Onchain')
+  })
+
+  it.each<[string, Partial<RouteInput>]>([
+    ['default input', {}],
+    ['privacy mode', { privacyMode: true }],
+    ['a lightning invoice present', { lightningInvoice: 'lnbc1test' }],
+    ['no sender mint balance', { senderMints: {} }],
+  ])('onchain → ONCHAIN (%s)', (_name, overrides) => {
+    expect(selectRoute(makeInput(onchain, overrides))).toBe(PaymentRoute.ONCHAIN)
   })
 })

@@ -3,6 +3,13 @@ import { createEventBus, type EventBus } from '@/core/events/event-bus'
 import { connectEventStoreBridge } from '@/composition/event-store-bridge'
 import { useAppStore } from '@/store'
 import { sat } from '@/core/domain/amount'
+import i18n from '@/i18n'
+import { broadcastSync } from '@/utils/cross-tab-sync'
+
+vi.mock('@/utils/cross-tab-sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/cross-tab-sync')>()
+  return { ...actual, broadcastSync: vi.fn(actual.broadcastSync) }
+})
 
 describe('EventStoreBridge', () => {
   let eventBus: EventBus
@@ -307,6 +314,48 @@ describe('EventStoreBridge', () => {
         'bolt11',
       ))
 
+      d()
+    })
+
+    // onchain deposits are recorded by OnchainReceiveService: the bridge only refreshes + toasts,
+    // and settleByPaymentRef would throw ReceiveRequestInvalidError for a non-request id
+    it.each([
+      ['onchain', { toast: 'toast.onchainReceived', redeemed: 0 }],
+      ['bolt11', { toast: null, redeemed: 1 }],
+    ])('%s settlement: refresh/toast/last-redeemed/broadcast', async (method, expected) => {
+      const store = {
+        ...useAppStore.getState(),
+        addToast: vi.fn(),
+        triggerTxRefresh: vi.fn(),
+        removePendingQuote: vi.fn(),
+        setLastRedeemedQuote: vi.fn(),
+        setLastReceivedPayment: vi.fn(),
+      }
+      vi.spyOn(useAppStore, 'getState').mockReturnValue(store)
+      const translate = vi.spyOn(i18n, 't')
+      vi.mocked(broadcastSync).mockClear()
+      const receiveRequest = { settleByPaymentRef: vi.fn().mockResolvedValue(null) }
+      disconnect() // the suite-level bridge would double every store call
+      const d = connectEventStoreBridge(eventBus, { receiveRequest })
+
+      eventBus.emit({
+        type: 'receive:settled',
+        payload: { requestId: 'q1', amount: 700, accountId: 'account-1', method, isSwapStep: false },
+      })
+
+      expect(store.removePendingQuote).toHaveBeenCalledWith('q1')
+      expect(store.triggerTxRefresh).toHaveBeenCalledTimes(1)
+      expect(store.setLastRedeemedQuote).toHaveBeenCalledTimes(expected.redeemed)
+      expect(store.setLastReceivedPayment).not.toHaveBeenCalled()
+      expect(broadcastSync).toHaveBeenCalledWith('balance_changed')
+      if (expected.toast) {
+        expect(translate).toHaveBeenCalledWith(expected.toast, { unit: expect.any(String), amount: (700).toLocaleString() })
+        expect(store.addToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'success', duration: 4000 }))
+        expect(receiveRequest.settleByPaymentRef).not.toHaveBeenCalled()
+      } else {
+        expect(store.addToast).not.toHaveBeenCalled()
+        expect(receiveRequest.settleByPaymentRef).toHaveBeenCalledWith('q1', 'bolt11')
+      }
       d()
     })
 

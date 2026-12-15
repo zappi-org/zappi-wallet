@@ -148,6 +148,14 @@ export function connectEventStoreBridge(
         })
         setLastReceivedPayment(requestId, amount, event.payload.metadata?.eventId as string ?? null)
         triggerTxRefresh()
+      } else if (method === 'onchain') {
+        // The deposit tx is recorded by OnchainReceiveService; the bridge only notifies.
+        addToast({
+          type: 'success',
+          message: i18n.t('toast.onchainReceived', { unit: satUnit(), amount: amount.toLocaleString() }),
+          duration: 4000,
+        })
+        triggerTxRefresh()
       } else {
         addToast({
           type: 'success',
@@ -158,7 +166,8 @@ export function connectEventStoreBridge(
       }
 
       // ReceiveRequest lifecycle is owned by the use case. The bridge only forwards settlement signals.
-      if (!isSwapStep && options.receiveRequest) {
+      // An onchain deposit id is not a ReceiveRequest ref (settleByPaymentRef would throw).
+      if (!isSwapStep && method !== 'onchain' && options.receiveRequest) {
         options.receiveRequest.settleByPaymentRef(requestId, method)
           .catch((err) => console.error('[EventStoreBridge] ReceiveRequest settlement failed:', err))
       }

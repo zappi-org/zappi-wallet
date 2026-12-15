@@ -77,6 +77,14 @@ export class RouteExecutionService implements RouteExecutionUseCase {
         case PaymentRoute.MINT_AND_DM:
           return Ok(await this.executeMintAndDm(selection, context));
 
+        case PaymentRoute.ONCHAIN:
+          // The UI calls ServiceRegistry.onchainSend (quote + send) directly.
+          return Err(
+            new UnknownError(
+              "Onchain routes are executed through the onchain send use case"
+            )
+          );
+
         case PaymentRoute.CANNOT_SEND:
         default:
           return Err(new UnknownError("Cannot determine payment route"));

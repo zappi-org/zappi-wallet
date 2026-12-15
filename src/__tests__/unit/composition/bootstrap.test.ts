@@ -89,6 +89,11 @@ vi.mock('@/adapters/storage/dexie/dexie-pending-operation.repository', () => ({
 // ─── Import after mocks ───
 
 import { createBootstrap, type BootstrapResult } from '@/composition/bootstrap'
+import { afterEach } from 'vitest'
+
+const MAINNET = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
+const REGTEST = 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080'
+const create = () => createBootstrap({ nostrPrivateKeyHex: 'a'.repeat(64), bip39Seed: new Uint8Array(64).fill(1) })
 
 describe('bootstrap', () => {
   let result: BootstrapResult
@@ -150,6 +155,18 @@ describe('bootstrap', () => {
     expect(result.balance.getByModule).toBeTypeOf('function')
   })
 
+  it('should provide OnchainReceiveUseCase with correct interface', () => {
+    expect(result.onchainReceive.getDepositAddress).toBeTypeOf('function')
+    expect(result.onchainReceive.sync).toBeTypeOf('function')
+    expect(result.onchainReceive.isSupported).toBeTypeOf('function')
+    expect(result.onchainReceive.start).toBeTypeOf('function')
+  })
+
+  it('should provide OnchainSendUseCase with correct interface', () => {
+    expect(result.onchainSend.quote).toBeTypeOf('function')
+    expect(result.onchainSend.send).toBeTypeOf('function')
+  })
+
   it('should provide SwapUseCase with correct interface', () => {
     expect(result.swap.getAvailableSwaps).toBeTypeOf('function')
     expect(result.swap.estimateSwap).toBeTypeOf('function')
@@ -161,5 +178,22 @@ describe('bootstrap', () => {
     expect(result.contact.create).toBeTypeOf('function')
     expect(result.contact.update).toBeTypeOf('function')
     expect(result.contact.delete).toBeTypeOf('function')
+  })
+})
+
+describe('bootstrap input parser onchain wiring', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('classifies a mainnet and a regtest address as onchain on a non-prod build', () => {
+    const { inputParser } = create()
+    expect(inputParser.detectAndClassify(MAINNET)).toMatchObject({ type: 'onchain', address: MAINNET, network: 'mainnet' })
+    expect(inputParser.detectAndClassify(REGTEST)).toMatchObject({ type: 'onchain', address: REGTEST, network: 'regtest' })
+  })
+
+  it('prod-style networks (mainnet only) keep mainnet and reject regtest', () => {
+    vi.stubEnv('PROD', true)
+    const { inputParser } = create()
+    expect(inputParser.detectAndClassify(MAINNET)).toMatchObject({ type: 'onchain', network: 'mainnet' })
+    expect(inputParser.detectAndClassify(REGTEST)).toMatchObject({ type: 'unknown' })
   })
 })

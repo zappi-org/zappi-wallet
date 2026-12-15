@@ -122,6 +122,8 @@ export function connectTransferSdkBridge(
   const unsubMintOpFinalized = manager.on('mint-op:finalized', async ({ operation }) => {
     // A swap's internal finalization isn't a user transfer — only count what passes the filter.
     if (!operation.quoteId || isSwapQuote(operation.quoteId)) return
+    // An onchain deposit is not a transfer: no push count, no transfer resolution.
+    if (operation.method === 'onchain') return
     incrementNetCounter(COCO_PUSH_RECEIVED)
     try {
       const resolved = await transferLifecycle.resolveByOperationRef(operation.quoteId, 'settled')
