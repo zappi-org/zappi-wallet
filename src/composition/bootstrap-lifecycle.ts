@@ -44,6 +44,7 @@ import type { TransferLifecycleService } from "@/core/services/transfer-lifecycl
 import type { MintHealthFacadeService } from "@/core/services/mint-health-facade.service";
 import type { ReclaimService } from "@/core/services/reclaim.service";
 import type { WebPushAdapter } from "@/adapters/runtime/web-push.adapter";
+import type { SwapOutWatcher } from "./swap-out.watcher";
 
 type NpubcashQuoteWatcher = ReturnType<typeof createNpubcashQuoteWatcher>;
 
@@ -62,6 +63,7 @@ export function createLifecycle(deps: {
   getNostrIncomingWatcher: () => NostrIncomingWatcher;
   getNpubcashWatcher: () => NpubcashQuoteWatcher;
   getPushNotifications: () => WebPushAdapter;
+  getSwapOutWatcher: () => SwapOutWatcher | null;
 }) {
   const {
     nostrPrivateKeyHex,
@@ -77,6 +79,7 @@ export function createLifecycle(deps: {
     getNostrIncomingWatcher,
     getNpubcashWatcher,
     getPushNotifications,
+    getSwapOutWatcher,
   } = deps;
 
   let netCounterFlusherStop: (() => void) | null = null;
@@ -241,6 +244,8 @@ export function createLifecycle(deps: {
     if (disposed) return;
     injectDependencies(operationMap, txRepo);
 
+    getSwapOutWatcher?.()?.start();
+
     if (!observersAttachedManagers.has(manager)) {
       // Mint quote observer (mint-op:finalized → Transaction DB record)
       const { connectMintQuoteObserver } = await import(
@@ -373,6 +378,10 @@ export function createLifecycle(deps: {
     // immediate sweep then restarts the timer (self-stops at pending 0). Idempotent.
     startTransferMonitor();
 
+    void getSwapOutWatcher?.()
+      ?.resume()
+      .catch((e) => console.warn("[Resume] payout watcher failed:", e));
+
     // Restart the Nostr incoming watcher (the key may have changed)
     getNostrIncomingWatcher().stop();
     getNostrIncomingWatcher().start(derivePublicKey(nostrPrivateKeyHex));
@@ -420,6 +429,7 @@ export function createLifecycle(deps: {
     }
     getNostrIncomingWatcher().stop();
     getNpubcashWatcher().stop();
+    getSwapOutWatcher?.()?.stop();
     void nostrGateway.disconnect();
     return getNpubcashWatcher().waitForIdle();
   };

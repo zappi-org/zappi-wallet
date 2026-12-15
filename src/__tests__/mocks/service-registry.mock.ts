@@ -12,6 +12,7 @@ export function createMockRegistry(overrides: ServiceRegistryOverrides = {}): Se
     payment: stubs('getAccounts', 'getMethodsForAccount', 'send', 'receive', 'redeem', 'estimateFee', 'recoverAll'),
     balance: stubs('getTotal', 'getByModule'),
     swap: stubs('getAvailableSwaps', 'estimateSwap', 'executeSwap'),
+    swapOut: stubs('isEnabled', 'listOffers', 'quote', 'start', 'resumeAll', 'get', 'listActive', 'listRecent', 'inFlightAmount'),
     contact: stubs('list', 'getById', 'findByAddress', 'create', 'update', 'delete'),
     inputRouter: stubs('classify'),
     addressResolver: stubs('resolve'),

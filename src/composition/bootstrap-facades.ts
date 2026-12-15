@@ -267,6 +267,7 @@ export function assembleFacadeServices(deps: {
     : undefined;
 
   return {
+    routePaymentOperator,
     crypto,
     inputParser,
     routing,

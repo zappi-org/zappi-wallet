@@ -8,11 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const captured = vi.hoisted(() => ({ repo: null as null | { db: unknown } }))
 
-vi.mock('@cashu/coco-core', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@cashu/coco-core')>()
+vi.mock('@/modules/cashu/internal/coco-init', () => {
   return {
-    ...actual,
-    initializeCoco: vi.fn(async ({ repo }: { repo: { init(): Promise<void>; db: unknown } }) => {
+    initializeCocoManager: vi.fn(async ({ repo }: { repo: { init(): Promise<void>; db: unknown } }) => {
       await repo.init()
       captured.repo = repo
       return { dispose: vi.fn(async () => undefined) }

@@ -3,9 +3,10 @@
  *
  * Coco Manager singleton and related utilities.
  */
-import { initializeCoco, isStatefulMintQuote, normalizeMintUrl, type Bolt11MintQuote, type Manager } from '@cashu/coco-core'
+import { isStatefulMintQuote, normalizeMintUrl, type Bolt11MintQuote, type CoreProof, type Manager } from '@cashu/coco-core'
 import { IndexedDbRepositories } from '@cashu/coco-indexeddb'
 import { getSeed } from './seed-getter'
+import { initializeCocoManager } from './coco-init'
 import { cocoLogger as logger } from './logger'
 
 let managerInstance: Manager | null = null
@@ -53,7 +54,7 @@ async function initializeManager(): Promise<Manager> {
   reposInstance = repos
 
   try {
-    const manager = await initializeCoco({
+    const manager = await initializeCocoManager({
       repo: repos,
       seedGetter: getSeed,
       logger,
@@ -215,6 +216,15 @@ export async function getMintQuote(
   const quote = await reposInstance!.mintQuoteRepository.getMintQuote(normalizeMintUrl(mintUrl), 'bolt11', quoteId)
   if (!quote) return null
   return { state: quote.state ?? 'UNPAID', request: quote.request }
+}
+
+export async function getProofsByOperationId(
+  mintUrl: string,
+  operationId: string,
+): Promise<CoreProof[]> {
+  await getCocoManager()
+  if (!reposInstance) return []
+  return reposInstance.proofRepository.getProofsByOperationId(mintUrl, operationId)
 }
 
 export async function abandonMintQuote(mintUrl: string, quoteId: string): Promise<void> {
