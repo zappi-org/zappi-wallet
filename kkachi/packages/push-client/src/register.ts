@@ -10,11 +10,14 @@ import { finalizeEvent } from 'nostr-tools'
 import { deriveInboxPub, deriveInboxSecret } from './inbox-key.ts'
 import {
   buildSubscribeReq,
+  watchPath,
   HTTP_AUTH_KIND,
   sha256Hex,
   type InboxPub,
   type PushMaterial,
   type PushMessage,
+  type PutWatchReq,
+  type WatchKind,
 } from './protocol.ts'
 
 export { sha256Hex } from './protocol.ts'
@@ -182,5 +185,90 @@ export async function getSubscription(
   opts?: RequestOptions,
 ): Promise<Response> {
   const url = join(baseUrl, '/push/subscription')
+  return signedRequest(url, 'GET', undefined, () => nip98Header(signer, url, 'GET'), opts)
+}
+
+// ---------------------------------------------------------------------------
+// REST routes (server >= chain-watch). The `subscribe`/`unsubscribe` POSTs above
+// stay for servers that predate them.
+// ---------------------------------------------------------------------------
+
+/** PUT /push/subscription: register or replace the signer's subscription. */
+export async function putSubscription(
+  baseUrl: string,
+  signer: InboxSigner,
+  push: PushMaterial,
+  opts?: SubscribeOptions,
+): Promise<Response> {
+  const url = join(baseUrl, '/push/subscription')
+  const body = JSON.stringify(
+    buildSubscribeReq(signer.inboxPub, push, {
+      relays: opts?.relays,
+      message: opts?.message,
+      kinds: opts?.kinds,
+    }),
+  )
+  return signedRequest(url, 'PUT', body, () => nip98Header(signer, url, 'PUT', body), opts)
+}
+
+/** DELETE /push/subscription (204). Also removes the signer's watches. */
+export async function deleteSubscription(
+  baseUrl: string,
+  signer: InboxSigner,
+  opts?: RequestOptions,
+): Promise<Response> {
+  const url = join(baseUrl, '/push/subscription')
+  return signedRequest(url, 'DELETE', undefined, () => nip98Header(signer, url, 'DELETE'), opts)
+}
+
+/**
+ * PUT /push/watches/{kind}/{target}: ask the server to push when `target`
+ * (script hash for `funding`, txid for `payout`) reaches a stage. 201 created,
+ * 200 updated, 409 without a subscription or past the per-inbox limit.
+ */
+export async function putWatch(
+  baseUrl: string,
+  signer: InboxSigner,
+  kind: WatchKind,
+  target: string,
+  req: PutWatchReq,
+  opts?: RequestOptions,
+): Promise<Response> {
+  const url = join(baseUrl, watchPath(kind, target))
+  const body = JSON.stringify(req)
+  return signedRequest(url, 'PUT', body, () => nip98Header(signer, url, 'PUT', body), opts)
+}
+
+/** GET one watch (404 if none). */
+export async function getWatch(
+  baseUrl: string,
+  signer: InboxSigner,
+  kind: WatchKind,
+  target: string,
+  opts?: RequestOptions,
+): Promise<Response> {
+  const url = join(baseUrl, watchPath(kind, target))
+  return signedRequest(url, 'GET', undefined, () => nip98Header(signer, url, 'GET'), opts)
+}
+
+/** DELETE one watch (204, idempotent). */
+export async function deleteWatch(
+  baseUrl: string,
+  signer: InboxSigner,
+  kind: WatchKind,
+  target: string,
+  opts?: RequestOptions,
+): Promise<Response> {
+  const url = join(baseUrl, watchPath(kind, target))
+  return signedRequest(url, 'DELETE', undefined, () => nip98Header(signer, url, 'DELETE'), opts)
+}
+
+/** GET /push/watches: the signer's watches, for reconciling with local state. */
+export async function listWatches(
+  baseUrl: string,
+  signer: InboxSigner,
+  opts?: RequestOptions,
+): Promise<Response> {
+  const url = join(baseUrl, '/push/watches')
   return signedRequest(url, 'GET', undefined, () => nip98Header(signer, url, 'GET'), opts)
 }
