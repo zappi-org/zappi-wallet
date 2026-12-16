@@ -13,10 +13,16 @@ import { runStoreContract } from './store.contract.ts'
 
 const URL = process.env.POSTGRES_URL
 
+let previous: { close(): Promise<void> } | undefined
+
 if (URL) {
   runStoreContract('postgres', async () => {
+    // Close the previous test's client first: each driver opens its own pool, and
+    // leaving them open exhausts the server's connection limit.
+    await previous?.close().catch(() => {})
     const driver = createPostgresDriver(URL)
     const store = await createSqlStore(driver)
+    previous = driver
     // Isolate tests sharing one database.
     await driver.run('DELETE FROM subscriptions')
     await driver.run('DELETE FROM seen_events')
