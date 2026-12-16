@@ -57,6 +57,10 @@ if (!checkStorageAvailability()) {
   void import('./dev/swap-states-preview').then(({ mountSwapStatesPreview }) =>
     mountSwapStatesPreview(document.getElementById('root')!),
   )
+} else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'swap-fees') {
+  void import('./dev/swap-fee-preview').then(({ mountSwapFeePreview }) =>
+    mountSwapFeePreview(document.getElementById('root')!),
+  )
 } else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'home-banner') {
   void import('./dev/home-banner-preview').then(({ mountHomeBannerPreview }) =>
     mountHomeBannerPreview(document.getElementById('root')!),
