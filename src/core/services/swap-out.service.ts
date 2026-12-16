@@ -647,6 +647,10 @@ export class SwapOutService implements SwapOutUseCase {
         phase: this.phaseFor(current, progress.stage),
       }
       if (progress.payoutTxId !== undefined) changes.payoutTxId = progress.payoutTxId
+      if (progress.fundingTxId !== undefined) changes.fundingTxId = progress.fundingTxId
+      if (progress.fundingConfirmations !== undefined) {
+        changes.fundingConfirmations = progress.fundingConfirmations
+      }
       changes.failureReason = progress.failureReason ?? null
       return changes
     })
@@ -843,6 +847,9 @@ export class SwapOutService implements SwapOutUseCase {
       stage: record.stage,
       phase: record.phase,
       payoutTxId: record.payoutTxId,
+      fundingTxId: record.fundingTxId ?? null,
+      fundingConfirmations: record.fundingConfirmations ?? null,
+      dispatchedAt: record.dispatchedAt ?? null,
       failureReason: record.failureReason,
       hasOpenPayments: record.payments.some((payment) =>
         isOpenSwapOutPayment(payment.status),

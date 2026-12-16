@@ -30,6 +30,8 @@ export interface SwapOutRecord {
   providerRef: JsonValue
   payments: SwapOutPayment[]
   payoutTxId: string | null
+  fundingTxId?: string | null
+  fundingConfirmations?: number | null
   failureReason: string | null
   publishedAt: number | null
   dispatchedAt?: number | null

@@ -37,6 +37,12 @@ export interface SwapOutView {
   stage: SwapOutStage
   phase: TransferPhase
   payoutTxId: string | null
+  /** The provider's funding transaction, null until it is visible. */
+  fundingTxId: string | null
+  /** Null until the funding is visible; 0 while unconfirmed. */
+  fundingConfirmations: number | null
+  /** When the payment to the provider was sent; null while it is still being prepared. */
+  dispatchedAt: number | null
   failureReason: string | null
   hasOpenPayments: boolean
   deadline: SwapOutDeadline

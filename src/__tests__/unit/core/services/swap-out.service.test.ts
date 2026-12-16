@@ -865,6 +865,36 @@ describe('swap-out service resume', () => {
     expect(store.records.get('payout-1')?.failureReason).toBe('too_close_to_locktime')
   })
 
+  it('keeps the lockup txid and confirmations and exposes them in the view', async () => {
+    const { service, store, control } = setup()
+    store.seed(makeRecord({ stage: 'paying' }))
+    control.resume = {
+      progress: { stage: 'funded', fundingTxId: 'lock-1', fundingConfirmations: 0 },
+    }
+    await service.resumeAll()
+    expect((await service.get('payout-1'))?.fundingTxId).toBe('lock-1')
+    expect((await service.get('payout-1'))?.fundingConfirmations).toBe(0)
+
+    control.resume = { progress: { stage: 'funded', fundingTxId: 'lock-1', fundingConfirmations: 2 } }
+    await service.resumeAll()
+    expect((await service.get('payout-1'))?.fundingConfirmations).toBe(2)
+
+    // a later poll that carries no funding info must not erase it
+    control.resume = { progress: { stage: 'sweeping', payoutTxId: 'tx-1' } }
+    await service.resumeAll()
+    const view = await service.get('payout-1')
+    expect(view?.fundingTxId).toBe('lock-1')
+    expect(view?.fundingConfirmations).toBe(2)
+  })
+
+  it('exposes when the payment was dispatched', async () => {
+    const { service, store } = setup()
+    store.seed(makeRecord({ stage: 'paying', dispatchedAt: null }))
+    expect((await service.get('payout-1'))?.dispatchedAt).toBeNull()
+    store.seed(makeRecord({ id: 'payout-2', stage: 'paying', dispatchedAt: 123 }))
+    expect((await service.get('payout-2'))?.dispatchedAt).toBe(123)
+  })
+
   it('persists a prepared sweep and its publication before publishing', async () => {
     const { service, store, control, timeline } = setup()
     store.seed(makeRecord({ stage: 'funded', publishedAt: null }))
