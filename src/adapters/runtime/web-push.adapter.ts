@@ -8,7 +8,7 @@
 
 import { getPublicKey } from 'nostr-tools'
 import type { InboxSigner } from 'kkachi/register'
-import type { PushMaterial } from 'kkachi/protocol'
+import type { PushMaterial, WatchKind, WatchStage } from 'kkachi/protocol'
 
 export type PushPermission = 'unsupported' | 'default' | 'granted' | 'denied'
 
@@ -30,6 +30,28 @@ export const PUSH_KIND_NIP_1059 = 1059
  */
 export const PUSH_LABEL_ZAPPI_NIP_17 = 'ZAPPI_NIP_17'
 export const PUSH_LABEL_TITLE = '새 알림'
+
+/** Tag for chain-watch notifications; distinct so they never replace an incoming-payment one. */
+export const WATCH_TAG = 'zappi-swap'
+
+/** What to show for one stage of a chain watch (rendered by the service worker from its label map). */
+export interface ChainWatchStageSpec {
+  /** Label hashed into the opaque push message; the server never sees it. */
+  label: string
+  /** Notification title, resolved in the page's language at registration time. */
+  title: string
+  tag: string
+}
+
+/** Ask the push server to notify when `target` reaches a stage on chain. */
+export interface ChainWatchSpec {
+  kind: WatchKind
+  /** 64-hex identifier: a funding target or a transaction id. */
+  target: string
+  /** Unix seconds. */
+  expiresAt: number
+  stages: Partial<Record<WatchStage, ChainWatchStageSpec>>
+}
 
 export interface KkachiEnv {
   VITE_KKACHI_SERVER_URL?: string
@@ -116,6 +138,14 @@ export interface PushSdk {
   parsePushMaterial(value: unknown): Promise<PushMaterial | null>
   /** Server-side subscription read-back (dev diagnostics). */
   getSubscription(baseUrl: string, signer: InboxSigner): Promise<Response>
+  putWatch(
+    baseUrl: string,
+    signer: InboxSigner,
+    kind: WatchKind,
+    target: string,
+    req: { expiresAt: number; messages: Partial<Record<WatchStage, string>> },
+  ): Promise<Response>
+  deleteWatch(baseUrl: string, signer: InboxSigner, kind: WatchKind, target: string): Promise<Response>
 }
 
 export interface WebPushAdapterDeps {
@@ -128,7 +158,7 @@ export interface WebPushAdapterDeps {
   /** kkachi labelToken — per-seed HKDF salt → hashLabel(label). */
   labelToken?: (seed: Uint8Array, label: string) => Promise<string>
   /** Persist (title) or remove (null) the label resolution for a token. */
-  storeLabel?: (token: string, title: string | null) => Promise<void>
+  storeLabel?: (token: string, title: string | null, extra?: { tag?: string }) => Promise<void>
   /** Persist the registration intent (label/mode) so background sync() honors it. */
   persistIntent?: (opts: PushDevOptions | null) => Promise<void>
   /** Read the persisted intent; null = production defaults. */
@@ -177,6 +207,14 @@ function createSdk(): PushSdk {
       const { getSubscription } = await import('kkachi/register')
       return getSubscription(baseUrl, signer)
     },
+    async putWatch(baseUrl, signer, kind, target, req) {
+      const { putWatch } = await import('kkachi/register')
+      return putWatch(baseUrl, signer, kind, target, req)
+    },
+    async deleteWatch(baseUrl, signer, kind, target) {
+      const { deleteWatch } = await import('kkachi/register')
+      return deleteWatch(baseUrl, signer, kind, target)
+    },
   }
 }
 
@@ -224,7 +262,11 @@ function createPushStores(db: IDBDatabase): void {
  * v3-remnant 'key' store is degraded-raw by design). A put to the same message
  * overwrites in place — last-writer-wins, no deletes.
  */
-async function defaultStoreLabel(token: string, title: string | null): Promise<void> {
+async function defaultStoreLabel(
+  token: string,
+  title: string | null,
+  extra: { tag?: string } = {},
+): Promise<void> {
   if (typeof indexedDB === 'undefined') return
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.open(PUSH_DB_NAME)
@@ -232,7 +274,7 @@ async function defaultStoreLabel(token: string, title: string | null): Promise<v
     request.onsuccess = () => {
       const db = request.result
       const store = db.transaction(PUSH_STORE_NAME, 'readwrite').objectStore(PUSH_STORE_NAME)
-      const op = store.put({ token, title })
+      const op = store.put({ token, title, ...(extra.tag ? { tag: extra.tag } : {}) })
       op.onsuccess = () => resolve()
       op.onerror = () => reject(op.error)
     }
@@ -286,7 +328,7 @@ export class WebPushAdapter {
   private readonly browser: PushBrowser
   private readonly sdk: PushSdk
   private readonly labelToken: (seed: Uint8Array, label: string) => Promise<string>
-  private readonly storeLabel: (token: string, title: string | null) => Promise<void>
+  private readonly storeLabel: (token: string, title: string | null, extra?: { tag?: string }) => Promise<void>
   private readonly persistIntent: (opts: PushDevOptions | null) => Promise<void>
   private readonly readIntent: () => Promise<PushDevOptions | null>
   /** Last registered message (this session) — dev readout keys on it. */
@@ -356,6 +398,48 @@ export class WebPushAdapter {
       body: summary,
       data: { url: '/' },
     })
+  }
+
+  /**
+   * Ask the server to push when a chain target reaches a stage, even with the
+   * app closed. Needs permission and a registered subscription (the push
+   * endpoint lives there). Never throws; false means "not watching".
+   */
+  async watchChain(spec: ChainWatchSpec): Promise<boolean> {
+    const config = this.config
+    if (!config || !this.supported || this.browser.permission() !== 'granted') return false
+    try {
+      const messages: Partial<Record<WatchStage, string>> = {}
+      for (const [stage, detail] of Object.entries(spec.stages) as [WatchStage, ChainWatchStageSpec][]) {
+        // Same per-seed HKDF salting as the subscription message; the SW maps
+        // the token back to this title (and tag) from its label store.
+        const token = await this.labelToken(this.signer.secretKey, detail.label)
+        await this.storeLabel(token, detail.title, { tag: detail.tag })
+        messages[stage] = token
+      }
+      const req = { expiresAt: spec.expiresAt, messages }
+      const put = () => this.sdk.putWatch(config.serverUrl, this.signer, spec.kind, spec.target, req)
+      let response = await put()
+      if (response.status === 409) {
+        // The server has no subscription for us (or lost it): register again once.
+        await this.sync()
+        response = await put()
+      }
+      return response.ok
+    } catch (error) {
+      console.warn('[push] watch failed:', error)
+      return false
+    }
+  }
+
+  /** Stop watching (best effort; the server also drops it on completion or expiry). */
+  async unwatchChain(kind: WatchKind, target: string): Promise<void> {
+    if (!this.config || !this.supported) return
+    try {
+      await this.sdk.deleteWatch(this.config.serverUrl, this.signer, kind, target)
+    } catch (error) {
+      console.warn('[push] unwatch failed:', error)
+    }
   }
 
   /** Dev diagnostics — what the server has registered for this signer. */

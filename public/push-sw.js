@@ -44,14 +44,15 @@ function openPushDb() {
   })
 }
 
-async function pushLabelTitle(token) {
+/** Label record for a token: `{ token, title, tag? }`, or undefined. */
+async function pushLabelRecord(token) {
   try {
     const db = await openPushDb()
     return await new Promise((resolve) => {
       const get = db.transaction(PUSH_STORE_NAME, 'readonly').objectStore(PUSH_STORE_NAME).get(token)
       get.onsuccess = () => {
         const record = get.result
-        resolve(record && record.token === token ? record.title : undefined)
+        resolve(record && record.token === token ? record : undefined)
       }
       get.onerror = () => resolve(undefined)
     })
@@ -87,11 +88,16 @@ self.addEventListener('push', (event) => {
       // foreground clients too, so same-device testing sees it as well.
       const language = (self.navigator && self.navigator.language) || 'en'
       let title = language.toLowerCase().startsWith('ko') ? '알림' : 'New notification'
+      // Chain-watch labels carry their own tag so they never replace an
+      // incoming-payment notification (and vice versa).
+      let tag = 'zappi-incoming'
       const token = await pushMessageToken(event.data)
       if (token) {
-        const labelTitle = await pushLabelTitle(token)
+        const record = await pushLabelRecord(token)
+        const labelTitle = record && record.title ? record.title : undefined
         console.log('[push] payload m:', token, '→ resolved:', labelTitle ?? '(none — showing raw)')
         title = labelTitle || token
+        if (record && typeof record.tag === 'string' && record.tag) tag = record.tag
       }
 
       // Foreground: the app owns the decision (the "hide while using the app"
@@ -104,7 +110,7 @@ self.addEventListener('push', (event) => {
       }
 
       await self.registration.showNotification(title, {
-        tag: 'zappi-incoming',
+        tag,
         silent: true,
         data: { url: '/' },
       })

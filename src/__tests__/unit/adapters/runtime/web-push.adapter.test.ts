@@ -60,6 +60,8 @@ function harness(c: Spec) {
     unsubscribe: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
     parsePushMaterial: vi.fn(async (value: unknown) => (c.sdk?.bad ? null : (value as PushMaterial))),
     getSubscription: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
+    putWatch: vi.fn().mockResolvedValue(new Response('{}', { status: 201 })),
+    deleteWatch: vi.fn().mockResolvedValue(new Response(null, { status: 204 })),
   }
   const labelToken = vi.fn().mockResolvedValue('label-token-abc')
   const storeLabel = vi.fn().mockResolvedValue(undefined)

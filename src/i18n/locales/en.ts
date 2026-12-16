@@ -418,6 +418,8 @@ export default {
     pushNotificationsTestBody: 'Test notification',
     hideNotificationInForeground: 'Hide notifications while using the app',
     hideNotificationInForegroundDescription: 'Only show push notifications when the app is in the background',
+    swapPushNotifications: 'Swap progress alerts',
+    swapPushNotificationsDescription: 'Get notified as an on-chain swap progresses, even when the app is closed. The notification server can see that swap\'s address and amount.',
     pushNotificationsRelayNote: 'Push subscriptions follow your relay settings',
 
     // Descriptions
@@ -426,6 +428,9 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: 'New notification',
+    swapFundingSeen: 'Swap funds reached the network',
+    swapFundingConfirmed: 'Swap funds are confirmed. Open the app to receive them.',
+    swapPayoutConfirmed: 'On-chain swap complete',
   },
 
   // Add Mint Screen

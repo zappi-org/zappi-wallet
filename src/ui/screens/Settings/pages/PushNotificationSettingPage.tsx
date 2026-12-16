@@ -26,6 +26,7 @@ export function PushNotificationSettingPage({
   const relays = useAppStore((s) => s.settings.relays)
   const enabled = useAppStore((s) => s.settings.pushNotificationsEnabled ?? false)
   const hideInForeground = useAppStore((s) => s.settings.hideNotificationInForeground ?? true)
+  const swapPush = useAppStore((s) => s.settings.swapPushEnabled ?? false)
   const addToast = useAppStore((s) => s.addToast)
 
   const [busy, setBusy] = useState(false)
@@ -114,6 +115,21 @@ export function PushNotificationSettingPage({
           disabled={!supported}
           label={t('settings.hideNotificationInForeground')}
           onChange={(next) => void saveSettings({ hideNotificationInForeground: next })}
+        />
+      </div>
+
+      <div className="px-5 py-4 flex items-center justify-between border-b border-border">
+        <div className="flex-1 mr-3">
+          <p className="text-body font-medium">{t('settings.swapPushNotifications')}</p>
+          <p className="text-caption text-foreground-muted mt-0.5">
+            {t('settings.swapPushNotificationsDescription')}
+          </p>
+        </div>
+        <Switch
+          checked={swapPush}
+          disabled={!supported || !enabled}
+          label={t('settings.swapPushNotifications')}
+          onChange={(next) => void saveSettings({ swapPushEnabled: next })}
         />
       </div>
 

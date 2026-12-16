@@ -414,6 +414,8 @@ export default {
     pushNotificationsTestBody: 'Notifikasi uji',
     hideNotificationInForeground: 'Sembunyikan notifikasi saat menggunakan aplikasi',
     hideNotificationInForegroundDescription: 'Hanya tampilkan notifikasi push saat aplikasi di latar belakang',
+    swapPushNotifications: 'Notifikasi progres swap',
+    swapPushNotificationsDescription: 'Dapatkan notifikasi progres swap on-chain meski aplikasi ditutup. Server notifikasi dapat melihat alamat dan jumlah swap tersebut.',
     pushNotificationsRelayNote: 'Langganan push mengikuti pengaturan relay Anda',
 
     // Descriptions
@@ -422,6 +424,9 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: 'Notifikasi baru',
+    swapFundingSeen: 'Dana swap sudah masuk jaringan',
+    swapFundingConfirmed: 'Dana swap terkonfirmasi. Buka aplikasi untuk menerimanya.',
+    swapPayoutConfirmed: 'Swap on-chain selesai',
   },
 
   // Add Mint Screen

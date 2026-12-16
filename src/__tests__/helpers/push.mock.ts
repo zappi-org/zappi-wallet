@@ -17,6 +17,8 @@ export function createPushGatewayMock(
     disable: vi.fn().mockResolvedValue(undefined),
     sync: vi.fn().mockResolvedValue(undefined),
     notifyIncoming: vi.fn().mockResolvedValue(undefined),
+    watchChain: vi.fn().mockResolvedValue(true),
+    unwatchChain: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as WebPushAdapter
 }

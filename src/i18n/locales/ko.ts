@@ -418,6 +418,8 @@ export default {
     pushNotificationsTestBody: '테스트 알림',
     hideNotificationInForeground: '앱 사용 중 알림 숨기기',
     hideNotificationInForegroundDescription: '앱을 보고 있을 때는 푸시 알림을 표시하지 않습니다',
+    swapPushNotifications: '스왑 진행 알림',
+    swapPushNotificationsDescription: '온체인 스왑이 진행되면 앱이 닫혀 있어도 알려요. 켜면 알림 서버가 이 스왑의 주소와 금액을 볼 수 있어요.',
     pushNotificationsRelayNote: '구독 릴레이는 사용자의 릴레이 설정을 따릅니다',
 
     // Descriptions
@@ -426,6 +428,9 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: '알림',
+    swapFundingSeen: '스왑 자금이 네트워크에 올라왔어요',
+    swapFundingConfirmed: '스왑 자금이 확정됐어요. 앱을 열어 받아 주세요',
+    swapPayoutConfirmed: '온체인 스왑이 완료됐어요',
   },
 
   // Add Mint Screen

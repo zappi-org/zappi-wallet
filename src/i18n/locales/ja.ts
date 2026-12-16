@@ -414,6 +414,8 @@ export default {
     pushNotificationsTestBody: 'テスト通知',
     hideNotificationInForeground: 'アプリ使用中は通知を非表示',
     hideNotificationInForegroundDescription: 'アプリを開いている間はプッシュ通知を表示しません',
+    swapPushNotifications: 'スワップ進行の通知',
+    swapPushNotificationsDescription: 'オンチェーンスワップの進行を、アプリを閉じていても通知します。オンにすると、通知サーバーがそのスワップのアドレスと金額を確認できます。',
     pushNotificationsRelayNote: '購読リレーはユーザーのリレー設定に従います',
 
     // Descriptions
@@ -422,6 +424,9 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: '新しい通知',
+    swapFundingSeen: 'スワップの資金がネットワークに載りました',
+    swapFundingConfirmed: 'スワップの資金が確定しました。アプリを開いて受け取ってください',
+    swapPayoutConfirmed: 'オンチェーンスワップが完了しました',
   },
 
   // Add Mint Screen

@@ -232,6 +232,8 @@ export interface WalletSettings {
   pushNotificationsEnabled?: boolean
   /** Suppress push notifications while the app is in the foreground (default: true) */
   hideNotificationInForeground?: boolean
+  /** Push alerts while an on-chain swap progresses; the push server then sees the swap's chain data (default: false) */
+  swapPushEnabled?: boolean
 }
 
 /**
