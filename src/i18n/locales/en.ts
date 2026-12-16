@@ -411,6 +411,7 @@ export default {
     pushNotifications: 'Notifications',
     pushNotificationsDescription: 'Show a notification when a payment arrives while the app is closed',
     pushNotificationsDenied: 'Notification permission is blocked. Allow notifications in your browser settings.',
+    pushNotificationsFailed: 'Could not turn on push notifications. Check your connection and try again.',
     pushNotificationsUnsupported: 'Push notifications are not supported on this device or browser.',
     pushNotificationsOn: 'Background notifications enabled',
     pushNotificationsTest: 'Send test notification',

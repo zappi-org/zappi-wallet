@@ -64,6 +64,15 @@ export interface PushBrowser {
 }
 
 /** kkachi 0.1.0 subscription options — kind whitelist + obfuscated label message. */
+/** Outcome of turning push on; anything but 'ok' leaves push fully off. */
+export type EnableResult =
+  | 'ok'
+  | 'unsupported'
+  | 'denied'
+  | 'no-service-worker'
+  | 'subscribe-failed'
+  | 'server-rejected'
+
 export interface PushSubscribeOptions {
   relays?: string[]
   message?: string
@@ -303,11 +312,26 @@ export class WebPushAdapter {
   }
 
   async enable(relays?: string[], opts?: PushDevOptions): Promise<boolean> {
-    if (!this.supported) return false
-    if ((await this.browser.requestPermission()) !== 'granted') return false
+    return (await this.enableDetailed(relays, opts)) === 'ok'
+  }
+
+  /**
+   * Like enable(), but says WHY it failed so the UI can tell a blocked
+   * permission apart from a registration problem. A failed registration is
+   * rolled back (browser + server) so a half-enabled state — pushes arriving
+   * while the setting reads "off" — cannot linger.
+   */
+  async enableDetailed(relays?: string[], opts?: PushDevOptions): Promise<EnableResult> {
+    if (!this.supported) return 'unsupported'
+    if ((await this.browser.requestPermission()) !== 'granted') return 'denied'
     // Dev 등록은 명시적 opts를 의도로 영속화 — 이후 sync()가 같은 모드를 재등록.
     if (opts !== undefined) await this.persistIntent(opts)
-    return this.register(relays, opts)
+    const result = await this.register(relays, opts)
+    if (result !== 'ok') {
+      console.warn(`[push] enable failed: ${result}`)
+      await this.disable().catch(() => undefined)
+    }
+    return result
   }
 
   async sync(relays?: string[]): Promise<void> {
@@ -365,14 +389,14 @@ export class WebPushAdapter {
   }
 
   /** Returns false when anything short of a server-accepted registration happened. */
-  private async register(relays?: string[], opts: PushDevOptions = {}): Promise<boolean> {
-    if (!this.config) return false
+  private async register(relays?: string[], opts: PushDevOptions = {}): Promise<EnableResult> {
+    if (!this.config) return 'unsupported'
     const registration = await this.browser.getRegistration()
     if (!registration?.pushManager) {
       console.warn(
         '[push] no active service worker — push can only register in a built PWA (dev server serves a self-destroying SW)',
       )
-      return false
+      return 'no-service-worker'
     }
     let subscription = await registration.pushManager.getSubscription()
     // A subscription created with a previous VAPID key cannot be reused: pushes
@@ -382,12 +406,19 @@ export class WebPushAdapter {
       await subscription.unsubscribe()
       subscription = null
     }
-    subscription ??= await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(this.config.vapidPublicKey) as BufferSource,
-    })
+    if (!subscription) {
+      try {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(this.config.vapidPublicKey) as BufferSource,
+        })
+      } catch (error) {
+        console.warn('[push] pushManager.subscribe failed:', error)
+        return 'subscribe-failed'
+      }
+    }
     const push = await this.sdk.parsePushMaterial(subscription.toJSON())
-    if (!push) return false
+    if (!push) return 'subscribe-failed'
     // Per-seed HKDF-salted label token (or the label verbatim in plaintext
     // mode), registered as the opaque push message. Stored for the SW only when
     // deobfuscation is wanted — otherwise the SW shows the payload as-is.
@@ -408,10 +439,10 @@ export class WebPushAdapter {
         message,
       })
       if (!response.ok) console.warn(`[push] register failed: ${response.status}`)
-      return response.ok
+      return response.ok ? 'ok' : 'server-rejected'
     } catch (error) {
       console.warn('[push] register error:', error)
-      return false
+      return 'server-rejected'
     }
   }
 }

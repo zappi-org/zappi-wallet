@@ -38,14 +38,18 @@ export function PushNotificationSettingPage({
       try {
         if (next) {
           // Watch the same relay set the gateway receives on, not just settings
-          const granted = await gateway.enable([
+          const result = await gateway.enableDetailed([
             ...new Set([...DEFAULT_RELAYS, ...relays]),
           ])
           setPermission(gateway.permission())
-          if (!granted) {
+          if (result !== 'ok') {
             addToast({
               type: 'error',
-              message: t('settings.pushNotificationsDenied'),
+              message: t(
+                result === 'denied'
+                  ? 'settings.pushNotificationsDenied'
+                  : 'settings.pushNotificationsFailed',
+              ),
               duration: 4000,
             })
             return

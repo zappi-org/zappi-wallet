@@ -407,6 +407,7 @@ export default {
     pushNotifications: '通知',
     pushNotificationsDescription: 'アプリが閉じている間に支払いが届くと通知します',
     pushNotificationsDenied: '通知の許可がブロックされています。ブラウザ設定で通知を許可してください。',
+    pushNotificationsFailed: 'プッシュ通知をオンにできませんでした。接続を確認してもう一度お試しください。',
     pushNotificationsUnsupported: 'このデバイスまたはブラウザはプッシュ通知に対応していません。',
     pushNotificationsOn: 'バックグラウンド通知が有効になりました',
     pushNotificationsTest: 'テスト通知を送信',

@@ -407,6 +407,7 @@ export default {
     pushNotifications: 'Notifikasi',
     pushNotificationsDescription: 'Tampilkan notifikasi saat pembayaran tiba ketika aplikasi tertutup',
     pushNotificationsDenied: 'Izin notifikasi diblokir. Izinkan notifikasi di pengaturan browser.',
+    pushNotificationsFailed: 'Gagal mengaktifkan notifikasi push. Periksa koneksi Anda dan coba lagi.',
     pushNotificationsUnsupported: 'Notifikasi push tidak didukung di perangkat atau browser ini.',
     pushNotificationsOn: 'Notifikasi latar belakang diaktifkan',
     pushNotificationsTest: 'Kirim notifikasi uji',

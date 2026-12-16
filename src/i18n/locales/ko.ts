@@ -411,6 +411,7 @@ export default {
     pushNotifications: '알림',
     pushNotificationsDescription: '앱이 닫혀 있을 때 결제가 도착하면 알림을 표시합니다',
     pushNotificationsDenied: '알림 권한이 차단되어 있습니다. 브라우저 설정에서 알림을 허용하세요.',
+    pushNotificationsFailed: '푸시 알림을 켜지 못했습니다. 연결을 확인하고 다시 시도하세요.',
     pushNotificationsUnsupported: '이 기기 또는 브라우저에서는 푸시 알림을 지원하지 않습니다.',
     pushNotificationsOn: '백그라운드 알림이 활성화되었습니다',
     pushNotificationsTest: '테스트 알림 보내기',

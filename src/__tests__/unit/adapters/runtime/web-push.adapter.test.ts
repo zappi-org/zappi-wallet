@@ -147,3 +147,37 @@ describe('WebPushAdapter disable()/notifyIncoming()', () => {
     else expect(h.browser.showNotification).not.toHaveBeenCalled()
   })
 })
+
+describe('WebPushAdapter enableDetailed()', () => {
+  const REASONS: Array<[string, Spec, string]> = [
+    ['ok', { name: 'x', sub: 1 }, 'ok'],
+    ['denied only when the permission request is refused', { name: 'x', browser: { request: 'denied' }, sub: 0 }, 'denied'],
+    ['no-service-worker is not reported as a blocked permission', { name: 'x', browser: { noRegistration: true }, sub: 0 }, 'no-service-worker'],
+    ['subscribe-failed on unusable push material', { name: 'x', sdk: { bad: true }, sub: 0 }, 'subscribe-failed'],
+    ['server-rejected on a 401', { name: 'x', sdk: { status: 401 }, sub: 1 }, 'server-rejected'],
+    ['server-rejected when the request throws', { name: 'x', sdk: { reject: true }, sub: 1 }, 'server-rejected'],
+  ]
+
+  it.each(REASONS)('%s', async (_n, spec, expected) => {
+    const h = harness(spec)
+    await expect(h.adapter.enableDetailed()).resolves.toBe(expected)
+  })
+
+  it('reports subscribe-failed when pushManager.subscribe throws (iOS)', async () => {
+    const h = harness({ name: 'x', sub: 0 })
+    ;(h.pushManager!.subscribe as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('NotAllowedError'))
+    await expect(h.adapter.enableDetailed()).resolves.toBe('subscribe-failed')
+  })
+
+  it('rolls back the server record when registration fails after permission was granted', async () => {
+    const h = harness({ name: 'x', sdk: { status: 500 }, sub: 1 })
+    await h.adapter.enableDetailed()
+    expect(h.sdk.unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not roll back when permission was simply denied', async () => {
+    const h = harness({ name: 'x', browser: { request: 'denied' }, sub: 0 })
+    await h.adapter.enableDetailed()
+    expect(h.sdk.unsubscribe).not.toHaveBeenCalled()
+  })
+})

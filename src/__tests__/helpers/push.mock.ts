@@ -13,6 +13,7 @@ export function createPushGatewayMock(
     supported: true,
     permission: () => 'granted',
     enable: vi.fn().mockResolvedValue(true),
+    enableDetailed: vi.fn().mockResolvedValue('ok'),
     disable: vi.fn().mockResolvedValue(undefined),
     sync: vi.fn().mockResolvedValue(undefined),
     notifyIncoming: vi.fn().mockResolvedValue(undefined),
@@ -26,5 +27,6 @@ export function createUnsupportedPushGateway(): WebPushAdapter {
     supported: false,
     permission: () => 'unsupported',
     enable: vi.fn().mockResolvedValue(false),
+    enableDetailed: vi.fn().mockResolvedValue('denied'),
   })
 }
