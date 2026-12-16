@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: kkachi-${{ inputs.environment || 'staging' }}
-      url: ${{ (inputs.environment || 'staging') == 'production' && 'https://push.zappi.space' || 'https://push-staging.zappi.space' }}
+      url: ${{ (inputs.environment || 'staging') == 'production' && 'https://zappi-kkachi.fly.dev' || 'https://zappi-kkachi-staging.fly.dev' }}
     concurrency:
       group: deploy-kkachi-${{ inputs.environment || 'staging' }}
       cancel-in-progress: false
