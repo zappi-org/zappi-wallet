@@ -127,7 +127,7 @@ describe('GET /healthz', () => {
   test('reports ok and record count without auth', async () => {
     const res = await handle(new Request('http://localhost/healthz'))
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, v: 2, records: 0 })
+    expect(await res.json()).toEqual({ ok: true, v: 2, records: 0, watches: 0 })
   })
 })
 

@@ -1,5 +1,9 @@
 /**
- * [shell] HTTP surface: /push/subscribe, /push/unsubscribe, /healthz.
+ * [shell] HTTP surface:
+ *   /push/subscription   GET | PUT | DELETE   (legacy: POST /push/subscribe, /push/unsubscribe)
+ *   /push/watches        GET
+ *   /push/watches/{kind}/{target}   GET | PUT | DELETE
+ *   /healthz
  *
  * Authentication is NIP-98 signed by the epoch inbox key. The signer's pubkey
  * must equal the filter `#p` value and becomes the storage key. No account, no
@@ -9,7 +13,10 @@
 import { verifyEvent } from 'nostr-tools'
 import {
   isInboxPub,
+  isPutWatchReq,
   isSubscribeReq,
+  isWatchKind,
+  isWatchTarget,
   PROTOCOL_VERSION,
   sha256Hex,
   type InboxPub,
@@ -22,6 +29,8 @@ import { createStore, type Store } from './store.ts'
 import { createRelayClient } from './relay-client.ts'
 import { createWebPushSender } from './push-sender.ts'
 import { createPoller } from './poller.ts'
+import { createEsploraClient } from './chain-client.ts'
+import { createWatchPoller } from './watch-poller.ts'
 import { loadConfig } from './config.ts'
 
 export type HandlerDeps = {
@@ -122,7 +131,7 @@ export function createRequestHandler(deps: HandlerDeps): (req: Request) => Promi
     if (!allowedOrigins.includes('*') && !allowedOrigins.includes(origin)) return null
     return {
       'access-control-allow-origin': origin,
-      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS',
       'access-control-allow-headers': 'authorization, content-type',
       'access-control-max-age': '600',
       vary: 'origin',
@@ -136,12 +145,88 @@ export function createRequestHandler(deps: HandlerDeps): (req: Request) => Promi
     return new Response(res.body, { status: res.status, headers })
   }
 
+  const WATCH_PATH = /^\/push\/watches\/([^/]+)\/([^/]+)$/
+
+  function watchView(w: { kind: string; target: string; expiresAt: number; lastStage?: string }) {
+    return {
+      kind: w.kind,
+      target: w.target,
+      expiresAt: w.expiresAt,
+      ...(w.lastStage ? { stage: w.lastStage } : {}),
+    }
+  }
+
+  /** Chain watches. Messages are write-only: they are never echoed back. */
+  async function routeWatches(req: Request, pathname: string, nowSec: number): Promise<Response> {
+    const isList = pathname === '/push/watches'
+    const match = isList ? null : WATCH_PATH.exec(pathname)
+    if (!isList && !match) return json({ error: 'not found' }, 404)
+    const allowed = isList ? ['GET'] : ['GET', 'PUT', 'DELETE']
+    if (!allowed.includes(req.method)) return json({ error: 'method not allowed' }, 405)
+
+    const raw = req.method === 'PUT' ? await req.text() : undefined
+    const signer = await authenticate(req, config, nowSec, raw)
+    if (!signer) return json({ error: 'unauthorized' }, 401)
+    if (!apiLimiter.tryConsume(signer, now())) return json({ error: 'rate limited' }, 429)
+
+    if (isList) {
+      const watches = await store.listWatches(signer)
+      return json({ watches: watches.map(watchView) })
+    }
+
+    const kind = match![1]
+    const target = match![2]
+    if (!isWatchKind(kind) || !isWatchTarget(target)) {
+      return json({ error: 'invalid kind or target' }, 400)
+    }
+
+    if (req.method === 'GET') {
+      const watch = await store.getWatch(signer, kind, target)
+      return watch ? json(watchView(watch)) : json({ error: 'no such watch' }, 404)
+    }
+
+    if (req.method === 'DELETE') {
+      await store.deleteWatch(signer, kind, target)
+      return new Response(null, { status: 204 })
+    }
+
+    let body: unknown
+    try {
+      body = JSON.parse(raw ?? '')
+    } catch {
+      return json({ error: 'invalid json' }, 400)
+    }
+    if (!isPutWatchReq(kind, body, nowSec)) return json({ error: 'invalid watch request' }, 400)
+
+    // The push endpoint belongs to the subscription; a watch without one could never notify.
+    if (!(await store.getSub(signer))) return json({ error: 'no subscription' }, 409)
+
+    const existing = await store.getWatch(signer, kind, target)
+    if (!existing && (await store.countWatches(signer)) >= config.maxWatchesPerInbox) {
+      return json({ error: 'watch limit reached' }, 409)
+    }
+    await store.upsertWatch({
+      inboxPub: signer,
+      kind,
+      target,
+      expiresAt: body.expiresAt,
+      messages: body.messages,
+      createdAt: now(),
+    })
+    return json({ ok: true }, existing ? 200 : 201)
+  }
+
   async function route(req: Request): Promise<Response> {
     const { pathname } = new URL(req.url)
     const nowSec = Math.floor(now() / 1000)
 
     if (req.method === 'GET' && pathname === '/healthz') {
-      return json({ ok: true, v: PROTOCOL_VERSION, records: await store.countSubs() })
+      return json({
+        ok: true,
+        v: PROTOCOL_VERSION,
+        records: await store.countSubs(),
+        watches: await store.countWatches(),
+      })
     }
 
     /** Whitelisted kinds a client may subscribe to (no auth; public info). */
@@ -166,7 +251,11 @@ export function createRequestHandler(deps: HandlerDeps): (req: Request) => Promi
       })
     }
 
-    if (req.method === 'POST' && pathname === '/push/subscribe') {
+    // PUT is the REST form; POST /push/subscribe is kept for existing clients.
+    if (
+      (req.method === 'PUT' && pathname === '/push/subscription') ||
+      (req.method === 'POST' && pathname === '/push/subscribe')
+    ) {
       const raw = await req.text()
       const signer = await authenticate(req, config, nowSec, raw)
       if (!signer) return json({ error: 'unauthorized' }, 401)
@@ -206,14 +295,23 @@ export function createRequestHandler(deps: HandlerDeps): (req: Request) => Promi
       return json({ ok: true })
     }
 
-    if (req.method === 'POST' && pathname === '/push/unsubscribe') {
+    // DELETE is the REST form; POST /push/unsubscribe is kept for existing clients.
+    // Deleting a subscription also deletes its watches (the push endpoint is gone).
+    if (
+      (req.method === 'DELETE' && pathname === '/push/subscription') ||
+      (req.method === 'POST' && pathname === '/push/unsubscribe')
+    ) {
       const signer = await authenticate(req, config, nowSec)
       if (!signer) return json({ error: 'unauthorized' }, 401)
       if (!apiLimiter.tryConsume(signer, now())) {
         return json({ error: 'rate limited' }, 429)
       }
       await store.deleteSub(signer)
-      return json({ ok: true })
+      return req.method === 'DELETE' ? new Response(null, { status: 204 }) : json({ ok: true })
+    }
+
+    if (pathname === '/push/watches' || pathname.startsWith('/push/watches/')) {
+      return routeWatches(req, pathname, nowSec)
     }
 
     return json({ error: 'not found' }, 404)
@@ -241,6 +339,12 @@ export async function startServer(config: Config) {
   })
   const sender = createWebPushSender(config.vapid)
   const poller = createPoller({ store, relayClient, sender, config })
+  const watchPoller = createWatchPoller({
+    store,
+    chain: createEsploraClient(config.chainApiUrl, { timeoutMs: config.chainTimeoutMs }),
+    sender,
+    config,
+  })
   const server = Bun.serve({
     port: config.port,
     ...(config.tls
@@ -249,13 +353,16 @@ export async function startServer(config: Config) {
     fetch: createRequestHandler({ store, config }),
   })
   poller.start()
+  watchPoller.start()
 
   return {
     server,
     store,
     poller,
+    watchPoller,
     async stop(close = true) {
       poller.stop()
+      watchPoller.stop()
       relayClient.close()
       server.stop(close)
       await store.close()

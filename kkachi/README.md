@@ -43,12 +43,33 @@ subscribers may register — see `GET /push/kinds`.
 
 ## API
 
-| Method | Path                | Body / auth                                             |
-| ------ | ------------------- | ------------------------------------------------------- |
-| POST   | `/push/subscribe`   | NIP-98 + `{ filter, push, relays?, message? }`          |
-| POST   | `/push/unsubscribe` | NIP-98 (signer = filter `#p`)                           |
-| GET    | `/push/kinds`       | whitelisted kinds a client may register (`{ kinds }`)   |
-| GET    | `/healthz`          | —                                                        |
+All authenticated routes use NIP-98 signed by the inbox key (signer = filter `#p`).
+
+| Method | Path | Body / notes |
+| ------ | ---- | ------------ |
+| GET | `/push/subscription` | The signer's subscription (404 if none). |
+| PUT | `/push/subscription` | `{ filter, push, relays?, message? }`. Registers or replaces. |
+| DELETE | `/push/subscription` | 204. Also deletes the signer's watches. |
+| GET | `/push/watches` | The signer's chain watches: `{ watches: [{ kind, target, expiresAt, stage? }] }`. |
+| PUT | `/push/watches/{kind}/{target}` | `{ expiresAt, messages }`. 201 new, 200 updated (idempotent). 409 without a subscription or past the per-inbox limit. |
+| GET | `/push/watches/{kind}/{target}` | One watch, 404 if none. |
+| DELETE | `/push/watches/{kind}/{target}` | 204, idempotent. |
+| GET | `/push/kinds` | Whitelisted kinds a client may register (`{ kinds }`). No auth. |
+| GET | `/healthz` | `{ ok, v, records, watches }`. No auth. |
+
+`POST /push/subscribe` and `POST /push/unsubscribe` remain as aliases of the PUT/DELETE above.
+
+### Chain watches
+
+A watch asks the server to push when something shows up on chain, even if the app is closed.
+
+- `kind: "funding"`, `target` = script hash (64 hex). Pushes `messages.pending` when a transaction paying it first appears in the mempool and `messages.confirmed` at one confirmation.
+- `kind: "payout"`, `target` = txid (64 hex). Pushes `messages.confirmed` at one confirmation.
+- Each stage is pushed once, never backwards; `confirmed` ends the watch. `expiresAt` (unix seconds, at most 7 days ahead) removes a watch that never completes.
+- `messages` are opaque to the server, like the subscription `message`: it forwards the string and never interprets it.
+- The server asks an Esplora-compatible API (`CHAIN_API_URL`, default `https://mempool.space/api`) about each target, so that API and this server both see the script hashes and txids being watched. Point `CHAIN_API_URL` at your own node to keep them private. Watch only what you accept the operator seeing: a txid or script hash on public chain data reveals its amounts and outputs.
+
+Settings: `CHAIN_API_URL`, `CHAIN_TIMEOUT_MS` (10000), `WATCH_POLL_BASE_MS` (30000), `WATCH_POLL_SPREAD_MS` (10000), `MAX_WATCHES_PER_INBOX` (10).
 
 ## SDK usage
 
