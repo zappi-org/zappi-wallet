@@ -13,7 +13,17 @@ export interface SwapOutTransactionDetails {
   failureReason: string | null
 }
 
+export interface SwapOutFeeParts {
+  service: number
+  network: number
+  sweep: number
+  /** False while the payout transaction fee is still the quoted estimate. */
+  sweepActual: boolean
+}
+
 export interface SwapOutFeeBreakdown {
+  /** The provider's fees as one number; the parts below split it when the record kept them. */
+  parts: SwapOutFeeParts | null
   providerFees: number | null
   paymentFee: number | null
   totalFee: number
@@ -83,6 +93,17 @@ export function swapOutRowTitle(tx: Transaction, t: TFunction): string {
   return destination ? `${label} · ${shortenAddress(destination)}` : label
 }
 
+function readFeeParts(tx: Transaction, providerFees: number | null): SwapOutFeeParts | null {
+  const metadata = tx.metadata ?? {}
+  const service = readNumber(metadata.serviceFee)
+  const network = readNumber(metadata.networkFee)
+  const sweep = readNumber(metadata.sweepFee)
+  if (service === null || network === null || sweep === null || providerFees === null) return null
+  // Only trust the split when it adds up to the fee we show as a whole.
+  if (service + network + sweep !== providerFees) return null
+  return { service, network, sweep, sweepActual: metadata.sweepFeeActual === true }
+}
+
 export function swapOutFeeBreakdown(tx: Transaction): SwapOutFeeBreakdown {
   const { sendAmount, receiveAmount } = getSwapOutDetails(tx)
   const fee = getDisplayFee(tx)
@@ -90,10 +111,10 @@ export function swapOutFeeBreakdown(tx: Transaction): SwapOutFeeBreakdown {
   const totalCost = toNumber(getTotalCost(tx))
   const estimated = tx.status === 'pending'
   if (tx.status === 'failed') {
-    return { providerFees: null, paymentFee: totalFee, totalFee, totalCost, estimated }
+    return { parts: null, providerFees: null, paymentFee: totalFee, totalFee, totalCost, estimated }
   }
   const providerFees =
     sendAmount !== null && receiveAmount !== null ? Math.max(0, sendAmount - receiveAmount) : null
   const paymentFee = providerFees !== null ? Math.max(0, totalFee - providerFees) : null
-  return { providerFees, paymentFee, totalFee, totalCost, estimated }
+  return { parts: readFeeParts(tx, providerFees), providerFees, paymentFee, totalFee, totalCost, estimated }
 }

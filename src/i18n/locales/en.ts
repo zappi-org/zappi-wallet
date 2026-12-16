@@ -897,6 +897,7 @@ export default {
       providerFees: 'Provider fees',
       paymentFee: 'Payment fee',
       paymentFeeEstimated: 'Payment fee (estimated)',
+      payoutFeeEstimated: "Payout transaction fee (estimated)",
       totalCost: 'Total cost',
       amountSpent: 'Amount spent',
       payoutTxId: 'On-chain transaction ID',

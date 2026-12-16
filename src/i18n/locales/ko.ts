@@ -903,6 +903,7 @@ export default {
       providerFees: '제공자 수수료',
       paymentFee: '결제 수수료',
       paymentFeeEstimated: '결제 수수료 (예상)',
+      payoutFeeEstimated: "출금 트랜잭션 수수료 (예상)",
       totalCost: '총 비용',
       amountSpent: '사용된 금액',
       payoutTxId: '온체인 거래 ID',

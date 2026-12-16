@@ -899,6 +899,7 @@ export default {
       providerFees: 'プロバイダー手数料',
       paymentFee: '支払い手数料',
       paymentFeeEstimated: '支払い手数料(見積もり)',
+      payoutFeeEstimated: "送金トランザクション手数料（見込み）",
       totalCost: '合計費用',
       amountSpent: '使われた金額',
       payoutTxId: 'オンチェーン取引ID',

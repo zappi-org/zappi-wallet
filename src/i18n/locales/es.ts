@@ -901,6 +901,7 @@ export default {
       providerFees: 'Comisiones del proveedor',
       paymentFee: 'Comisión de pago',
       paymentFeeEstimated: 'Comisión de pago (estimada)',
+      payoutFeeEstimated: "Comisión de la transacción de retiro (estimada)",
       totalCost: 'Costo total',
       amountSpent: 'Monto gastado',
       payoutTxId: 'ID de transacción en cadena',

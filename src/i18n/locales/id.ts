@@ -901,6 +901,7 @@ export default {
       providerFees: 'Biaya penyedia',
       paymentFee: 'Biaya pembayaran',
       paymentFeeEstimated: 'Biaya pembayaran (perkiraan)',
+      payoutFeeEstimated: "Biaya transaksi penarikan (perkiraan)",
       totalCost: 'Total biaya',
       amountSpent: 'Jumlah terpakai',
       payoutTxId: 'ID transaksi on-chain',
