@@ -1,6 +1,7 @@
 {
   "name": "zappi-wallet",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "workspaces": [
     ".",
     "kkachi/server",
