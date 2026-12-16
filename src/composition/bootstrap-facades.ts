@@ -19,6 +19,7 @@ import { CrossTabSyncNotifierAdapter } from "@/adapters/runtime/cross-tab-sync-n
 import { WebPushAdapter, readKkachiConfig } from "@/adapters/runtime/web-push.adapter";
 import { PushDevToolsAdapter } from "@/adapters/runtime/push-dev-tools.adapter";
 import { isSameMintUrl } from "@/utils/url";
+import { hexToBytes } from "@noble/hashes/utils.js";
 import { DexieRouteExecutionStore } from "@/adapters/storage/dexie/dexie-route-execution-store";
 import { SettingsTrustedAccountStoreAdapter } from "@/adapters/runtime/settings-trusted-account-store.adapter";
 
