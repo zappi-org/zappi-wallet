@@ -10,10 +10,16 @@ import {
   isInboxPub,
   isPushMaterial,
   isPushMessage,
+  isPutWatchReq,
+  isWatchKind,
+  isWatchTarget,
+  MAX_WATCH_TTL_SEC,
   isSubscribeReq,
   PROTOCOL_VERSION,
   resolveLabel,
   sha256Hex,
+  WATCH_STAGES,
+  watchPath,
   type InboxPub,
 } from '../src/protocol.ts'
 
@@ -187,5 +193,46 @@ describe('sha256Hex (shared sign/verify helper)', () => {
     expect(await sha256Hex('')).toBe(
       'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
     )
+  })
+})
+
+describe('chain watches', () => {
+  const TARGET = 'b'.repeat(64)
+  const NOW = 1_000_000
+
+  test('kinds and targets are validated on the wire shape', () => {
+    expect(isWatchKind('funding')).toBe(true)
+    expect(isWatchKind('payout')).toBe(true)
+    expect(isWatchKind('claim')).toBe(false)
+    expect(isWatchTarget(TARGET)).toBe(true)
+    expect(isWatchTarget('B'.repeat(64))).toBe(false)
+    expect(isWatchTarget('b'.repeat(63))).toBe(false)
+  })
+
+  test('each kind exposes only the stages it can notify', () => {
+    expect(WATCH_STAGES.funding).toEqual(['pending', 'confirmed'])
+    expect(WATCH_STAGES.payout).toEqual(['confirmed'])
+  })
+
+  test('a put request needs a future expiry within the cap and a message for a stage', () => {
+    const ok = { expiresAt: NOW + 3600, messages: { pending: 'a', confirmed: 'b' } }
+    expect(isPutWatchReq('funding', ok, NOW)).toBe(true)
+    // payout has no pending stage
+    expect(isPutWatchReq('payout', { expiresAt: NOW + 60, messages: { confirmed: 'b' } }, NOW)).toBe(true)
+    expect(isPutWatchReq('payout', { expiresAt: NOW + 60, messages: { pending: 'a' } }, NOW)).toBe(false)
+    // expiry
+    expect(isPutWatchReq('funding', { ...ok, expiresAt: NOW }, NOW)).toBe(false)
+    expect(isPutWatchReq('funding', { ...ok, expiresAt: NOW + MAX_WATCH_TTL_SEC + 1 }, NOW)).toBe(false)
+    expect(isPutWatchReq('funding', { ...ok, expiresAt: 1.5 }, NOW)).toBe(false)
+    // messages: non-empty, only known stages, each a valid push message
+    expect(isPutWatchReq('funding', { expiresAt: NOW + 60, messages: {} }, NOW)).toBe(false)
+    expect(isPutWatchReq('funding', { expiresAt: NOW + 60, messages: { confirmed: '' } }, NOW)).toBe(false)
+    expect(isPutWatchReq('funding', { expiresAt: NOW + 60, messages: { done: 'x' } }, NOW)).toBe(false)
+    expect(isPutWatchReq('funding', null, NOW)).toBe(false)
+  })
+
+  test('the REST path is built from kind and target', () => {
+    expect(watchPath('funding', TARGET)).toBe(`/push/watches/funding/${TARGET}`)
+    expect(() => watchPath('funding', 'nope')).toThrow(TypeError)
   })
 })

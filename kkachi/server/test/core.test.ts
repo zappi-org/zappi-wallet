@@ -6,6 +6,10 @@ import {
   consumeToken,
   jitter,
   matchInbox,
+  nextNotification,
+  observeFromStatus,
+  observeFromTxs,
+  stageFor,
   nextPage,
   pTags,
   withinMaxPTags,
@@ -131,5 +135,86 @@ describe('checkNip98', () => {
     for (const [event, claim, now, ok] of table) {
       expect(checkNip98(event, claim, now).ok).toBe(ok)
     }
+  })
+})
+
+describe('chain observation', () => {
+  const tx = (confirmed: boolean, height?: number) => ({
+    txid: 't',
+    status: confirmed ? { confirmed: true, block_height: height } : { confirmed: false },
+  })
+
+  test('no transactions means nothing seen yet', () => {
+    expect(observeFromTxs([], 100)).toEqual({ seen: false, confirmations: 0 })
+  })
+
+  test('an unconfirmed transaction is seen with zero confirmations', () => {
+    expect(observeFromTxs([tx(false)], 100)).toEqual({ seen: true, confirmations: 0 })
+  })
+
+  test('confirmations count the funding block itself, using the earliest confirmed transaction', () => {
+    // funded at 98, later spent at 100: tip 100 -> 3 confirmations for the funding
+    expect(observeFromTxs([tx(true, 100), tx(true, 98)], 100)).toEqual({ seen: true, confirmations: 3 })
+  })
+
+  test('a confirmed height above the tip never yields negative confirmations', () => {
+    expect(observeFromTxs([tx(true, 105)], 100)).toEqual({ seen: true, confirmations: 0 })
+  })
+
+  test('a txid status maps the same way and treats a missing transaction as unseen', () => {
+    expect(observeFromStatus(undefined, 100)).toEqual({ seen: false, confirmations: 0 })
+    expect(observeFromStatus({ confirmed: false }, 100)).toEqual({ seen: true, confirmations: 0 })
+    expect(observeFromStatus({ confirmed: true, block_height: 100 }, 100)).toEqual({ seen: true, confirmations: 1 })
+  })
+})
+
+describe('watch stages', () => {
+  test('funding: mempool is pending, one confirmation is confirmed', () => {
+    expect(stageFor('funding', { seen: false, confirmations: 0 })).toBeNull()
+    expect(stageFor('funding', { seen: true, confirmations: 0 })).toBe('pending')
+    expect(stageFor('funding', { seen: true, confirmations: 1 })).toBe('confirmed')
+  })
+
+  test('payout only notifies once confirmed', () => {
+    expect(stageFor('payout', { seen: true, confirmations: 0 })).toBeNull()
+    expect(stageFor('payout', { seen: true, confirmations: 2 })).toBe('confirmed')
+  })
+})
+
+describe('nextNotification', () => {
+  const messages = { pending: 'tok-p', confirmed: 'tok-c' }
+
+  test('notifies a stage once and never again', () => {
+    expect(nextNotification({ messages }, 'pending')).toEqual({ stage: 'pending', message: 'tok-p', final: false })
+    expect(nextNotification({ messages, lastStage: 'pending' }, 'pending')).toBeNull()
+  })
+
+  test('confirmed is final and follows pending', () => {
+    expect(nextNotification({ messages, lastStage: 'pending' }, 'confirmed')).toEqual({
+      stage: 'confirmed',
+      message: 'tok-c',
+      final: true,
+    })
+  })
+
+  test('skipping straight to confirmed does not send a late pending', () => {
+    expect(nextNotification({ messages }, 'confirmed')).toEqual({ stage: 'confirmed', message: 'tok-c', final: true })
+  })
+
+  test('a stage never goes backwards (reorg or flaky API)', () => {
+    expect(nextNotification({ messages, lastStage: 'confirmed' }, 'pending')).toBeNull()
+  })
+
+  test('a stage without a registered message stays silent but a final one still ends the watch', () => {
+    expect(nextNotification({ messages: { confirmed: 'tok-c' } }, 'pending')).toBeNull()
+    expect(nextNotification({ messages: { pending: 'tok-p' } }, 'confirmed')).toEqual({
+      stage: 'confirmed',
+      message: undefined,
+      final: true,
+    })
+  })
+
+  test('no observation means no notification', () => {
+    expect(nextNotification({ messages }, null)).toBeNull()
   })
 })

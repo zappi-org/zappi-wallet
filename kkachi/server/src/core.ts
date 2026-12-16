@@ -5,9 +5,14 @@
 
 import {
   HTTP_AUTH_KIND,
+  WATCH_STAGES,
   isInboxPub,
   type InboxPub,
   type NostrEvent,
+  type PushMessage,
+  type WatchKind,
+  type WatchMessages,
+  type WatchStage,
 } from 'kkachi/protocol'
 
 /** Longest jitter offset applied to a base poll interval. */
@@ -164,4 +169,72 @@ export function nextPage(input: {
   // relay ignored the cursor -> stop
   if (oldest > until) return {done: true}
   return { done: false, until: oldest - 1 }
+}
+
+// ---------------------------------------------------------------------------
+// Chain watches
+// ---------------------------------------------------------------------------
+
+/** The slice of an Esplora transaction status the server reads. */
+export type ChainTxStatus = { confirmed: boolean; block_height?: number }
+export type ChainTx = { txid: string; status: ChainTxStatus }
+
+/** What a chain lookup says about a watch target. */
+export type ChainObservation = { seen: boolean; confirmations: number }
+
+/**
+ * Observation for a script hash from its transaction list. The funding
+ * transaction is the earliest confirmed one (a later spend appears in the same
+ * list); confirmations count the block it is in.
+ */
+export function observeFromTxs(txs: readonly ChainTx[], tipHeight: number): ChainObservation {
+  if (txs.length === 0) return { seen: false, confirmations: 0 }
+  let earliest: number | undefined
+  for (const tx of txs) {
+    const height = tx.status.confirmed ? tx.status.block_height : undefined
+    if (height !== undefined && (earliest === undefined || height < earliest)) earliest = height
+  }
+  if (earliest === undefined) return { seen: true, confirmations: 0 }
+  return { seen: true, confirmations: Math.max(0, tipHeight - earliest + 1) }
+}
+
+/** Observation for a txid from its status; `undefined` = the API does not know it. */
+export function observeFromStatus(status: ChainTxStatus | undefined, tipHeight: number): ChainObservation {
+  if (status === undefined) return { seen: false, confirmations: 0 }
+  if (!status.confirmed || status.block_height === undefined) return { seen: true, confirmations: 0 }
+  return { seen: true, confirmations: Math.max(0, tipHeight - status.block_height + 1) }
+}
+
+/** The stage an observation corresponds to for a kind, or null if nothing to report. */
+export function stageFor(kind: WatchKind, observation: ChainObservation): WatchStage | null {
+  if (!observation.seen) return null
+  if (observation.confirmations >= 1) return 'confirmed'
+  return kind === 'funding' ? 'pending' : null
+}
+
+export type WatchState = { messages: WatchMessages; lastStage?: WatchStage }
+
+export type Notification = {
+  stage: WatchStage
+  /** Absent when the client registered no message for this stage. */
+  message: PushMessage | undefined
+  /** The last stage: the server deletes the watch after handling it. */
+  final: boolean
+}
+
+const STAGE_ORDER: readonly WatchStage[] = ['pending', 'confirmed']
+
+/**
+ * What to do when a watch is observed at `stage`: notify each stage at most
+ * once, never go backwards, and skip a stage the chain jumped over. A final
+ * stage always ends the watch, even without a message to send.
+ */
+export function nextNotification(watch: WatchState, stage: WatchStage | null): Notification | null {
+  if (stage === null) return null
+  const rank = STAGE_ORDER.indexOf(stage)
+  if (watch.lastStage !== undefined && rank <= STAGE_ORDER.indexOf(watch.lastStage)) return null
+  const final = stage === WATCH_STAGES.funding[WATCH_STAGES.funding.length - 1]
+  const message = watch.messages[stage]
+  if (message === undefined && !final) return null
+  return { stage, message, final }
 }

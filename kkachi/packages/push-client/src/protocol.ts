@@ -273,3 +273,71 @@ export async function resolveLabel(
   const index = tokens.indexOf(token)
   return index === -1 ? undefined : candidates[index]
 }
+
+// ---------------------------------------------------------------------------
+// Chain watches (additive; the push payload above is unchanged)
+// ---------------------------------------------------------------------------
+
+/**
+ * What a watch observes on the chain.
+ * - `funding`: the script hash of an output a counterparty will fund. Notifies
+ *   when a transaction paying it first appears (`pending`) and once it has a
+ *   confirmation (`confirmed`).
+ * - `payout`: a transaction id the client broadcast. Notifies once confirmed.
+ */
+export type WatchKind = 'funding' | 'payout'
+export type WatchStage = 'pending' | 'confirmed'
+
+/** Stages a kind can notify, in order. */
+export const WATCH_STAGES: Record<WatchKind, readonly WatchStage[]> = {
+  funding: ['pending', 'confirmed'],
+  payout: ['confirmed'],
+}
+
+export function isWatchKind(value: unknown): value is WatchKind {
+  return value === 'funding' || value === 'payout'
+}
+
+/** A watch target is always a 32-byte hex id (script hash or txid). */
+export function isWatchTarget(value: unknown): value is string {
+  return typeof value === 'string' && HEX64.test(value)
+}
+
+/** Longest a watch may live; the server also deletes it after its final stage. */
+export const MAX_WATCH_TTL_SEC = 7 * 24 * 3600
+
+/** Most live watches one inbox may hold. */
+export const MAX_WATCHES_PER_INBOX = 10
+
+/**
+ * Per-stage push messages, opaque to the server like the subscription
+ * `message`: the client chooses them and renders them from its own label map.
+ */
+export type WatchMessages = Partial<Record<WatchStage, PushMessage>>
+
+/** PUT /push/watches/{kind}/{target} body. */
+export type PutWatchReq = {
+  /** Unix seconds. The server drops the watch after this. */
+  expiresAt: number
+  messages: WatchMessages
+}
+
+export function isPutWatchReq(kind: WatchKind, value: unknown, nowSec: number): value is PutWatchReq {
+  if (typeof value !== 'object' || value === null) return false
+  const { expiresAt, messages } = value as { expiresAt?: unknown; messages?: unknown }
+  if (!Number.isInteger(expiresAt)) return false
+  const at = expiresAt as number
+  if (at <= nowSec || at > nowSec + MAX_WATCH_TTL_SEC) return false
+  if (typeof messages !== 'object' || messages === null || Array.isArray(messages)) return false
+  const entries = Object.entries(messages)
+  if (entries.length === 0) return false
+  const allowed: readonly string[] = WATCH_STAGES[kind]
+  return entries.every(([stage, message]) => allowed.includes(stage) && isPushMessage(message))
+}
+
+export function watchPath(kind: WatchKind, target: string): string {
+  if (!isWatchKind(kind) || !isWatchTarget(target)) {
+    throw new TypeError('watchPath: invalid kind or target')
+  }
+  return `/push/watches/${kind}/${target}`
+}
