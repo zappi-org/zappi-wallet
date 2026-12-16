@@ -3,7 +3,7 @@
  */
 
 import { DEFAULT_AUTH_MAX_SKEW_SEC } from './core.ts'
-import { GIFT_WRAP_KIND } from 'kkachi/protocol'
+import { GIFT_WRAP_KIND, MAX_WATCHES_PER_INBOX } from 'kkachi/protocol'
 
 export type VapidConfig = {
   publicKey: string
@@ -58,6 +58,14 @@ export type Config = {
   apiRateRefillPerMin: number
   /** Hard cap on stored subscriptions (registry memory DoS guard). */
   maxSubs: number
+  /** Esplora-compatible API the chain watches query (mempool.space by default). */
+  chainApiUrl: string
+  chainTimeoutMs: number
+  /** Chain watch poll interval (base +/- spread jitter). */
+  watchPollBaseMs: number
+  watchPollSpreadMs: number
+  /** Live chain watches one inbox may hold. */
+  maxWatchesPerInbox: number
 }
 
 const TWO_DAYS_SEC = 2 * 24 * 60 * 60
@@ -88,6 +96,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   // spread must not exceed base, or jitter goes negative (setTimeout clamps to
   // 1ms -> tight polling loop).
   const pollSpreadMs = Math.min(Number(env.POLL_SPREAD_MS ?? 15_000), pollBaseMs)
+  const watchPollBaseMs = Number(env.WATCH_POLL_BASE_MS ?? 30_000)
+  const watchPollSpreadMs = Math.min(Number(env.WATCH_POLL_SPREAD_MS ?? 10_000), watchPollBaseMs)
   return {
     port: Number(env.PORT ?? 8787),
     publicUrl: env.PUBLIC_URL,
@@ -114,5 +124,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     apiRateBurst: Number(env.API_RATE_BURST ?? 10),
     apiRateRefillPerMin: Number(env.API_RATE_REFILL_PER_MIN ?? 10),
     maxSubs: Number(env.MAX_SUBS ?? 10_000),
+    chainApiUrl: env.CHAIN_API_URL || 'https://mempool.space/api',
+    chainTimeoutMs: Number(env.CHAIN_TIMEOUT_MS ?? 10_000),
+    watchPollBaseMs,
+    watchPollSpreadMs,
+    maxWatchesPerInbox: Number(env.MAX_WATCHES_PER_INBOX ?? MAX_WATCHES_PER_INBOX),
   }
 }

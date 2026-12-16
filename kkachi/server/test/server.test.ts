@@ -50,6 +50,11 @@ function config(over: Partial<Config> = {}): Config {
     apiRateBurst: 10,
     apiRateRefillPerMin: 10,
     maxSubs: 10_000,
+    chainApiUrl: 'https://chain.test/api',
+    chainTimeoutMs: 10_000,
+    watchPollBaseMs: 30_000,
+    watchPollSpreadMs: 10_000,
+    maxWatchesPerInbox: 10,
     ...over,
   }
 }
