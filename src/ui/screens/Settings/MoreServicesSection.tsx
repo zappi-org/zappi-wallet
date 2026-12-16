@@ -29,7 +29,7 @@ export function MoreServicesSection({ services, onOpenService }: MoreServicesSec
             <Icon className="w-[22px] h-[22px] text-foreground-muted shrink-0" strokeWidth={1.8} />
             <div className="flex-1 min-w-0">
               <p className="text-body font-semibold text-foreground">{t(titleKey)}</p>
-              <p className="text-caption text-foreground-muted mt-0.5 truncate">{t(descKey)}</p>
+              <p className="text-caption text-foreground-muted mt-0.5 line-clamp-2 [word-break:keep-all]">{t(descKey)}</p>
             </div>
             <ChevronRight className="w-[18px] h-[18px] text-foreground-subtle shrink-0" strokeWidth={1.8} />
           </button>
