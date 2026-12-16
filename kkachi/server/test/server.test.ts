@@ -50,6 +50,11 @@ function config(over: Partial<Config> = {}): Config {
     apiRateBurst: 10,
     apiRateRefillPerMin: 10,
     maxSubs: 10_000,
+    chainApiUrl: 'https://chain.test/api',
+    chainTimeoutMs: 10_000,
+    watchPollBaseMs: 30_000,
+    watchPollSpreadMs: 10_000,
+    maxWatchesPerInbox: 10,
     ...over,
   }
 }
@@ -122,7 +127,7 @@ describe('GET /healthz', () => {
   test('reports ok and record count without auth', async () => {
     const res = await handle(new Request('http://localhost/healthz'))
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, v: 2, records: 0 })
+    expect(await res.json()).toEqual({ ok: true, v: 2, records: 0, watches: 0 })
   })
 })
 

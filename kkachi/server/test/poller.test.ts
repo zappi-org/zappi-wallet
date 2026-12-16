@@ -45,6 +45,11 @@ function config(over: Partial<Config> = {}): Config {
     apiRateBurst: 10,
     apiRateRefillPerMin: 10,
     maxSubs: 10_000,
+    chainApiUrl: 'https://chain.test/api',
+    chainTimeoutMs: 10_000,
+    watchPollBaseMs: 30_000,
+    watchPollSpreadMs: 10_000,
+    maxWatchesPerInbox: 10,
     ...over,
   }
 }
@@ -133,6 +138,22 @@ async function setup(opts: {
   }
   return { store, poller, calls, filters: relay.filters, relaySets: relay.relays, removals }
 }
+
+describe('watch-only subscriptions', () => {
+  test('are never put into a relay query', async () => {
+    const { store, poller, filters } = await setup({ subs: [{ inbox: INBOX_A }], events: [] })
+    await store.upsertSub({
+      inboxPub: INBOX_B,
+      filter: { kinds: [GIFT_WRAP_KIND], '#p': [INBOX_B] },
+      push: PUSH,
+      watchOnly: true,
+      createdAt: 0,
+    })
+    await poller.tick()
+    const queried = filters.flatMap((f) => f['#p'])
+    expect(queried).toEqual([INBOX_A])
+  })
+})
 
 describe('poller.tick (fixed lookback window)', () => {
   test('does nothing without subscribers', async () => {

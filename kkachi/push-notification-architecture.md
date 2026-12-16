@@ -347,6 +347,7 @@ composition에서 `ServiceRegistry` 노출. core 서비스는 Notification API �
 - **FCM/APNs chokepoint** — 게이트키퍼가 적대자면 붕괴. 실명을 서버에 안 두는 이유. push service는 pseudonymous endpoint + 타이밍만.
 - **push endpoint capability** — 서버가 push하려면 보유해야 함. 암호화 저장 + rate limit + epoch 회전으로 완화.
 - **타이밍 상관(L20)** — relay↔push service collude 시 잔존. 60s+지터로 노이즈만.
+- **체인 감시(watch) = 운영자가 스왑의 주소/금액을 볼 수 있음** — gift-wrap과 달리 체인 데이터는 공개라서, scripthash/txid를 등록하면 운영자가 락업과 이를 쓰는 claim tx(수령 주소·금액)를 조회로 복원할 수 있다. 체인 API(기본 mempool.space)도 같은 값을 본다. 완화: 사용자가 선택(기본 꺼짐), 최종 상태 후 즉시 삭제, 최대 7일 만료, 자체 노드(`CHAIN_API_URL`).
 - **firehose = 운영자가 타인의 gift-wrap 메타데이터 봄** — hostile relay 회피의 대가. operator 신뢰 필요, 최소보관.
 - **주입 push 스팸** — 비권위 원칙으로 funds 무영향, UX만.
 
