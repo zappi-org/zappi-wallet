@@ -37,3 +37,10 @@ bun run lint     # Lint
 ## Status
 
 Actively developed — open beta
+
+## License
+
+- **Code:** MIT. See [LICENSE](LICENSE).
+- **Images, logos and app icons:** CC BY-NC-ND 4.0, no commercial use and no modified copies. See [LICENSE-ASSETS.md](LICENSE-ASSETS.md).
+- **Name and logos:** see [TRADEMARK.md](TRADEMARK.md).
+- **Fonts and other third-party files:** their own licenses, listed in [LICENSE-ASSETS.md](LICENSE-ASSETS.md).
