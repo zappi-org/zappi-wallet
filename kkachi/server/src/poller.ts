@@ -117,7 +117,8 @@ export function createPoller(deps: PollerDeps) {
   }
 
   async function tick(): Promise<TickResult> {
-    const subs = await store.listSubs()
+    // Watch-only subscriptions own chain watches and reminders; they have no inbox to query.
+    const subs = (await store.listSubs()).filter((sub) => !sub.watchOnly)
     if (subs.length === 0) return { scanned: 0, fresh: 0, targets: 0, pushed: 0, rateLimited: 0 }
 
     const activeInbox = new Set<InboxPub>(subs.map((s) => s.inboxPub))

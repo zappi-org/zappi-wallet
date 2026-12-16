@@ -106,6 +106,12 @@ export type SubscribeReq = {
   relays?: string[]
   /** Client-registered push message; forwarded verbatim on match. */
   message?: PushMessage
+  /**
+   * Never poll relays for this inbox: it exists only to own chain watches and
+   * reminders (a throwaway key per purpose). The server removes it once it holds
+   * no watches.
+   */
+  watchOnly?: boolean
 }
 
 /** Max relays a single subscriber may register. */
@@ -168,11 +174,12 @@ export function buildFilter(
 export function buildSubscribeReq(
   inboxPub: InboxPub,
   push: PushMaterial,
-  opts?: { relays?: string[]; message?: PushMessage; kinds?: number[] },
+  opts?: { relays?: string[]; message?: PushMessage; kinds?: number[]; watchOnly?: boolean },
 ): SubscribeReq {
   const req: SubscribeReq = { filter: buildFilter(inboxPub, opts?.kinds), push }
   if (opts?.relays && opts.relays.length > 0) req.relays = opts.relays
   if (opts?.message !== undefined) req.message = opts.message
+  if (opts?.watchOnly) req.watchOnly = true
   return req
 }
 
@@ -237,6 +244,7 @@ export function isSubscribeReq(value: unknown): value is SubscribeReq {
   const pOk = Array.isArray(p) && p.length === 1 && isInboxPub(p[0])
   if (!kindsOk || !pOk || !isPushMaterial(v.push)) return false
   if (v.message !== undefined && !isPushMessage(v.message)) return false
+  if (v.watchOnly !== undefined && typeof v.watchOnly !== 'boolean') return false
   if (v.relays !== undefined) {
     if (!Array.isArray(v.relays) || v.relays.length === 0) return false
     if (v.relays.length > MAX_RELAYS_PER_SUB) return false
@@ -284,18 +292,21 @@ export async function resolveLabel(
  *   when a transaction paying it first appears (`pending`) and once it has a
  *   confirmation (`confirmed`).
  * - `payout`: a transaction id the client broadcast. Notifies once confirmed.
+ * - `reminder`: no chain data at all. `target` is a client-chosen nonce and the
+ *   server pushes `messages.due` once at `notifyAt`.
  */
-export type WatchKind = 'funding' | 'payout'
-export type WatchStage = 'pending' | 'confirmed'
+export type WatchKind = 'funding' | 'payout' | 'reminder'
+export type WatchStage = 'pending' | 'confirmed' | 'due'
 
 /** Stages a kind can notify, in order. */
 export const WATCH_STAGES: Record<WatchKind, readonly WatchStage[]> = {
   funding: ['pending', 'confirmed'],
   payout: ['confirmed'],
+  reminder: ['due'],
 }
 
 export function isWatchKind(value: unknown): value is WatchKind {
-  return value === 'funding' || value === 'payout'
+  return value === 'funding' || value === 'payout' || value === 'reminder'
 }
 
 /** A watch target is always a 32-byte hex id (script hash or txid). */
@@ -319,15 +330,28 @@ export type WatchMessages = Partial<Record<WatchStage, PushMessage>>
 export type PutWatchReq = {
   /** Unix seconds. The server drops the watch after this. */
   expiresAt: number
+  /** Reminders only: unix seconds the push is due, after now and before `expiresAt`. */
+  notifyAt?: number
   messages: WatchMessages
 }
 
 export function isPutWatchReq(kind: WatchKind, value: unknown, nowSec: number): value is PutWatchReq {
   if (typeof value !== 'object' || value === null) return false
-  const { expiresAt, messages } = value as { expiresAt?: unknown; messages?: unknown }
+  const { expiresAt, messages, notifyAt } = value as {
+    expiresAt?: unknown
+    messages?: unknown
+    notifyAt?: unknown
+  }
   if (!Number.isInteger(expiresAt)) return false
   const at = expiresAt as number
   if (at <= nowSec || at > nowSec + MAX_WATCH_TTL_SEC) return false
+  if (kind === 'reminder') {
+    // Due in the future, and early enough that the watch still exists to fire it.
+    if (!Number.isInteger(notifyAt)) return false
+    if ((notifyAt as number) <= nowSec || (notifyAt as number) >= at) return false
+  } else if (notifyAt !== undefined) {
+    return false
+  }
   if (typeof messages !== 'object' || messages === null || Array.isArray(messages)) return false
   const entries = Object.entries(messages)
   if (entries.length === 0) return false

@@ -139,6 +139,22 @@ async function setup(opts: {
   return { store, poller, calls, filters: relay.filters, relaySets: relay.relays, removals }
 }
 
+describe('watch-only subscriptions', () => {
+  test('are never put into a relay query', async () => {
+    const { store, poller, filters } = await setup({ subs: [{ inbox: INBOX_A }], events: [] })
+    await store.upsertSub({
+      inboxPub: INBOX_B,
+      filter: { kinds: [GIFT_WRAP_KIND], '#p': [INBOX_B] },
+      push: PUSH,
+      watchOnly: true,
+      createdAt: 0,
+    })
+    await poller.tick()
+    const queried = filters.flatMap((f) => f['#p'])
+    expect(queried).toEqual([INBOX_A])
+  })
+})
+
 describe('poller.tick (fixed lookback window)', () => {
   test('does nothing without subscribers', async () => {
     const { poller, filters } = await setup({ events: [ev('1', INBOX_A)] })

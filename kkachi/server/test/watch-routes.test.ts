@@ -191,6 +191,31 @@ describe('PUT /push/watches/{kind}/{target}', () => {
   })
 })
 
+describe('watch-only subscriptions and reminders', () => {
+  test('PUT /push/subscription stores the watch-only flag', async () => {
+    const res = await call('PUT', '/push/subscription', {
+      body: buildSubscribeReq(signer.inboxPub, PUSH, { watchOnly: true }),
+    })
+    expect(res.status).toBe(200)
+    expect((await store.getSub(signer.inboxPub))?.watchOnly).toBe(true)
+  })
+
+  test('a reminder is created with notifyAt and listed with it', async () => {
+    await subscribe()
+    const nonce = 'e5'.repeat(32)
+    const body = { expiresAt: NOW_SEC + 7200, notifyAt: NOW_SEC + 900, messages: { due: 'tok' } }
+    expect((await call('PUT', `/push/watches/reminder/${nonce}`, { body })).status).toBe(201)
+    const got = await call('GET', `/push/watches/reminder/${nonce}`)
+    expect(await got.json()).toEqual({ kind: 'reminder', target: nonce, expiresAt: NOW_SEC + 7200, notifyAt: NOW_SEC + 900 })
+  })
+
+  test('a reminder without notifyAt is refused', async () => {
+    await subscribe()
+    const body = { expiresAt: NOW_SEC + 7200, messages: { due: 'tok' } }
+    expect((await call('PUT', `/push/watches/reminder/${'e5'.repeat(32)}`, { body })).status).toBe(400)
+  })
+})
+
 describe('reading and deleting watches', () => {
   test('GET lists only the signer\'s watches, with the notified stage and without messages', async () => {
     await subscribe()

@@ -236,3 +236,45 @@ describe('chain watches', () => {
     expect(() => watchPath('funding', 'nope')).toThrow(TypeError)
   })
 })
+
+describe('watch-only subscriptions', () => {
+  test('a subscribe request may be marked watch-only, and only with a boolean', () => {
+    const req = buildSubscribeReq(INBOX, PUSH, { watchOnly: true })
+    expect(req.watchOnly).toBe(true)
+    expect(isSubscribeReq(req)).toBe(true)
+    expect(buildSubscribeReq(INBOX, PUSH).watchOnly).toBeUndefined()
+    expect(isSubscribeReq({ ...buildSubscribeReq(INBOX, PUSH), watchOnly: 'yes' })).toBe(false)
+  })
+})
+
+describe('reminders', () => {
+  const NOW = 1_000_000
+  const NONCE = 'd'.repeat(64)
+
+  test('reminder is a watch kind with a single due stage', () => {
+    expect(isWatchKind('reminder')).toBe(true)
+    expect(WATCH_STAGES.reminder).toEqual(['due'])
+  })
+
+  test('a reminder needs notifyAt inside the watch lifetime', () => {
+    const ok = { expiresAt: NOW + 7200, notifyAt: NOW + 900, messages: { due: 'tok' } }
+    expect(isPutWatchReq('reminder', ok, NOW)).toBe(true)
+    expect(isPutWatchReq('reminder', { ...ok, notifyAt: undefined }, NOW)).toBe(false)
+    // must fire before the watch is deleted
+    expect(isPutWatchReq('reminder', { ...ok, notifyAt: ok.expiresAt }, NOW)).toBe(false)
+    expect(isPutWatchReq('reminder', { ...ok, notifyAt: 1.5 }, NOW)).toBe(false)
+    // not in the past: a reminder that is already due is a client bug
+    expect(isPutWatchReq('reminder', { ...ok, notifyAt: NOW - 1 }, NOW)).toBe(false)
+    // chain stages are not valid for a reminder
+    expect(isPutWatchReq('reminder', { ...ok, messages: { confirmed: 'x' } }, NOW)).toBe(false)
+  })
+
+  test('chain kinds do not take notifyAt', () => {
+    const body = { expiresAt: NOW + 60, notifyAt: NOW + 30, messages: { confirmed: 'x' } }
+    expect(isPutWatchReq('payout', body, NOW)).toBe(false)
+  })
+
+  test('a reminder target is any 64-hex nonce', () => {
+    expect(watchPath('reminder', NONCE)).toBe(`/push/watches/reminder/${NONCE}`)
+  })
+})

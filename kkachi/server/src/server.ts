@@ -147,11 +147,18 @@ export function createRequestHandler(deps: HandlerDeps): (req: Request) => Promi
 
   const WATCH_PATH = /^\/push\/watches\/([^/]+)\/([^/]+)$/
 
-  function watchView(w: { kind: string; target: string; expiresAt: number; lastStage?: string }) {
+  function watchView(w: {
+    kind: string
+    target: string
+    expiresAt: number
+    notifyAt?: number
+    lastStage?: string
+  }) {
     return {
       kind: w.kind,
       target: w.target,
       expiresAt: w.expiresAt,
+      ...(w.notifyAt !== undefined ? { notifyAt: w.notifyAt } : {}),
       ...(w.lastStage ? { stage: w.lastStage } : {}),
     }
   }
@@ -210,6 +217,7 @@ export function createRequestHandler(deps: HandlerDeps): (req: Request) => Promi
       kind,
       target,
       expiresAt: body.expiresAt,
+      ...(body.notifyAt !== undefined ? { notifyAt: body.notifyAt } : {}),
       messages: body.messages,
       createdAt: now(),
     })
@@ -290,6 +298,7 @@ export function createRequestHandler(deps: HandlerDeps): (req: Request) => Promi
         push: body.push,
         relays: body.relays,
         message: body.message,
+        watchOnly: body.watchOnly === true ? true : undefined,
         createdAt: now(),
       })
       return json({ ok: true })

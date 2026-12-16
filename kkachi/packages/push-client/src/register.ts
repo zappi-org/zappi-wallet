@@ -48,6 +48,8 @@ export type SubscribeOptions = RequestOptions & {
    * pass plaintext, or a `hashLabel(salt, text)` token for obfuscation.
    */
   message?: PushMessage
+  /** Own only watches/reminders: the server never polls relays for this inbox. */
+  watchOnly?: boolean
   /** Event kinds to notify on. Server ALLOWED_KINDS whitelist applies. Default [1059]. */
   kinds?: number[]
 }
@@ -206,6 +208,7 @@ export async function putSubscription(
       relays: opts?.relays,
       message: opts?.message,
       kinds: opts?.kinds,
+      watchOnly: opts?.watchOnly,
     }),
   )
   return signedRequest(url, 'PUT', body, () => nip98Header(signer, url, 'PUT', body), opts)

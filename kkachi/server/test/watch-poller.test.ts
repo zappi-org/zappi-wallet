@@ -82,6 +82,79 @@ beforeEach(() => {
   store = createMemoryStore()
 })
 
+describe('reminders', () => {
+  async function seedReminder(notifyAtSec: number, expiresAtSec = notifyAtSec + 3600) {
+    await store.upsertSub({
+      inboxPub: INBOX,
+      filter: { kinds: [1059], '#p': [INBOX] },
+      push: PUSH,
+      createdAt: 1,
+    })
+    await store.upsertWatch({
+      inboxPub: INBOX,
+      kind: 'reminder',
+      target: '4'.repeat(64),
+      expiresAt: expiresAtSec,
+      notifyAt: notifyAtSec,
+      messages: { due: 'tok-r' },
+      createdAt: 1,
+    })
+  }
+
+  test('is not pushed before its time', async () => {
+    const h = harness()
+    await seedReminder(NOW_MS / 1000 + 600)
+    await h.poller(store).tick()
+    expect(h.sent).toEqual([])
+    expect(await store.countWatches()).toBe(1)
+  })
+
+  test('is pushed once when due, then removed', async () => {
+    const h = harness()
+    await seedReminder(NOW_MS / 1000 - 1, NOW_MS / 1000 + 60)
+    const poller = h.poller(store)
+    await poller.tick()
+    await poller.tick()
+    expect(h.sent.map((s) => JSON.parse(s.payload).m)).toEqual(['tok-r'])
+    expect(await store.countWatches()).toBe(0)
+  })
+
+  test('never asks the chain, so it still fires while the chain API is down', async () => {
+    const h = harness({
+      tipHeight: async () => {
+        throw new Error('offline')
+      },
+    })
+    await seedReminder(NOW_MS / 1000 - 1, NOW_MS / 1000 + 60)
+    await h.poller(store).tick()
+    expect(h.sent.length).toBe(1)
+    expect(h.errors).toEqual([])
+  })
+})
+
+describe('watch-only subscriptions', () => {
+  test('are removed once they hold no watches (after a grace period)', async () => {
+    const h = harness()
+    await store.upsertSub({
+      inboxPub: INBOX,
+      filter: { kinds: [1059], '#p': [INBOX] },
+      push: PUSH,
+      watchOnly: true,
+      createdAt: NOW_MS - 20 * 60_000,
+    })
+    await store.upsertSub({
+      inboxPub: INBOX_2,
+      filter: { kinds: [1059], '#p': [INBOX_2] },
+      push: PUSH,
+      watchOnly: true,
+      createdAt: NOW_MS - 60_000,
+    })
+    await h.poller(store).tick()
+    expect(await store.getSub(INBOX)).toBeUndefined()
+    expect(await store.getSub(INBOX_2)).toBeDefined()
+  })
+})
+
 describe('watch poller', () => {
   test('does nothing while the script hash is unseen', async () => {
     const h = harness()

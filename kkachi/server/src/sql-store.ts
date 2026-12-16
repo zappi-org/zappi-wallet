@@ -13,6 +13,7 @@ type SubRow = {
   push: string
   relays: string | null
   message: string | null
+  watch_only: number | null
   created_at: number | string
 }
 
@@ -21,6 +22,7 @@ type WatchRow = {
   kind: string
   target: string
   expires_at: number | string
+  notify_at: number | string | null
   messages: string
   last_stage: string | null
   created_at: number | string
@@ -36,6 +38,7 @@ function rowToWatch(row: WatchRow): StoredWatch {
     createdAt: Number(row.created_at),
   }
   if (row.last_stage) watch.lastStage = row.last_stage as WatchStage
+  if (row.notify_at !== null && row.notify_at !== undefined) watch.notifyAt = Number(row.notify_at)
   return watch
 }
 
@@ -48,6 +51,7 @@ function rowToSub(row: SubRow): StoredSub {
   }
   if (row.relays) sub.relays = JSON.parse(row.relays)
   if (row.message) sub.message = row.message
+  if (row.watch_only) sub.watchOnly = true
   return sub
 }
 
@@ -81,6 +85,16 @@ export async function createSqlStore(driver: SqlDriver): Promise<Store> {
      )`,
   )
   await driver.run(`CREATE INDEX IF NOT EXISTS watches_expires_at ON watches (expires_at)`)
+  try {
+    await driver.run(`ALTER TABLE watches ADD COLUMN notify_at BIGINT`)
+  } catch {
+    // fresh table, or already migrated
+  }
+  try {
+    await driver.run(`ALTER TABLE subscriptions ADD COLUMN watch_only INTEGER`)
+  } catch {
+    // fresh table, or already migrated
+  }
   // Best-effort migration from the earlier event-time column.
   try {
     await driver.run(`ALTER TABLE seen_events RENAME COLUMN created_at TO seen_at`)
@@ -97,13 +111,14 @@ export async function createSqlStore(driver: SqlDriver): Promise<Store> {
   return {
     async upsertSub(sub) {
       await driver.run(
-        `INSERT INTO subscriptions (inbox_pub, filter, push, relays, message, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO subscriptions (inbox_pub, filter, push, relays, message, watch_only, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (inbox_pub) DO UPDATE SET
            filter = excluded.filter,
            push = excluded.push,
            relays = excluded.relays,
            message = excluded.message,
+           watch_only = excluded.watch_only,
            created_at = excluded.created_at`,
         [
           sub.inboxPub,
@@ -111,6 +126,7 @@ export async function createSqlStore(driver: SqlDriver): Promise<Store> {
           JSON.stringify(sub.push),
           sub.relays ? JSON.stringify(sub.relays) : null,
           sub.message ?? null,
+          sub.watchOnly ? 1 : null,
           sub.createdAt,
         ],
       )
@@ -136,16 +152,18 @@ export async function createSqlStore(driver: SqlDriver): Promise<Store> {
 
     async upsertWatch(watch) {
       await driver.run(
-        `INSERT INTO watches (inbox_pub, kind, target, expires_at, messages, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO watches (inbox_pub, kind, target, expires_at, notify_at, messages, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (inbox_pub, kind, target) DO UPDATE SET
            expires_at = excluded.expires_at,
+           notify_at = excluded.notify_at,
            messages = excluded.messages`,
         [
           watch.inboxPub,
           watch.kind,
           watch.target,
           watch.expiresAt,
+          watch.notifyAt ?? null,
           JSON.stringify(watch.messages),
           watch.createdAt,
         ],
@@ -198,6 +216,22 @@ export async function createSqlStore(driver: SqlDriver): Promise<Store> {
         `UPDATE watches SET last_stage = ? WHERE inbox_pub = ? AND kind = ? AND target = ?`,
         [stage, inboxPub, kind, target],
       )
+    },
+
+    async deleteIdleWatchOnlySubs(before) {
+      const row = await driver.get<{ n: number | string }>(
+        `SELECT COUNT(*) AS n FROM subscriptions s
+         WHERE s.watch_only = 1 AND s.created_at < ?
+           AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.inbox_pub = s.inbox_pub)`,
+        [before],
+      )
+      await driver.run(
+        `DELETE FROM subscriptions
+         WHERE watch_only = 1 AND created_at < ?
+           AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.inbox_pub = subscriptions.inbox_pub)`,
+        [before],
+      )
+      return row ? Number(row.n) : 0
     },
 
     async deleteExpiredWatches(nowSec) {

@@ -98,3 +98,19 @@ describe('push-client against the server', () => {
     await expect(putWatch(BASE, signer, 'funding', 'nope', req)).rejects.toThrow(TypeError)
   })
 })
+
+describe('sdk: watch-only subscription and reminder', () => {
+  test('putSubscription carries watchOnly and putWatch carries notifyAt', async () => {
+    const res = await putSubscription(BASE, signer, PUSH, { watchOnly: true })
+    expect(res.status).toBe(200)
+    expect((await store.getSub(signer.inboxPub))?.watchOnly).toBe(true)
+    const nonce = '9'.repeat(64)
+    const put = await putWatch(BASE, signer, 'reminder', nonce, {
+      expiresAt: NOW_SEC + 7200,
+      notifyAt: NOW_SEC + 600,
+      messages: { due: 'tok' },
+    })
+    expect(put.status).toBe(201)
+    expect((await store.getWatch(signer.inboxPub, 'reminder', nonce))?.notifyAt).toBe(NOW_SEC + 600)
+  })
+})

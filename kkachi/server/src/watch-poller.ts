@@ -9,6 +9,7 @@ import { buildPushPayload, type InboxPub } from 'kkachi/protocol'
 import {
   jitter,
   nextNotification,
+  reminderStage,
   observeFromStatus,
   observeFromTxs,
   stageFor,
@@ -17,6 +18,9 @@ import type { Config } from './config.ts'
 import type { ChainClient } from './chain-client.ts'
 import { PushGoneError, type PushSender } from './push-sender.ts'
 import type { Store, StoredSub, StoredWatch } from './store.ts'
+
+/** A watch-only subscription gets this long to register its first watch before it is dropped. */
+const IDLE_SUB_GRACE_MS = 10 * 60_000
 
 /** In-flight chain lookups per tick; keeps the load on the chain API small. */
 const LOOKUP_WORKERS = 4
@@ -57,7 +61,7 @@ export function createWatchPoller(deps: WatchPollerDeps) {
 
   async function handle(
     watch: StoredWatch,
-    tip: number,
+    tip: number | undefined,
     subFor: (inbox: InboxPub) => Promise<StoredSub | undefined>,
     tally: WatchTickResult,
   ): Promise<void> {
@@ -68,11 +72,18 @@ export function createWatchPoller(deps: WatchPollerDeps) {
       return
     }
 
-    const observation =
-      watch.kind === 'funding'
-        ? observeFromTxs(await chain.scripthashTxs(watch.target), tip)
-        : observeFromStatus(await chain.txStatus(watch.target), tip)
-    const note = nextNotification(watch, stageFor(watch.kind, observation))
+    let stage
+    if (watch.kind === 'reminder') {
+      stage = reminderStage(watch.notifyAt ?? Number.POSITIVE_INFINITY, Math.floor(now() / 1000))
+    } else {
+      if (tip === undefined) return
+      const observation =
+        watch.kind === 'funding'
+          ? observeFromTxs(await chain.scripthashTxs(watch.target), tip)
+          : observeFromStatus(await chain.txStatus(watch.target), tip)
+      stage = stageFor(watch.kind, observation)
+    }
+    const note = nextNotification(watch, stage)
     if (!note) return
 
     if (note.message !== undefined) {
@@ -101,16 +112,19 @@ export function createWatchPoller(deps: WatchPollerDeps) {
   async function tick(): Promise<WatchTickResult> {
     const tally: WatchTickResult = { watches: 0, notified: 0, finished: 0 }
     await store.deleteExpiredWatches(Math.floor(now() / 1000))
+    await store.deleteIdleWatchOnlySubs(now() - IDLE_SUB_GRACE_MS)
     const watches = await store.listWatches()
     tally.watches = watches.length
     if (watches.length === 0) return tally
 
-    let tip: number
-    try {
-      tip = await chain.tipHeight()
-    } catch (err) {
-      onError(err)
-      return tally
+    // Reminders never touch the chain, so they still fire when the chain API is down.
+    let tip: number | undefined
+    if (watches.some((w) => w.kind !== 'reminder')) {
+      try {
+        tip = await chain.tipHeight()
+      } catch (err) {
+        onError(err)
+      }
     }
 
     const subs = new Map<InboxPub, Promise<StoredSub | undefined>>()

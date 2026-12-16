@@ -5,7 +5,6 @@
 
 import {
   HTTP_AUTH_KIND,
-  WATCH_STAGES,
   isInboxPub,
   type InboxPub,
   type NostrEvent,
@@ -207,7 +206,7 @@ export function observeFromStatus(status: ChainTxStatus | undefined, tipHeight: 
 
 /** The stage an observation corresponds to for a kind, or null if nothing to report. */
 export function stageFor(kind: WatchKind, observation: ChainObservation): WatchStage | null {
-  if (!observation.seen) return null
+  if (kind === 'reminder' || !observation.seen) return null
   if (observation.confirmations >= 1) return 'confirmed'
   return kind === 'funding' ? 'pending' : null
 }
@@ -222,7 +221,12 @@ export type Notification = {
   final: boolean
 }
 
-const STAGE_ORDER: readonly WatchStage[] = ['pending', 'confirmed']
+const STAGE_ORDER: readonly WatchStage[] = ['pending', 'confirmed', 'due']
+
+/** A reminder is due from `notifyAt` on. */
+export function reminderStage(notifyAt: number, nowSec: number): WatchStage | null {
+  return nowSec >= notifyAt ? 'due' : null
+}
 
 /**
  * What to do when a watch is observed at `stage`: notify each stage at most
@@ -233,7 +237,7 @@ export function nextNotification(watch: WatchState, stage: WatchStage | null): N
   if (stage === null) return null
   const rank = STAGE_ORDER.indexOf(stage)
   if (watch.lastStage !== undefined && rank <= STAGE_ORDER.indexOf(watch.lastStage)) return null
-  const final = stage === WATCH_STAGES.funding[WATCH_STAGES.funding.length - 1]
+  const final = stage === 'confirmed' || stage === 'due'
   const message = watch.messages[stage]
   if (message === undefined && !final) return null
   return { stage, message, final }

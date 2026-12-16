@@ -9,6 +9,7 @@ import {
   nextNotification,
   observeFromStatus,
   observeFromTxs,
+  reminderStage,
   stageFor,
   nextPage,
   pTags,
@@ -216,5 +217,19 @@ describe('nextNotification', () => {
 
   test('no observation means no notification', () => {
     expect(nextNotification({ messages }, null)).toBeNull()
+  })
+})
+
+describe('reminders', () => {
+  test('a reminder is due from its notifyAt on and not before', () => {
+    expect(reminderStage(1000, 999)).toBeNull()
+    expect(reminderStage(1000, 1000)).toBe('due')
+    expect(reminderStage(1000, 5000)).toBe('due')
+  })
+
+  test('due is final and notified once', () => {
+    const watch = { messages: { due: 'tok' } }
+    expect(nextNotification(watch, 'due')).toEqual({ stage: 'due', message: 'tok', final: true })
+    expect(nextNotification({ ...watch, lastStage: 'due' }, 'due')).toBeNull()
   })
 })

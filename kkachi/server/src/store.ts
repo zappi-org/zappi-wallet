@@ -24,6 +24,8 @@ export type StoredSub = {
   relays?: string[]
   /** Client-registered push message; forwarded verbatim on match. */
   message?: PushMessage
+  /** Owns only watches/reminders; the relay poller skips it. */
+  watchOnly?: boolean
   createdAt: number
 }
 
@@ -35,6 +37,8 @@ export type StoredWatch = {
   target: string
   /** Unix seconds. */
   expiresAt: number
+  /** Reminders: unix seconds the push is due. */
+  notifyAt?: number
   /** Opaque per-stage push messages, forwarded verbatim. */
   messages: WatchMessages
   /** Last stage already pushed; a stage is never notified twice. */
@@ -64,6 +68,12 @@ export interface Store {
     target: string,
     stage: WatchStage,
   ): Promise<void>
+  /**
+   * Delete watch-only subscriptions created before `before` (ms) that hold no
+   * watches; returns how many. The age check leaves room between registering the
+   * subscription and its first watch.
+   */
+  deleteIdleWatchOnlySubs(before: number): Promise<number>
   /** Delete watches whose expiry is before `nowSec`; returns how many. */
   deleteExpiredWatches(nowSec: number): Promise<number>
   /** Subset of `ids` not yet recorded as seen. */
@@ -125,6 +135,19 @@ export function createMemoryStore(): Store {
       const key = wkey(inboxPub, kind, target)
       const w = watches.get(key)
       if (w) watches.set(key, { ...w, lastStage: stage })
+    },
+    async deleteIdleWatchOnlySubs(before) {
+      let n = 0
+      for (const [inbox, sub] of subs) {
+        if (!sub.watchOnly || sub.createdAt >= before) continue
+        let holds = false
+        for (const w of watches.values()) if (w.inboxPub === inbox) holds = true
+        if (!holds) {
+          subs.delete(inbox)
+          n += 1
+        }
+      }
+      return n
     },
     async deleteExpiredWatches(nowSec) {
       let n = 0

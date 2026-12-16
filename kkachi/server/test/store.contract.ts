@@ -146,6 +146,40 @@ export function runStoreContract(name: string, makeStore: () => Promise<Store>):
       expect((await store.listWatches(INBOX_B)).length).toBe(1)
     })
 
+    test('a watch-only subscription round-trips and defaults to false', async () => {
+      await store.upsertSub(sub(INBOX_A, { watchOnly: true }))
+      await store.upsertSub(sub(INBOX_B))
+      expect((await store.getSub(INBOX_A))?.watchOnly).toBe(true)
+      expect((await store.getSub(INBOX_B))?.watchOnly).toBeUndefined()
+    })
+
+    test('a reminder watch keeps its notifyAt', async () => {
+      await store.upsertWatch(
+        watch(INBOX_A, { kind: 'reminder', messages: { due: 'tok' }, notifyAt: 500, expiresAt: 900 }),
+      )
+      expect((await store.getWatch(INBOX_A, 'reminder', TARGET_1))?.notifyAt).toBe(500)
+      expect((await store.getWatch(INBOX_A, 'funding', TARGET_1))).toBeUndefined()
+    })
+
+    test('deleteIdleWatchOnlySubs drops old watch-only subscriptions with no watches left', async () => {
+      await store.upsertSub(sub(INBOX_A, { watchOnly: true, createdAt: 10 }))
+      await store.upsertSub(sub(INBOX_B, { watchOnly: true, createdAt: 10 }))
+      await store.upsertWatch(watch(INBOX_B))
+      const normal = ('c'.repeat(64)) as InboxPub
+      await store.upsertSub(sub(normal, { createdAt: 10 }))
+      expect(await store.deleteIdleWatchOnlySubs(100)).toBe(1)
+      expect(await store.getSub(INBOX_A)).toBeUndefined()
+      expect(await store.getSub(INBOX_B)).toBeDefined()
+      // a regular subscription is never touched, even without watches
+      expect(await store.getSub(normal)).toBeDefined()
+    })
+
+    test('deleteIdleWatchOnlySubs leaves a fresh watch-only subscription its grace period', async () => {
+      await store.upsertSub(sub(INBOX_A, { watchOnly: true, createdAt: 95 }))
+      expect(await store.deleteIdleWatchOnlySubs(90)).toBe(0)
+      expect(await store.getSub(INBOX_A)).toBeDefined()
+    })
+
     test('close is safe', async () => {
       await store.close()
       store = await makeStore()
