@@ -1,6 +1,6 @@
 import type { TranslationKey } from '@/i18n'
 import { useCallback, type ElementType } from 'react'
-import { User, Lock, LifeBuoy, ChevronRight, Download, RefreshCw } from 'lucide-react'
+import { User, Lock, LifeBuoy, ChevronRight, Download, RefreshCw, LogOut } from 'lucide-react'
 import { Cog6ToothIcon, WalletIcon } from '@heroicons/react/24/outline'
 import { useTranslation } from 'react-i18next'
 import { useAppStore, type UpdatePhase } from '@/store'
@@ -136,9 +136,18 @@ export function SettingsMainList({
         <p className="text-center mt-4 text-overline font-medium text-foreground-muted/50 uppercase tracking-widest">
           {t('settings.version', { version: appBuildInfo.displayVersion })}
         </p>
-        <Button variant="destructive" size="lg" onClick={onOpenLogout} className="w-full mt-8">
-          {t('settings.logout')}
-        </Button>
+        {/* A row, not a filled red button: the glass nav bar tints whatever scrolls behind it. */}
+        <div className="mt-6 border-t border-border">
+          <button
+            type="button"
+            onClick={onOpenLogout}
+            data-testid={TEST_IDS.settings.logout}
+            className="w-full flex items-center gap-3.5 px-1 py-4 text-left text-body font-semibold text-accent-danger active:opacity-70 transition-opacity"
+          >
+            <LogOut className="w-[22px] h-[22px] shrink-0" strokeWidth={1.8} />
+            {t('settings.logout')}
+          </button>
+        </div>
       </div>
     </div>
   )

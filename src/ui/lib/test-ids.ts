@@ -31,6 +31,7 @@ export const TEST_IDS = {
     categoryRow: 'settings-category-row',
     /** Row inside a category detail page; the page key (`my-address`, …) is data-item-id. */
     pageRow: 'settings-page-row',
+    logout: 'settings-logout',
   },
   myAddress: {
     /** The live alias text (`<name>@<domain>`) — read it, never click it. */

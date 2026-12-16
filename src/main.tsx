@@ -65,6 +65,10 @@ if (!checkStorageAvailability()) {
   void import('./dev/more-entry-preview').then(({ mountMoreEntryPreview }) =>
     mountMoreEntryPreview(document.getElementById('root')!),
   )
+} else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'more-screen') {
+  void import('./dev/more-screen-preview').then(({ mountMoreScreenPreview }) =>
+    mountMoreScreenPreview(document.getElementById('root')!),
+  )
 } else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'home-banner') {
   void import('./dev/home-banner-preview').then(({ mountHomeBannerPreview }) =>
     mountHomeBannerPreview(document.getElementById('root')!),
