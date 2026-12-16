@@ -1,6 +1,11 @@
 {
   "name": "zappi-wallet",
   "private": true,
+  "workspaces": [
+    ".",
+    "kkachi/server",
+    "kkachi/packages/*"
+  ],
   "version": "0.4.4",
   "type": "module",
   "scripts": {

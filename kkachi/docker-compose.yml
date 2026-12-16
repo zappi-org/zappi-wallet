@@ -15,7 +15,9 @@ services:
     restart: unless-stopped
 
   server:
-    build: .
+    build:
+      context: ..
+      dockerfile: kkachi/Dockerfile
     image: kkachi-server
     ports:
       - "${HOST_PORT:-8787}:${PORT:-8787}"
