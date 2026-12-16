@@ -1,0 +1,43 @@
+name: kkachi CI
+
+# Server and SDK checks, only when something kkachi depends on changes. The app's
+# own CI (ci.yml) still runs on every PR.
+
+on:
+  pull_request:
+    paths:
+      - 'kkachi/**'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/kkachi-ci.yml'
+      - '.github/workflows/deploy-kkachi.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'kkachi/**'
+      - 'package.json'
+      - 'bun.lock'
+      - '.github/workflows/kkachi-ci.yml'
+      - '.github/workflows/deploy-kkachi.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Typecheck
+        working-directory: kkachi
+        run: bunx tsc --noEmit
+      - name: Tests
+        working-directory: kkachi
+        run: bun test
+      # The deploy image must build from the repository root.
+      - name: Docker image builds
+        run: docker build -f kkachi/Dockerfile -t kkachi-server .

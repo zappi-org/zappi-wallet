@@ -1,0 +1,76 @@
+name: Deploy kkachi
+
+# staging: every merge to main that touches kkachi (or by hand).
+# production: by hand only, never automatic. Pick the ref to ship, normally a
+# kkachi-server release tag.
+#
+# One Fly app per environment, each with its own VAPID keys and secrets (set with
+# `fly secrets set -a <app>`), so a staging subscription can never be pushed by
+# production. Each GitHub environment holds that app's own FLY_API_TOKEN
+# (`fly tokens create deploy -a <app>`).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'kkachi/**'
+      - 'package.json'
+      - 'bun.lock'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Where to deploy'
+        type: choice
+        options: [staging, production]
+        default: staging
+      ref:
+        description: 'Commit SHA, branch or tag to deploy'
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: kkachi-${{ inputs.environment || 'staging' }}
+      url: ${{ (inputs.environment || 'staging') == 'production' && 'https://push.zappi.space' || 'https://push-staging.zappi.space' }}
+    concurrency:
+      group: deploy-kkachi-${{ inputs.environment || 'staging' }}
+      cancel-in-progress: false
+    env:
+      FLY_APP: ${{ (inputs.environment || 'staging') == 'production' && 'zappi-kkachi' || 'zappi-kkachi-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Tests
+        working-directory: kkachi
+        run: bun test
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy
+        run: >-
+          flyctl deploy
+          --config kkachi/fly.toml
+          --dockerfile kkachi/Dockerfile
+          --app "$FLY_APP"
+          --remote-only
+          .
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Health check
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -fsS "https://$FLY_APP.fly.dev/healthz" && exit 0
+            sleep 10
+          done
+          exit 1
