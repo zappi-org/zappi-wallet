@@ -51,6 +51,11 @@ export interface SwapOutStartResult {
   sendAmount: number
   receiveAmount: number
   deadline: SwapOutDeadline
+  /**
+   * Opaque 64-hex identifier a chain watcher can use to see the provider's
+   * funding appear, without the app being open.
+   */
+  fundingTarget: string
 }
 
 export interface SwapOutProgress {

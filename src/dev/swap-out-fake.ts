@@ -159,6 +159,7 @@ export function createFakeSwapOut(scenario: Scenario, speedMs: number): SwapOutU
         sendAmount: quote.sendAmount,
         receiveAmount: quote.receiveAmount,
         ...timelineAt(scenario, 0),
+        fundingTarget: null,
         deadline: { blockHeight: 300, estimatedAt: now + 8 * 3_600_000 },
         createdAt: now,
         updatedAt: now,

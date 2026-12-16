@@ -53,6 +53,7 @@ function payout(patch: Partial<SwapOutView>): SwapOutView {
     payoutTxId: null,
     fundingTxId: null,
     fundingConfirmations: null,
+    fundingTarget: null,
     dispatchedAt: null,
     failureReason: null,
     hasOpenPayments: false,

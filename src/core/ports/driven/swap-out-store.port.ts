@@ -32,6 +32,8 @@ export interface SwapOutRecord {
   payoutTxId: string | null
   fundingTxId?: string | null
   fundingConfirmations?: number | null
+  /** Chain-watch identifier of the provider's funding output (see the provider port). */
+  fundingTarget?: string
   /** The fee parts quoted when the payout started. Missing on payouts saved before they were kept. */
   fees?: { service: number; network: number; sweep: number }
   /** Fee of the latest payout transaction, once built. */

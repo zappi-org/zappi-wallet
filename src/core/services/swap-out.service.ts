@@ -248,6 +248,7 @@ export class SwapOutService implements SwapOutUseCase {
       })),
       payoutTxId: null,
       fees: { service: quote.serviceFee, network: quote.networkFee, sweep: quote.sweepFee },
+      fundingTarget: started.fundingTarget,
       failureReason: null,
       publishedAt: null,
       deadline: started.deadline,
@@ -852,6 +853,7 @@ export class SwapOutService implements SwapOutUseCase {
       payoutTxId: record.payoutTxId,
       fundingTxId: record.fundingTxId ?? null,
       fundingConfirmations: record.fundingConfirmations ?? null,
+      fundingTarget: record.fundingTarget ?? null,
       dispatchedAt: record.dispatchedAt ?? null,
       failureReason: record.failureReason,
       hasOpenPayments: record.payments.some((payment) =>

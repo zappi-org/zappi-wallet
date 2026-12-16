@@ -103,6 +103,19 @@ export function payoutScriptAddress(script: Uint8Array, network: PayoutNetwork):
   })
 }
 
+/**
+ * Identifier a chain watcher uses to see the provider fund this payout: the
+ * plain (not byte-reversed) sha256 of the lockup output script, the key Esplora
+ * indexes outputs by. The lockup is a witness-script-hash output, so its
+ * script is `OP_0 <sha256(redeemScript)>`.
+ */
+export function payoutFundingTarget(script: Uint8Array): string {
+  const outputScript = new Uint8Array(34)
+  outputScript[1] = 0x20
+  outputScript.set(sha256(script), 2)
+  return bytesToHex(sha256(outputScript))
+}
+
 export interface VerifyServerPayoutScriptParams {
   script: Uint8Array
   expectedPaymentHash: Uint8Array

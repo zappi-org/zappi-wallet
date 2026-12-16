@@ -96,6 +96,7 @@ function makeStartResult(patch: Partial<SwapOutStartResult> = {}): SwapOutStartR
     sendAmount: 100000,
     receiveAmount: 99000,
     deadline: { blockHeight: 209, estimatedAt: NOW + 4800000 },
+    fundingTarget: 'f'.repeat(64),
     ...patch,
   }
 }
@@ -513,6 +514,16 @@ describe('swap-out service start', () => {
     expect(pending).toHaveLength(2)
     pending[0].resolve({ secret: 'aa' })
     pending[1].reject(new Error('aborted'))
+    await flush()
+  })
+
+  it('keeps the provider funding target on the record and the view', async () => {
+    const { service, store, pending } = setup()
+    const started = await quoteAndStart(service)
+    expect(store.records.get('id-2')?.fundingTarget).toBe('f'.repeat(64))
+    expect(started.ok && started.value.fundingTarget).toBe('f'.repeat(64))
+    pending[0].reject(new Error('x'))
+    pending[1].reject(new Error('x'))
     await flush()
   })
 

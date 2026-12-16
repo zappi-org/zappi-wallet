@@ -3,15 +3,17 @@ import { describe, expect, it } from 'vitest'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { ripemd160 } from '@noble/hashes/legacy.js'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { Address, OutScript } from '@scure/btc-signer'
 import {
   buildPayoutScript,
   MAX_LOCKTIME_DELTA,
   MIN_LOCKTIME_DELTA,
   parsePayoutScript,
+  payoutFundingTarget,
   payoutScriptAddress,
   verifyServerPayoutScript,
 } from '@/adapters/swap-out/electrum/payout-script'
-import type { PayoutNetwork } from '@/adapters/swap-out/electrum/network'
+import { payoutNetworkParams, type PayoutNetwork } from '@/adapters/swap-out/electrum/network'
 
 interface ScriptVector {
   network: PayoutNetwork
@@ -32,6 +34,20 @@ interface Vectors {
 const vectors: Vectors = JSON.parse(
   readFileSync('src/__tests__/fixtures/swap-out/vectors.json', 'utf8'),
 )
+
+describe('payout funding target', () => {
+  it.each(vectors.swap_scripts)(
+    'is the sha256 of the lockup output script for $network locktime $locktime',
+    (vector) => {
+      const script = hexToBytes(vector.redeem_script)
+      const outputScript = OutScript.encode(
+        Address(payoutNetworkParams(vector.network)).decode(vector.lockup_address),
+      )
+      // Esplora keys outputs by the plain (not byte-reversed) hash of the script.
+      expect(payoutFundingTarget(script)).toBe(bytesToHex(sha256(outputScript)))
+    },
+  )
+})
 
 describe('payout script', () => {
   it.each(vectors.swap_scripts)(

@@ -20,6 +20,7 @@ const payout: SwapOutView = {
   payoutTxId: 'tx-1',
   fundingTxId: null,
   fundingConfirmations: null,
+  fundingTarget: null,
   dispatchedAt: null,
   failureReason: null,
   hasOpenPayments: true,

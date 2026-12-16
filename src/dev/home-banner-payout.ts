@@ -16,6 +16,7 @@ export function previewPayout(state: BannerState): SwapOutView {
     receiveAmount: 49000,
     fundingTxId: null,
     fundingConfirmations: null,
+    fundingTarget: null,
     dispatchedAt: null,
     ...outcome(state),
     hasOpenPayments: false,

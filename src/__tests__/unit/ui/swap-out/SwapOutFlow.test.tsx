@@ -133,6 +133,7 @@ function makePayout(): SwapOutView {
     payoutTxId: null,
     fundingTxId: null,
     fundingConfirmations: null,
+    fundingTarget: null,
     dispatchedAt: null,
     failureReason: null,
     hasOpenPayments: true,
