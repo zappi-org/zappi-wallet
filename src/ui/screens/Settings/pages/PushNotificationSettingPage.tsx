@@ -5,9 +5,13 @@ import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { DEFAULT_RELAYS } from '@/core/constants'
 import { Switch } from '@/ui/components/common/Switch'
 import { Button } from '@/ui/components/common/Button'
+import { cn } from '@/ui/lib/utils'
+import type { SwapPushMode } from '@/core/types/wallet'
 import { SettingsDetailPage } from '../components/SettingsDetailPage'
 import type { PushDevToolsAdapter } from '@/adapters/runtime/push-dev-tools.adapter'
 import { PUSH_LABEL_TITLE, PUSH_LABEL_ZAPPI_NIP_17, type PushDevOptions } from '@/adapters/runtime/web-push.adapter'
+
+const SWAP_PUSH_MODES: readonly SwapPushMode[] = ['off', 'reminder', 'chain']
 
 interface PushNotificationSettingPageProps {
   onBack: () => void
@@ -26,7 +30,7 @@ export function PushNotificationSettingPage({
   const relays = useAppStore((s) => s.settings.relays)
   const enabled = useAppStore((s) => s.settings.pushNotificationsEnabled ?? false)
   const hideInForeground = useAppStore((s) => s.settings.hideNotificationInForeground ?? true)
-  const swapPush = useAppStore((s) => s.settings.swapPushEnabled ?? false)
+  const swapPushMode = useAppStore((s) => s.settings.swapPushMode ?? 'off')
   const addToast = useAppStore((s) => s.addToast)
 
   const [busy, setBusy] = useState(false)
@@ -118,19 +122,38 @@ export function PushNotificationSettingPage({
         />
       </div>
 
-      <div className="px-5 py-4 flex items-center justify-between border-b border-border">
-        <div className="flex-1 mr-3">
-          <p className="text-body font-medium">{t('settings.swapPushNotifications')}</p>
-          <p className="text-caption text-foreground-muted mt-0.5">
-            {t('settings.swapPushNotificationsDescription')}
-          </p>
-        </div>
-        <Switch
-          checked={swapPush}
-          disabled={!supported || !enabled}
-          label={t('settings.swapPushNotifications')}
-          onChange={(next) => void saveSettings({ swapPushEnabled: next })}
-        />
+      <div
+        role="radiogroup"
+        aria-label={t('settings.swapPushNotifications')}
+        className="px-5 py-4 border-b border-border"
+      >
+        <p className="text-body font-medium">{t('settings.swapPushNotifications')}</p>
+        <p className="text-caption text-foreground-muted mt-0.5 mb-2">
+          {t('settings.swapPushNotificationsDescription')}
+        </p>
+        {SWAP_PUSH_MODES.map((mode) => {
+          const selected = swapPushMode === mode
+          return (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              disabled={!supported || !enabled}
+              onClick={() => void saveSettings({ swapPushMode: mode })}
+              className={cn(
+                'w-full text-left rounded-xl border px-3 py-2.5 mt-2 transition-colors',
+                selected ? 'border-brand bg-brand/5' : 'border-border',
+                (!supported || !enabled) && 'opacity-50 cursor-not-allowed',
+              )}
+            >
+              <span className="text-body font-medium">{t(`settings.swapPushMode.${mode}`)}</span>
+              <span className="block text-caption text-foreground-muted mt-0.5">
+                {t(`settings.swapPushMode.${mode}Description`)}
+              </span>
+            </button>
+          )
+        })}
       </div>
 
       <p className="px-5 py-3 text-caption text-foreground-muted border-b border-border">

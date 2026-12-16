@@ -4,6 +4,8 @@ import type { TransactionIntent } from '@/core/domain/transaction'
 /**
  * Cashu proof (inlined from cashu-ts to keep the domain pure)
  */
+export type SwapPushMode = 'off' | 'reminder' | 'chain'
+
 export interface Proof {
   id: string
   amount: number
@@ -232,8 +234,11 @@ export interface WalletSettings {
   pushNotificationsEnabled?: boolean
   /** Suppress push notifications while the app is in the foreground (default: true) */
   hideNotificationInForeground?: boolean
-  /** Push alerts while an on-chain swap progresses; the push server then sees the swap's chain data (default: false) */
-  swapPushEnabled?: boolean
+  /**
+   * Push alerts for an on-chain swap while the app is closed (default: 'off').
+   * 'reminder' tells the server only due times; 'chain' also lets it watch the swap's chain data.
+   */
+  swapPushMode?: SwapPushMode
 }
 
 /**

@@ -419,7 +419,23 @@ export default {
     hideNotificationInForeground: 'Hide notifications while using the app',
     hideNotificationInForegroundDescription: 'Only show push notifications when the app is in the background',
     swapPushNotifications: 'Swap progress alerts',
-    swapPushNotificationsDescription: 'Get notified as an on-chain swap progresses, even when the app is closed. The notification server can see that swap\'s address and amount.',
+    swapPushNotificationsDescription: 'Choose how a swap is announced while the app is closed. What the notification server learns grows with each level.',
+
+    swapPushMode: {
+
+      off: 'Off',
+
+      offDescription: 'Nothing about swaps is sent to the server. No alerts.',
+
+      reminder: 'Reminders only',
+
+      reminderDescription: 'Only the times to notify are sent. No chain data such as addresses or amounts.',
+
+      chain: 'Progress alerts',
+
+      chainDescription: 'Reminders plus alerts when the deposit and payout reach the network and confirm. The server can look up that swap\'s address and amount. Each swap uses a throwaway key, but the server can tell it is the same device.',
+
+    },
     pushNotificationsRelayNote: 'Push subscriptions follow your relay settings',
 
     // Descriptions
@@ -431,6 +447,8 @@ export default {
     swapFundingSeen: 'Swap funds reached the network',
     swapFundingConfirmed: 'Swap funds are confirmed. Open the app to receive them.',
     swapPayoutConfirmed: 'On-chain swap complete',
+    swapReminderStart: 'Time to check on your swap',
+    swapReminderDeadline: 'Your swap deadline is close. Open the app to check.',
   },
 
   // Add Mint Screen

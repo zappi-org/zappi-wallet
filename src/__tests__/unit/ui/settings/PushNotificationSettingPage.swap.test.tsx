@@ -22,26 +22,34 @@ function setSettings(patch: Record<string, unknown>) {
   useAppStore.setState((state) => ({ settings: { ...state.settings, ...patch } }))
 }
 
-describe('swap alerts toggle', () => {
-  beforeEach(() => setSettings({ pushNotificationsEnabled: false, swapPushEnabled: false }))
+describe('swap alerts level', () => {
+  beforeEach(() => setSettings({ pushNotificationsEnabled: false, swapPushMode: 'off' }))
+
+  const radio = (mode: string) => screen.getByRole('radio', { name: new RegExp(`settings.swapPushMode.${mode}(?!Description)`) })
+
+  it('offers off, reminders only and progress alerts, off by default', () => {
+    renderPage()
+    expect(radio('off')).toHaveAttribute('aria-checked', 'true')
+    expect(radio('reminder')).toHaveAttribute('aria-checked', 'false')
+    expect(radio('chain')).toHaveAttribute('aria-checked', 'false')
+  })
 
   it('is unavailable until push notifications are on', () => {
     renderPage()
-    expect(screen.getByRole('switch', { name: 'settings.swapPushNotifications' })).toBeDisabled()
+    for (const mode of ['off', 'reminder', 'chain']) expect(radio(mode)).toBeDisabled()
   })
 
-  it('warns what the notification server can see', () => {
+  it('says what the notification server learns at the chain level', () => {
     renderPage()
-    expect(screen.getByText('settings.swapPushNotificationsDescription')).toBeInTheDocument()
+    expect(screen.getByText('settings.swapPushMode.chainDescription')).toBeInTheDocument()
+    expect(screen.getByText('settings.swapPushMode.reminderDescription')).toBeInTheDocument()
   })
 
-  it('saves the choice once push notifications are on', () => {
+  it.each(['reminder', 'chain'] as const)('saves the %s choice once push notifications are on', (mode) => {
     setSettings({ pushNotificationsEnabled: true })
     const save = renderPage()
-    const toggle = screen.getByRole('switch', { name: 'settings.swapPushNotifications' })
-    expect(toggle).toBeEnabled()
-    expect(toggle).toHaveAttribute('aria-checked', 'false')
-    fireEvent.click(toggle)
-    expect(save).toHaveBeenCalledWith({ swapPushEnabled: true })
+    expect(radio(mode)).toBeEnabled()
+    fireEvent.click(radio(mode))
+    expect(save).toHaveBeenCalledWith({ swapPushMode: mode })
   })
 })

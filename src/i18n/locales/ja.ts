@@ -415,7 +415,23 @@ export default {
     hideNotificationInForeground: 'アプリ使用中は通知を非表示',
     hideNotificationInForegroundDescription: 'アプリを開いている間はプッシュ通知を表示しません',
     swapPushNotifications: 'スワップ進行の通知',
-    swapPushNotificationsDescription: 'オンチェーンスワップの進行を、アプリを閉じていても通知します。オンにすると、通知サーバーがそのスワップのアドレスと金額を確認できます。',
+    swapPushNotificationsDescription: 'アプリを閉じている間のスワップ通知を選びます。段階ごとに通知サーバーへ預ける情報が変わります。',
+
+    swapPushMode: {
+
+      off: 'オフ',
+
+      offDescription: 'スワップの情報をサーバーに送りません。通知もありません。',
+
+      reminder: 'リマインドのみ',
+
+      reminderDescription: '通知する時刻だけをサーバーに送ります。アドレスや金額などのチェーン情報は送りません。',
+
+      chain: '進行通知',
+
+      chainDescription: 'リマインドに加え、入金と出金がネットワークに載った時と確定した時に通知します。サーバーはそのスワップのアドレスと金額を調べられます。スワップごとに一時キーを使いますが、同じ端末であることはサーバーに分かります。',
+
+    },
     pushNotificationsRelayNote: '購読リレーはユーザーのリレー設定に従います',
 
     // Descriptions
@@ -427,6 +443,8 @@ export default {
     swapFundingSeen: 'スワップの資金がネットワークに載りました',
     swapFundingConfirmed: 'スワップの資金が確定しました。アプリを開いて受け取ってください',
     swapPayoutConfirmed: 'オンチェーンスワップが完了しました',
+    swapReminderStart: 'スワップを確認するタイミングです',
+    swapReminderDeadline: 'スワップの期限が近づいています。アプリを開いて確認してください',
   },
 
   // Add Mint Screen

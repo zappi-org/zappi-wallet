@@ -35,7 +35,7 @@ function harness(opts: { permission?: PushPermission; putStatuses?: number[]; co
     options: { applicationServerKey: null },
   }
   const pushManager = {
-    getSubscription: vi.fn().mockResolvedValue(null),
+    getSubscription: vi.fn().mockResolvedValue(subscription),
     subscribe: vi.fn().mockResolvedValue(subscription),
   }
   const browser: PushBrowser = {
@@ -51,7 +51,12 @@ function harness(opts: { permission?: PushPermission; putStatuses?: number[]; co
     parsePushMaterial: vi.fn(async (value: unknown) => value as PushMaterial),
     getSubscription: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
     putWatch: vi.fn(async () => new Response('{}', { status: statuses.shift() ?? 201 })),
-    deleteWatch: vi.fn().mockResolvedValue(new Response(null, { status: 204 })),
+    putWatchOnlySubscription: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
+    deleteSubscription: vi.fn().mockResolvedValue(new Response(null, { status: 204 })),
+    deriveWatchSigner: vi.fn(async (_seed: Uint8Array, scope: string) => ({
+      inboxPub: scope as never,
+      secretKey: new Uint8Array(32),
+    })),
   }
   const labelToken = vi.fn(async (_seed: Uint8Array, label: string) => `tok:${label}`)
   const storeLabel = vi.fn().mockResolvedValue(undefined)
@@ -65,7 +70,7 @@ function harness(opts: { permission?: PushPermission; putStatuses?: number[]; co
     persistIntent: vi.fn().mockResolvedValue(undefined),
     readIntent: vi.fn().mockResolvedValue(null),
   })
-  return { adapter, sdk, storeLabel, labelToken }
+  return { adapter, sdk, storeLabel, labelToken, pushManager }
 }
 
 describe('WebPushAdapter chain watches', () => {
@@ -76,7 +81,7 @@ describe('WebPushAdapter chain watches', () => {
     expect(storeLabel).toHaveBeenCalledWith('tok:SWAP_FUNDING_CONFIRMED', 'confirmed', { tag: 'zappi-swap' })
     expect(sdk.putWatch).toHaveBeenCalledWith(
       CONFIG.serverUrl,
-      expect.objectContaining({ inboxPub: expect.any(String) }),
+      expect.objectContaining({ inboxPub: `watch:funding:${TARGET}` }),
       'funding',
       TARGET,
       { expiresAt: 1_900_000_000, messages: { pending: 'tok:SWAP_FUNDING_PENDING', confirmed: 'tok:SWAP_FUNDING_CONFIRMED' } },
@@ -91,11 +96,22 @@ describe('WebPushAdapter chain watches', () => {
     }
   })
 
-  it('re-registers the subscription once and retries when the server has none (409)', async () => {
+  it('signs with a throwaway key per watch, never the wallet key', async () => {
+    const { adapter, sdk } = harness()
+    await adapter.watchChain(SPEC)
+    await adapter.watchChain({ ...SPEC, kind: 'payout', target: 'cd'.repeat(32), stages: { confirmed: SPEC.stages.confirmed! } })
+    const signers = (sdk.putWatch as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1].inboxPub)
+    expect(new Set(signers).size).toBe(2)
+    expect(sdk.subscribe).not.toHaveBeenCalled()
+    expect(sdk.putWatchOnlySubscription).not.toHaveBeenCalled()
+  })
+
+  it('creates the watch-only inbox once and retries when the server has none (409)', async () => {
     const { adapter, sdk } = harness({ putStatuses: [409, 201] })
     expect(await adapter.watchChain(SPEC)).toBe(true)
-    expect(sdk.subscribe).toHaveBeenCalledTimes(1)
+    expect(sdk.putWatchOnlySubscription).toHaveBeenCalledTimes(1)
     expect(sdk.putWatch).toHaveBeenCalledTimes(2)
+    expect(sdk.subscribe).not.toHaveBeenCalled()
   })
 
   it('gives up after a second refusal instead of looping', async () => {
@@ -104,17 +120,46 @@ describe('WebPushAdapter chain watches', () => {
     expect(sdk.putWatch).toHaveBeenCalledTimes(2)
   })
 
+  it('is not watching without a browser push subscription', async () => {
+    const { adapter, sdk, pushManager } = harness()
+    pushManager.getSubscription.mockResolvedValue(null)
+    expect(await adapter.watchChain(SPEC)).toBe(false)
+    expect(sdk.putWatch).not.toHaveBeenCalled()
+  })
+
+  it('sends a reminder with its due time and no chain data', async () => {
+    const { adapter, sdk } = harness()
+    const nonce = 'ee'.repeat(32)
+    await adapter.watchChain({
+      kind: 'reminder',
+      target: nonce,
+      expiresAt: 1_900_000_000,
+      notifyAt: 1_899_999_000,
+      stages: { due: { label: 'SWAP_REMINDER', title: 'check your swap', tag: 'zappi-swap' } },
+    })
+    expect(sdk.putWatch).toHaveBeenCalledWith(
+      CONFIG.serverUrl,
+      expect.anything(),
+      'reminder',
+      nonce,
+      { expiresAt: 1_900_000_000, notifyAt: 1_899_999_000, messages: { due: 'tok:SWAP_REMINDER' } },
+    )
+  })
+
   it('reports false when the request throws, never rejects', async () => {
     const { adapter, sdk } = harness()
     ;(sdk.putWatch as ReturnType<typeof vi.fn>).mockRejectedValue(new TypeError('Load failed'))
     await expect(adapter.watchChain(SPEC)).resolves.toBe(false)
   })
 
-  it('unwatches best effort', async () => {
+  it('unwatches by removing that watch\'s throwaway inbox, best effort', async () => {
     const { adapter, sdk } = harness()
     await adapter.unwatchChain('funding', TARGET)
-    expect(sdk.deleteWatch).toHaveBeenCalledTimes(1)
-    ;(sdk.deleteWatch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('offline'))
+    expect(sdk.deleteSubscription).toHaveBeenCalledWith(
+      CONFIG.serverUrl,
+      expect.objectContaining({ inboxPub: `watch:funding:${TARGET}` }),
+    )
+    ;(sdk.deleteSubscription as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('offline'))
     await expect(adapter.unwatchChain('funding', TARGET)).resolves.toBeUndefined()
   })
 })

@@ -370,7 +370,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     eventBus,
     swapOut: swapOut.service,
     push: pushNotifications,
-    t: (key) => i18n.t(key),
+    t: (key) => i18n.t(key as string, { defaultValue: key }),
     ...swapPushSettings(),
   });
 

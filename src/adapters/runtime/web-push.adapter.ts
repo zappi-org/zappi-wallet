@@ -50,6 +50,8 @@ export interface ChainWatchSpec {
   target: string
   /** Unix seconds. */
   expiresAt: number
+  /** Reminders only: unix seconds the push is due (the target is then just a nonce). */
+  notifyAt?: number
   stages: Partial<Record<WatchStage, ChainWatchStageSpec>>
 }
 
@@ -138,14 +140,19 @@ export interface PushSdk {
   parsePushMaterial(value: unknown): Promise<PushMaterial | null>
   /** Server-side subscription read-back (dev diagnostics). */
   getSubscription(baseUrl: string, signer: InboxSigner): Promise<Response>
+  /** A throwaway inbox that only owns watches (the server never polls relays for it). */
+  putWatchOnlySubscription(baseUrl: string, signer: InboxSigner, push: PushMaterial): Promise<Response>
+  /** Removes the throwaway inbox and every watch it owns. */
+  deleteSubscription(baseUrl: string, signer: InboxSigner): Promise<Response>
   putWatch(
     baseUrl: string,
     signer: InboxSigner,
     kind: WatchKind,
     target: string,
-    req: { expiresAt: number; messages: Partial<Record<WatchStage, string>> },
+    req: { expiresAt: number; notifyAt?: number; messages: Partial<Record<WatchStage, string>> },
   ): Promise<Response>
-  deleteWatch(baseUrl: string, signer: InboxSigner, kind: WatchKind, target: string): Promise<Response>
+  /** Throwaway signer for one watch: derived from the wallet seed, unrelated to the npub. */
+  deriveWatchSigner(seed: Uint8Array, scope: string): Promise<InboxSigner>
 }
 
 export interface WebPushAdapterDeps {
@@ -207,15 +214,27 @@ function createSdk(): PushSdk {
       const { getSubscription } = await import('kkachi/register')
       return getSubscription(baseUrl, signer)
     },
+    async putWatchOnlySubscription(baseUrl, signer, push) {
+      const { putSubscription } = await import('kkachi/register')
+      return putSubscription(baseUrl, signer, push, { watchOnly: true, kinds: [PUSH_KIND_NIP_1059] })
+    },
+    async deleteSubscription(baseUrl, signer) {
+      const { deleteSubscription } = await import('kkachi/register')
+      return deleteSubscription(baseUrl, signer)
+    },
     async putWatch(baseUrl, signer, kind, target, req) {
       const { putWatch } = await import('kkachi/register')
       return putWatch(baseUrl, signer, kind, target, req)
     },
-    async deleteWatch(baseUrl, signer, kind, target) {
-      const { deleteWatch } = await import('kkachi/register')
-      return deleteWatch(baseUrl, signer, kind, target)
+    async deriveWatchSigner(seed, scope) {
+      const { createInboxSigner } = await import('kkachi/register')
+      return createInboxSigner(seed, scope)
     },
   }
+}
+
+function watchScope(kind: WatchKind, target: string): string {
+  return `watch:${kind}:${target}`
 }
 
 /** The SDK only needs the `{ inboxPub, secretKey }` shape, so no library change is required. */
@@ -325,6 +344,7 @@ async function defaultReadIntent(): Promise<PushDevOptions | null> {
 export class WebPushAdapter {
   private readonly config: KkachiConfig | null
   private readonly signer: InboxSigner
+  private readonly identitySecretKey: Uint8Array
   private readonly browser: PushBrowser
   private readonly sdk: PushSdk
   private readonly labelToken: (seed: Uint8Array, label: string) => Promise<string>
@@ -336,6 +356,7 @@ export class WebPushAdapter {
 
   constructor(deps: WebPushAdapterDeps) {
     this.config = deps.config
+    this.identitySecretKey = deps.identitySecretKey
     this.signer = createIdentitySigner(deps.identitySecretKey)
     this.browser = deps.browser ?? createBrowserPush()
     this.sdk = deps.sdk ?? createSdk()
@@ -401,28 +422,39 @@ export class WebPushAdapter {
   }
 
   /**
-   * Ask the server to push when a chain target reaches a stage, even with the
-   * app closed. Needs permission and a registered subscription (the push
-   * endpoint lives there). Never throws; false means "not watching".
+   * Ask the server to push when a chain target reaches a stage (or a reminder
+   * falls due), even with the app closed. Each watch is owned by its own
+   * throwaway key derived from the wallet seed, so the server never sees the
+   * wallet's npub for it and cannot link two watches to each other. Needs
+   * permission and an existing push subscription (the endpoint comes from the
+   * browser). Never throws; false means "not watching".
    */
   async watchChain(spec: ChainWatchSpec): Promise<boolean> {
     const config = this.config
     if (!config || !this.supported || this.browser.permission() !== 'granted') return false
     try {
+      const push = await this.currentPushMaterial()
+      if (!push) return false
+      const signer = await this.sdk.deriveWatchSigner(this.identitySecretKey, watchScope(spec.kind, spec.target))
       const messages: Partial<Record<WatchStage, string>> = {}
       for (const [stage, detail] of Object.entries(spec.stages) as [WatchStage, ChainWatchStageSpec][]) {
         // Same per-seed HKDF salting as the subscription message; the SW maps
         // the token back to this title (and tag) from its label store.
-        const token = await this.labelToken(this.signer.secretKey, detail.label)
+        const token = await this.labelToken(this.identitySecretKey, detail.label)
         await this.storeLabel(token, detail.title, { tag: detail.tag })
         messages[stage] = token
       }
-      const req = { expiresAt: spec.expiresAt, messages }
-      const put = () => this.sdk.putWatch(config.serverUrl, this.signer, spec.kind, spec.target, req)
+      const req = {
+        expiresAt: spec.expiresAt,
+        ...(spec.notifyAt !== undefined ? { notifyAt: spec.notifyAt } : {}),
+        messages,
+      }
+      const put = () => this.sdk.putWatch(config.serverUrl, signer, spec.kind, spec.target, req)
       let response = await put()
       if (response.status === 409) {
-        // The server has no subscription for us (or lost it): register again once.
-        await this.sync()
+        // No inbox for this throwaway key yet (or the server lost it): create it, retry once.
+        const sub = await this.sdk.putWatchOnlySubscription(config.serverUrl, signer, push)
+        if (!sub.ok) return false
         response = await put()
       }
       return response.ok
@@ -436,10 +468,17 @@ export class WebPushAdapter {
   async unwatchChain(kind: WatchKind, target: string): Promise<void> {
     if (!this.config || !this.supported) return
     try {
-      await this.sdk.deleteWatch(this.config.serverUrl, this.signer, kind, target)
+      const signer = await this.sdk.deriveWatchSigner(this.identitySecretKey, watchScope(kind, target))
+      await this.sdk.deleteSubscription(this.config.serverUrl, signer)
     } catch (error) {
       console.warn('[push] unwatch failed:', error)
     }
+  }
+
+  private async currentPushMaterial(): Promise<PushMaterial | null> {
+    const registration = await this.browser.getRegistration()
+    const subscription = await registration?.pushManager?.getSubscription()
+    return subscription ? this.sdk.parsePushMaterial(subscription.toJSON()) : null
   }
 
   /** Dev diagnostics — what the server has registered for this signer. */

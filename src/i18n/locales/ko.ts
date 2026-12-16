@@ -419,7 +419,23 @@ export default {
     hideNotificationInForeground: '앱 사용 중 알림 숨기기',
     hideNotificationInForegroundDescription: '앱을 보고 있을 때는 푸시 알림을 표시하지 않습니다',
     swapPushNotifications: '스왑 진행 알림',
-    swapPushNotificationsDescription: '온체인 스왑이 진행되면 앱이 닫혀 있어도 알려요. 켜면 알림 서버가 이 스왑의 주소와 금액을 볼 수 있어요.',
+    swapPushNotificationsDescription: '앱이 닫혀 있을 때 스왑 진행을 알릴지 고르세요. 알림 서버에 맡기는 정보가 단계마다 달라요.',
+
+    swapPushMode: {
+
+      off: '끔',
+
+      offDescription: '스왑 정보를 서버에 보내지 않아요. 알림도 없어요.',
+
+      reminder: '리마인드만',
+
+      reminderDescription: '알릴 시각만 서버에 보내요. 주소나 금액 같은 체인 정보는 보내지 않아요.',
+
+      chain: '진행 알림',
+
+      chainDescription: '리마인드에 더해, 입금과 출금이 네트워크에 올라오고 확정될 때 알려요. 서버가 이 스왑의 주소와 금액을 조회할 수 있어요. 스왑마다 임시 키를 쓰지만, 같은 기기라는 건 서버가 알 수 있어요.',
+
+    },
     pushNotificationsRelayNote: '구독 릴레이는 사용자의 릴레이 설정을 따릅니다',
 
     // Descriptions
@@ -431,6 +447,8 @@ export default {
     swapFundingSeen: '스왑 자금이 네트워크에 올라왔어요',
     swapFundingConfirmed: '스왑 자금이 확정됐어요. 앱을 열어 받아 주세요',
     swapPayoutConfirmed: '온체인 스왑이 완료됐어요',
+    swapReminderStart: '스왑을 확인할 때가 됐어요',
+    swapReminderDeadline: '스왑 기한이 다가와요. 앱을 열어 확인해 주세요',
   },
 
   // Add Mint Screen

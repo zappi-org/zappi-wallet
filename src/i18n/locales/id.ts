@@ -415,7 +415,23 @@ export default {
     hideNotificationInForeground: 'Sembunyikan notifikasi saat menggunakan aplikasi',
     hideNotificationInForegroundDescription: 'Hanya tampilkan notifikasi push saat aplikasi di latar belakang',
     swapPushNotifications: 'Notifikasi progres swap',
-    swapPushNotificationsDescription: 'Dapatkan notifikasi progres swap on-chain meski aplikasi ditutup. Server notifikasi dapat melihat alamat dan jumlah swap tersebut.',
+    swapPushNotificationsDescription: 'Pilih cara swap diberitahukan saat aplikasi ditutup. Informasi yang diketahui server notifikasi bertambah di tiap tingkat.',
+
+    swapPushMode: {
+
+      off: 'Mati',
+
+      offDescription: 'Tidak ada informasi swap yang dikirim ke server. Tanpa notifikasi.',
+
+      reminder: 'Pengingat saja',
+
+      reminderDescription: 'Hanya waktu notifikasi yang dikirim. Tanpa data chain seperti alamat atau jumlah.',
+
+      chain: 'Notifikasi progres',
+
+      chainDescription: 'Pengingat ditambah notifikasi saat setoran dan pembayaran masuk jaringan dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap tersebut. Setiap swap memakai kunci sementara, tetapi server tahu itu perangkat yang sama.',
+
+    },
     pushNotificationsRelayNote: 'Langganan push mengikuti pengaturan relay Anda',
 
     // Descriptions
@@ -427,6 +443,8 @@ export default {
     swapFundingSeen: 'Dana swap sudah masuk jaringan',
     swapFundingConfirmed: 'Dana swap terkonfirmasi. Buka aplikasi untuk menerimanya.',
     swapPayoutConfirmed: 'Swap on-chain selesai',
+    swapReminderStart: 'Saatnya memeriksa swap Anda',
+    swapReminderDeadline: 'Batas waktu swap hampir tiba. Buka aplikasi untuk memeriksa.',
   },
 
   // Add Mint Screen
