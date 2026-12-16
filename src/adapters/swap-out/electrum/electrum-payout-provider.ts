@@ -683,6 +683,13 @@ export class ElectrumPayoutProvider implements SwapOutProvider {
     return this.preparedAdvance(tip, secrets, sweep)
   }
 
+  /** Adds the fee of the sweep the progress points at, matched by txid so a foreign spend is never priced. */
+  private withSweepFee(progress: SwapOutProgress, secrets: SecretsData): SwapOutProgress {
+    if (progress.payoutTxId === undefined) return progress
+    const sweep = secrets.sweeps.find((candidate) => candidate.txid === progress.payoutTxId)
+    return sweep ? { ...progress, sweepFee: sweep.fee } : progress
+  }
+
   /** Adds what this poll saw of the provider's lockup, so the UI can show its txid and confirmations. */
   private withLockup(progress: SwapOutProgress, ref: ProviderRefData): SwapOutProgress {
     const seen = this.observedFunding.get(ref.lockupAddress)
@@ -705,7 +712,9 @@ export class ElectrumPayoutProvider implements SwapOutProvider {
   }): Promise<SwapOutAdvance> {
     const advance = await this.resumeCore(params)
     const ref = parseProviderRef(params.providerRef)
-    return { ...advance, progress: this.withLockup(advance.progress, ref) }
+    const secrets = parseSecrets(advance.prepared?.secrets ?? params.secrets)
+    const progress = this.withSweepFee(this.withLockup(advance.progress, ref), secrets)
+    return { ...advance, progress }
   }
 
   private async resumeCore(params: {
@@ -815,7 +824,7 @@ export class ElectrumPayoutProvider implements SwapOutProvider {
     const lastSweep = secrets.sweeps[secrets.sweeps.length - 1]
     if (!lastSweep) throw new Error('payout has no signed sweep to publish')
     await this.chain.broadcast(lastSweep.hex)
-    return { stage: 'sweeping', payoutTxId: lastSweep.txid }
+    return { stage: 'sweeping', payoutTxId: lastSweep.txid, sweepFee: lastSweep.fee }
   }
 
   async status(params: {

@@ -32,6 +32,10 @@ export interface SwapOutRecord {
   payoutTxId: string | null
   fundingTxId?: string | null
   fundingConfirmations?: number | null
+  /** The fee parts quoted when the payout started. Missing on payouts saved before they were kept. */
+  fees?: { service: number; network: number; sweep: number }
+  /** Fee of the latest payout transaction, once built. */
+  sweepFeePaid?: number | null
   failureReason: string | null
   publishedAt: number | null
   dispatchedAt?: number | null

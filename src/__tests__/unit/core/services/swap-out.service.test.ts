@@ -516,6 +516,15 @@ describe('swap-out service start', () => {
     await flush()
   })
 
+  it('keeps the quoted fee parts on the record', async () => {
+    const { service, store, pending } = setup()
+    await quoteAndStart(service)
+    expect(store.records.get('id-2')?.fees).toEqual({ service: 300, network: 700, sweep: 500 })
+    pending[0].reject(new Error('x'))
+    pending[1].reject(new Error('x'))
+    await flush()
+  })
+
   it('keeps a payment dispatched when its melt call fails', async () => {
     const { service, store, pending, rollbacks } = setup()
     await quoteAndStart(service)
@@ -893,6 +902,29 @@ describe('swap-out service resume', () => {
     expect((await service.get('payout-1'))?.dispatchedAt).toBeNull()
     store.seed(makeRecord({ id: 'payout-2', stage: 'paying', dispatchedAt: 123 }))
     expect((await service.get('payout-2'))?.dispatchedAt).toBe(123)
+  })
+
+  it('records the sweep fee actually paid and reports the amount actually received', async () => {
+    const { service, store, control } = setup()
+    store.seed(makeRecord({ stage: 'funded', fees: { service: 300, network: 700, sweep: 272 } }))
+    control.resume = { progress: { stage: 'sweeping', payoutTxId: 'tx-1', sweepFee: 410 } }
+    await service.resumeAll()
+    const record = store.records.get('payout-1')
+    expect(record?.sweepFeePaid).toBe(410)
+    // the quote assumed a 272 sat sweep; 410 were paid, so 138 fewer sats arrive
+    expect((await service.get('payout-1'))?.receiveAmount).toBe(99000 + 272 - 410)
+
+    control.resume = { progress: { stage: 'sweeping', payoutTxId: 'tx-2', sweepFee: 520 } }
+    await service.resumeAll()
+    expect((await service.get('payout-1'))?.receiveAmount).toBe(99000 + 272 - 520)
+  })
+
+  it('leaves the received amount alone for a payout saved without fee parts', async () => {
+    const { service, store, control } = setup()
+    store.seed(makeRecord({ stage: 'funded' }))
+    control.resume = { progress: { stage: 'sweeping', payoutTxId: 'tx-1', sweepFee: 410 } }
+    await service.resumeAll()
+    expect((await service.get('payout-1'))?.receiveAmount).toBe(99000)
   })
 
   it('persists a prepared sweep and its publication before publishing', async () => {
@@ -1386,6 +1418,10 @@ describe('swap-out service transaction history', () => {
       destination: 'bcrt1qdestination',
       identifier: 'npub1fake',
       offerId: OFFER_ID,
+      serviceFee: 300,
+      networkFee: 700,
+      sweepFee: 500,
+      sweepFeeActual: false,
     })
     expect(txRepo.saves).toBe(1)
     expect(events.filter((event) => event.type === 'transactions:changed')).toHaveLength(1)

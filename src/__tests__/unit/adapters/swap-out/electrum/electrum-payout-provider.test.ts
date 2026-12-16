@@ -772,6 +772,7 @@ describe('electrum payout provider resume', () => {
     const sweeps = JSON.parse(advance.prepared?.secrets ?? '{}').sweeps
     expect(sweeps).toHaveLength(1)
     expect(sweeps[0].txid).toBe(advance.progress.payoutTxId)
+    expect(advance.progress.sweepFee).toBe(272)
     expect(sweeps[0].fee).toBe(272)
     expect(sweeps[0].feeRate).toBe(2)
     expect(sweeps[0].createdAtHeight).toBe(129)
@@ -909,6 +910,7 @@ describe('electrum payout provider resume', () => {
       currentHeight: 129,
       payoutTxId: 'our-tx',
       confirmations: 4,
+      sweepFee: 272,
     })
   })
 
@@ -1365,6 +1367,7 @@ describe('electrum payout provider resume', () => {
       currentHeight: 129,
       payoutTxId: 'our-tx',
       confirmations: 4,
+      sweepFee: 272,
     })
     const bare = await provider.resume({
       providerRef,
@@ -1421,6 +1424,7 @@ describe('electrum payout provider publish and status', () => {
     const progress = await provider.publish({ providerRef, secrets })
     expect(progress.stage).toBe('sweeping')
     expect(progress.payoutTxId).toBe(advance.progress.payoutTxId)
+    expect(progress.sweepFee).toBe(272)
     expect(chain.broadcastCalls).toEqual([JSON.parse(secrets).sweeps[0].hex])
     expect(chain.broadcastCalls).toHaveLength(1)
   })

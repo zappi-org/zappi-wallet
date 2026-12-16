@@ -177,6 +177,48 @@ describe('transactionFor', () => {
     })
   })
 
+  it('writes the fee parts and marks the sweep fee as quoted until it is paid', () => {
+    const record = makeRecord({
+      stage: 'funded',
+      phase: 'in_transit',
+      payments: TWO_PAYMENTS,
+      fees: { service: 300, network: 600, sweep: 100 },
+    })
+    expect(transactionFor(record, null).metadata).toMatchObject({
+      serviceFee: 300,
+      networkFee: 600,
+      sweepFee: 100,
+      sweepFeeActual: false,
+    })
+  })
+
+  it('uses the sweep fee actually paid and the amount that really arrived', () => {
+    const record = makeRecord({
+      stage: 'completed',
+      phase: 'settled',
+      payments: TWO_PAYMENTS,
+      payoutTxId: 'txid-1',
+      fees: { service: 300, network: 600, sweep: 100 },
+      sweepFeePaid: 160,
+    })
+    const tx = transactionFor(record, null)
+    expect(tx.amount).toEqual(sat(98940))
+    expect(tx.metadata).toMatchObject({
+      sweepFee: 160,
+      sweepFeeActual: true,
+      receiveAmount: 98940,
+    })
+    // 100000 - 98940 = 1060 fixed (300 + 600 + 160); the payments reserved 84 and paid 85
+    expect(tx.fee).toEqual({ quoted: sat(1144), effective: sat(1145) })
+  })
+
+  it('writes no fee parts for a record saved without them', () => {
+    const record = makeRecord({ stage: 'completed', phase: 'settled', payments: TWO_PAYMENTS, payoutTxId: 'txid-1' })
+    const metadata = transactionFor(record, null).metadata ?? {}
+    expect(metadata).not.toHaveProperty('serviceFee')
+    expect(metadata).not.toHaveProperty('sweepFeeActual')
+  })
+
   it('fails a refunded record with the upfront loss and the fee actually paid', () => {
     const record = makeRecord({
       stage: 'refunded',

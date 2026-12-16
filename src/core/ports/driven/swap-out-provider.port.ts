@@ -63,6 +63,8 @@ export interface SwapOutProgress {
   fundingTxId?: string
   /** 0 while it is not yet in a block. */
   fundingConfirmations?: number
+  /** Fee of the payout transaction as built, once there is one. */
+  sweepFee?: number
 }
 
 export interface SwapOutAdvance {
