@@ -366,6 +366,11 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
   );
   // Keep the push server watching an on-chain swap while the app is closed
   // (opt-in; see the swap alerts setting).
+  // Dev server only: lets a browser automation script drive swap events and push without
+  // a real provider. Folded away in production builds.
+  if (import.meta.env.DEV) {
+    (globalThis as { __zappiDev?: unknown }).__zappiDev = { eventBus, pushNotifications };
+  }
   connectSwapPush({
     eventBus,
     swapOut: swapOut.service,
