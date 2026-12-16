@@ -839,11 +839,19 @@ export default {
     hint: {
       paying: {
         short: '제공자에게 결제 중',
-        long: '라이트닝으로 제공자에게 결제하는 중이에요.',
+        long: '라이트닝으로 제공자에게 결제를 보내는 중이에요.',
+      },
+      payingSent: {
+        short: '제공자 락업 기다리는 중',
+        long: '결제를 보냈어요. 제공자가 락업을 보내길 기다려요. 아직 체인에서 보이지 않아요.',
       },
       lockup: {
-        short: '락업 입금 확인 중',
-        long: '제공자의 입금이 블록에 담기길 기다려요.',
+        short: '락업 확정 대기 {{confirmed}}/{{required}}',
+        long: '제공자의 락업이 보여요. 블록에 담기길 기다려요 ({{confirmed}}/{{required}} 확정).',
+      },
+      lockupConfirmed: {
+        short: '내 주소로 보낼 준비 중',
+        long: '락업이 확정됐어요. 내 주소로 보낼 트랜잭션을 준비해요.',
       },
       feeHigh: {
         short: '수수료가 높아 대기 중',
@@ -855,7 +863,7 @@ export default {
       },
       sweeping: {
         short: '내 주소로 전송 중',
-        long: '내 주소로 비트코인을 보내는 중이에요.',
+        long: '내 주소로 보낼 트랜잭션을 만드는 중이에요. 앱을 열어 두세요.',
       },
       confirming: {
         short: '블록 확인 대기 중',

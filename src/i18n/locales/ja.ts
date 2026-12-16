@@ -835,11 +835,19 @@ export default {
     hint: {
       paying: {
         short: '提供者へ支払い中',
-        long: 'Lightningで提供者に支払っています。',
+        long: 'Lightningで提供者への支払いを送信しています。',
+      },
+      payingSent: {
+        short: '提供者の入金待ち',
+        long: '支払いを送信しました。提供者のロックアップを待っています。まだチェーン上には見えません。',
       },
       lockup: {
-        short: 'ロックアップ確認中',
-        long: '提供者の入金がブロックに取り込まれるのを待っています。',
+        short: 'ロックアップ確認待ち {{confirmed}}/{{required}}',
+        long: '提供者のロックアップが見えています。ブロックに取り込まれるのを待っています（{{confirmed}}/{{required}} 確認）。',
+      },
+      lockupConfirmed: {
+        short: 'あなたのアドレスへ送る準備中',
+        long: 'ロックアップが確認されました。あなたのアドレスへ送るトランザクションを準備しています。',
       },
       feeHigh: {
         short: '手数料が高く待機中',
@@ -851,7 +859,7 @@ export default {
       },
       sweeping: {
         short: 'アドレスへ送金中',
-        long: 'ビットコインをあなたのアドレスへ送っています。',
+        long: 'あなたのアドレスへ送るトランザクションを作成中です。アプリを開いたままにしてください。',
       },
       confirming: {
         short: 'ブロック確認待ち',

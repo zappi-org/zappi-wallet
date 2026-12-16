@@ -14,6 +14,7 @@ import {
   formatSwapOutReopenTime,
   swapOutReopenBy,
   swapOutStepStates,
+  shortTxId,
   swapOutWaitingHint,
   isSwapOutTerminalStage,
   visibleSwapOutFailureReason,
@@ -50,9 +51,11 @@ function StepMark({ state }: { state: SwapOutStepState }) {
 function SwapOutStepper({
   states,
   hint,
+  fundingTxId,
 }: {
   states: Record<SwapOutStep, SwapOutStepState>
   hint: string | null
+  fundingTxId: string | null
 }) {
   const { t } = useTranslation()
   return (
@@ -96,6 +99,11 @@ function SwapOutStepper({
                   {hint}
                 </span>
               )}
+              {step === 'funded' && fundingTxId && state !== 'pending' && (
+                <span className="text-caption font-mono text-foreground-muted" data-testid="swap-out-step-tx">
+                  {shortTxId(fundingTxId)}
+                </span>
+              )}
             </div>
           </li>
         )
@@ -116,7 +124,7 @@ export function SwapOutProgressView({
   const addToast = useAppStore((state) => state.addToast)
   const [copied, setCopied] = useState(false)
   // A running payout's wait reason lives in the step hint; only an ended payout gets the separate line.
-  const hint = swapOutWaitingHint(payout.stage, payout.failureReason, payout.payoutTxId, t)
+  const hint = swapOutWaitingHint(payout, t)
   const failureReason = isSwapOutTerminalStage(payout.stage)
     ? visibleSwapOutFailureReason(payout.stage, payout.failureReason)
     : null
@@ -143,7 +151,7 @@ export function SwapOutProgressView({
         <span className="text-label text-foreground-muted break-all">{payout.destination}</span>
       </div>
 
-      {stepStates && <SwapOutStepper states={stepStates} hint={hint?.long ?? null} />}
+      {stepStates && <SwapOutStepper states={stepStates} hint={hint?.long ?? null} fundingTxId={payout.fundingTxId} />}
 
       {payout.payoutTxId && (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-foreground/[0.04] px-3 py-2.5">

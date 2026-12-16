@@ -837,11 +837,19 @@ export default {
     hint: {
       paying: {
         short: 'Pagando al proveedor',
-        long: 'Pagando al proveedor por Lightning.',
+        long: 'Enviando el pago al proveedor por Lightning.',
+      },
+      payingSent: {
+        short: 'Esperando el depósito del proveedor',
+        long: 'Pago enviado. Esperando que el proveedor haga el bloqueo. Aún no aparece en la cadena.',
       },
       lockup: {
-        short: 'Confirmando el bloqueo',
-        long: 'Esperando que el depósito del proveedor entre en un bloque.',
+        short: 'Confirmando el bloqueo {{confirmed}}/{{required}}',
+        long: 'El bloqueo del proveedor es visible. Esperando que entre en un bloque ({{confirmed}}/{{required}} confirmado).',
+      },
+      lockupConfirmed: {
+        short: 'Preparando el envío a tu dirección',
+        long: 'El bloqueo está confirmado. Preparando la transacción a tu dirección.',
       },
       feeHigh: {
         short: 'Esperando por comisiones altas',
@@ -853,7 +861,7 @@ export default {
       },
       sweeping: {
         short: 'Enviando a tu dirección',
-        long: 'Enviando el bitcoin a tu dirección.',
+        long: 'Creando la transacción a tu dirección. Mantén la app abierta.',
       },
       confirming: {
         short: 'Esperando confirmación',

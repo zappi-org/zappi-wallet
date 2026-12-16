@@ -121,32 +121,63 @@ describe('pickSwapOutChipPayout with finished payouts', () => {
 })
 
 
-import { swapOutWaitingHint } from '@/ui/utils/swap-out-labels'
+import { shortTxId, swapOutWaitingHint } from '@/ui/utils/swap-out-labels'
 import type { TFunction } from 'i18next'
 
 describe('swapOutWaitingHint', () => {
-  const t = ((key: string) => key) as unknown as TFunction
+  const t = ((key: string, options?: Record<string, unknown>) =>
+    options ? `${key}|${JSON.stringify(options)}` : key) as unknown as TFunction
+  const view = (patch: Partial<Parameters<typeof swapOutWaitingHint>[0]>) => ({
+    stage: 'paying' as const,
+    failureReason: null,
+    payoutTxId: null,
+    ...patch,
+  })
 
-  it('names what each running stage is waiting for', () => {
-    expect(swapOutWaitingHint('paying', null, null, t)).toEqual({
+  it('tells sending the payment from waiting for the provider to fund', () => {
+    expect(swapOutWaitingHint(view({ dispatchedAt: null }), t)).toEqual({
       short: 'swapOut.hint.paying.short',
       long: 'swapOut.hint.paying.long',
     })
-    expect(swapOutWaitingHint('funded', null, null, t)?.short).toBe('swapOut.hint.lockup.short')
-    expect(swapOutWaitingHint('sweeping', null, null, t)?.short).toBe('swapOut.hint.sweeping.short')
-    expect(swapOutWaitingHint('sweeping', null, 'tx', t)?.short).toBe('swapOut.hint.confirming.short')
+    expect(swapOutWaitingHint(view({ dispatchedAt: 5 }), t)?.short).toBe('swapOut.hint.payingSent.short')
+    // records from before the field existed read as "sending"
+    expect(swapOutWaitingHint(view({}), t)?.short).toBe('swapOut.hint.paying.short')
   })
 
-  it('explains why a funded payout is held back', () => {
-    expect(swapOutWaitingHint('funded', 'fee_too_high', null, t)?.long).toBe('swapOut.hint.feeHigh.long')
-    expect(swapOutWaitingHint('funded', 'too_close_to_locktime', null, t)?.short).toBe(
-      'swapOut.hint.nearDeadline.short',
+  it('shows the funding confirmation count, then that it is ready to send', () => {
+    const funded = view({ stage: 'funded', fundingTxId: 'tx', fundingConfirmations: 0 })
+    expect(swapOutWaitingHint(funded, t)?.short).toBe('swapOut.hint.lockup.short|{"confirmed":0,"required":1}')
+    expect(swapOutWaitingHint(view({ stage: 'funded' }), t)?.short).toBe(
+      'swapOut.hint.lockup.short|{"confirmed":0,"required":1}',
+    )
+    expect(swapOutWaitingHint({ ...funded, fundingConfirmations: 1 }, t)?.short).toBe(
+      'swapOut.hint.lockupConfirmed.short',
     )
   })
 
+  it('tells building the sweep from waiting for it to be mined', () => {
+    expect(swapOutWaitingHint(view({ stage: 'sweeping' }), t)?.short).toBe('swapOut.hint.sweeping.short')
+    expect(swapOutWaitingHint(view({ stage: 'sweeping', payoutTxId: 'tx' }), t)?.short).toBe(
+      'swapOut.hint.confirming.short',
+    )
+  })
+
+  it('explains why a funded payout is held back', () => {
+    const held = (failureReason: string) =>
+      view({ stage: 'funded', failureReason, fundingTxId: 'tx', fundingConfirmations: 1 })
+    expect(swapOutWaitingHint(held('fee_too_high'), t)?.long).toBe('swapOut.hint.feeHigh.long')
+    expect(swapOutWaitingHint(held('too_close_to_locktime'), t)?.short).toBe('swapOut.hint.nearDeadline.short')
+  })
+
   it('says nothing once the payout has ended', () => {
-    expect(swapOutWaitingHint('completed', null, 'tx', t)).toBeNull()
-    expect(swapOutWaitingHint('refunded', 'expired', null, t)).toBeNull()
-    expect(swapOutWaitingHint('aborted', 'payment_failed', null, t)).toBeNull()
+    expect(swapOutWaitingHint(view({ stage: 'completed', payoutTxId: 'tx' }), t)).toBeNull()
+    expect(swapOutWaitingHint(view({ stage: 'refunded', failureReason: 'expired' }), t)).toBeNull()
+    expect(swapOutWaitingHint(view({ stage: 'aborted', failureReason: 'payment_failed' }), t)).toBeNull()
+  })
+})
+
+describe('shortTxId', () => {
+  it('keeps the ends of a transaction id', () => {
+    expect(shortTxId('5c1d0e7a9b3f24681a0c5e7d9f1b3a5c7e9d1f3b5a7c9e1d3f5b7a9c1e3d5f70')).toBe('5c1d0e…3d5f70')
   })
 })

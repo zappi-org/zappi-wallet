@@ -833,11 +833,19 @@ export default {
     hint: {
       paying: {
         short: 'Paying the provider',
-        long: 'Paying the provider over Lightning.',
+        long: 'Sending the payment to the provider over Lightning.',
+      },
+      payingSent: {
+        short: 'Waiting for provider funding',
+        long: 'Payment sent. Waiting for the provider to fund the lockup. It is not on the chain yet.',
       },
       lockup: {
-        short: 'Confirming lockup',
-        long: 'Waiting for the provider\'s deposit to be included in a block.',
+        short: 'Funding confirming {{confirmed}}/{{required}}',
+        long: 'The provider\'s funding is visible. Waiting for it to be included in a block ({{confirmed}}/{{required}} confirmed).',
+      },
+      lockupConfirmed: {
+        short: 'Preparing your transfer',
+        long: 'The funding is confirmed. Preparing the transaction to your address.',
       },
       feeHigh: {
         short: 'Waiting on high fees',
@@ -849,7 +857,7 @@ export default {
       },
       sweeping: {
         short: 'Sending to your address',
-        long: 'Sending the bitcoin to your address.',
+        long: 'Building the transaction to your address. Keep the app open.',
       },
       confirming: {
         short: 'Awaiting confirmation',

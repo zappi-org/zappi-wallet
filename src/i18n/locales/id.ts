@@ -837,11 +837,19 @@ export default {
     hint: {
       paying: {
         short: 'Membayar penyedia',
-        long: 'Membayar penyedia lewat Lightning.',
+        long: 'Mengirim pembayaran ke penyedia lewat Lightning.',
+      },
+      payingSent: {
+        short: 'Menunggu lockup penyedia',
+        long: 'Pembayaran terkirim. Menunggu penyedia membuat lockup. Belum terlihat di chain.',
       },
       lockup: {
-        short: 'Mengonfirmasi lockup',
-        long: 'Menunggu setoran penyedia masuk ke dalam blok.',
+        short: 'Konfirmasi lockup {{confirmed}}/{{required}}',
+        long: 'Lockup penyedia terlihat. Menunggu masuk ke dalam blok ({{confirmed}}/{{required}} terkonfirmasi).',
+      },
+      lockupConfirmed: {
+        short: 'Menyiapkan pengiriman ke alamat Anda',
+        long: 'Lockup sudah terkonfirmasi. Menyiapkan transaksi ke alamat Anda.',
       },
       feeHigh: {
         short: 'Menunggu biaya turun',
@@ -853,7 +861,7 @@ export default {
       },
       sweeping: {
         short: 'Mengirim ke alamatmu',
-        long: 'Mengirim bitcoin ke alamatmu.',
+        long: 'Membuat transaksi ke alamat Anda. Biarkan aplikasi tetap terbuka.',
       },
       confirming: {
         short: 'Menunggu konfirmasi',

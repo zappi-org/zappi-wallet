@@ -58,7 +58,7 @@ export function SwapOutStatusPill({ payout, onOpen, onAcknowledge }: SwapOutStat
   const urgent = result === null && swapOutIsUrgent(payout.deadline, now)
   const time = formatSwapOutReopenTime(swapOutReopenBy(payout.deadline), i18n.language)
   const states = swapOutStepStates(payout.stage, payout.failureReason, payout.payoutTxId)
-  const hint = swapOutWaitingHint(payout.stage, payout.failureReason, payout.payoutTxId, t)
+  const hint = swapOutWaitingHint(payout, t)
   const Icon =
     result === 'completed' ? Check
     : result === 'refunded' ? Undo2

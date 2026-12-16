@@ -147,29 +147,59 @@ export function pickSwapOutChipPayout(
   return live ?? finished
 }
 
+export interface SwapOutHintInput {
+  stage: SwapOutStage
+  failureReason: string | null
+  payoutTxId: string | null
+  /** Optional so payouts saved before these fields existed still read sensibly. */
+  fundingTxId?: string | null
+  fundingConfirmations?: number | null
+  dispatchedAt?: number | null
+}
+
+/** Funding confirmations the sweep waits for. */
+export const SWAP_OUT_FUNDING_CONFIRMATIONS = 1
+
+/** First and last bytes of a transaction id, enough to compare against an explorer. */
+export function shortTxId(txId: string): string {
+  return txId.length <= 14 ? txId : `${txId.slice(0, 6)}…${txId.slice(-6)}`
+}
+
 /**
  * What a running payout is waiting for, in a short form for tight rows and a long form for the progress
  * screen. Null once the payout has ended: the outcome has its own wording.
  */
 export function swapOutWaitingHint(
-  stage: SwapOutStage,
-  failureReason: string | null,
-  payoutTxId: string | null,
+  payout: SwapOutHintInput,
   t: TFunction,
 ): { short: string; long: string } | null {
-  const hint = (name: 'paying' | 'lockup' | 'feeHigh' | 'nearDeadline' | 'sweeping' | 'confirming') => ({
-    short: t(`swapOut.hint.${name}.short` as TranslationKey),
-    long: t(`swapOut.hint.${name}.long` as TranslationKey),
+  const hint = (
+    name:
+      | 'paying'
+      | 'payingSent'
+      | 'lockup'
+      | 'lockupConfirmed'
+      | 'feeHigh'
+      | 'nearDeadline'
+      | 'sweeping'
+      | 'confirming',
+    params?: Record<string, number>,
+  ) => ({
+    short: t(`swapOut.hint.${name}.short` as TranslationKey, params),
+    long: t(`swapOut.hint.${name}.long` as TranslationKey, params),
   })
-  switch (stage) {
+  switch (payout.stage) {
     case 'paying':
-      return hint('paying')
-    case 'funded':
-      if (failureReason === 'fee_too_high') return hint('feeHigh')
-      if (failureReason === 'too_close_to_locktime') return hint('nearDeadline')
-      return hint('lockup')
+      return hint(payout.dispatchedAt != null ? 'payingSent' : 'paying')
+    case 'funded': {
+      if (payout.failureReason === 'fee_too_high') return hint('feeHigh')
+      if (payout.failureReason === 'too_close_to_locktime') return hint('nearDeadline')
+      const confirmed = payout.fundingConfirmations ?? 0
+      if (confirmed >= SWAP_OUT_FUNDING_CONFIRMATIONS) return hint('lockupConfirmed')
+      return hint('lockup', { confirmed, required: SWAP_OUT_FUNDING_CONFIRMATIONS })
+    }
     case 'sweeping':
-      return hint(payoutTxId ? 'confirming' : 'sweeping')
+      return hint(payout.payoutTxId ? 'confirming' : 'sweeping')
     default:
       return null
   }
