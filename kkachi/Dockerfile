@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root (the lockfile and workspaces live there):
 #   docker build -f kkachi/Dockerfile -t kkachi-server .
-FROM oven/bun:1.3
+FROM oven/bun:1.4.4
 
 WORKDIR /app
 

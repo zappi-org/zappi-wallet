@@ -1,0 +1,40 @@
+# kkachi push server on Fly.io. One file for both environments; pick the app
+# with `-a`: zappi-kkachi (production) or zappi-kkachi-staging.
+#
+#   fly deploy --config kkachi/fly.toml --dockerfile kkachi/Dockerfile -a <app> .
+#
+# The build context is the repository root (the lockfile lives there). Secrets
+# (VAPID keys, PUBLIC_URL, CORS_ORIGIN, RELAYS) are set with `fly secrets set`,
+# never in this file.
+app = "zappi-kkachi"
+primary_region = "nrt"
+
+[build]
+
+[env]
+  PORT = "8787"
+  # SQLite on the mounted volume. One machine only: a volume attaches to one.
+  DATABASE_URL = "sqlite:/data/kkachi.db"
+
+[mounts]
+  source = "kkachi_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # The server polls relays and chain watches on timers, so it must stay up.
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "15s"
+    timeout = "3s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
