@@ -20,6 +20,7 @@ if (URL) {
     // Isolate tests sharing one database.
     await driver.run('DELETE FROM subscriptions')
     await driver.run('DELETE FROM seen_events')
+    await driver.run('DELETE FROM watches')
     return store
   })
 } else {

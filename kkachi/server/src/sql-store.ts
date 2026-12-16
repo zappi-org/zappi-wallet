@@ -3,8 +3,8 @@
  * Statements use `?` placeholders; the Postgres driver rewrites them.
  */
 
-import type { InboxPub } from 'kkachi/protocol'
-import type { Store, StoredSub } from './store.ts'
+import type { InboxPub, WatchKind, WatchStage } from 'kkachi/protocol'
+import type { Store, StoredSub, StoredWatch } from './store.ts'
 import type { SqlDriver } from './sql-driver.ts'
 
 type SubRow = {
@@ -14,6 +14,29 @@ type SubRow = {
   relays: string | null
   message: string | null
   created_at: number | string
+}
+
+type WatchRow = {
+  inbox_pub: string
+  kind: string
+  target: string
+  expires_at: number | string
+  messages: string
+  last_stage: string | null
+  created_at: number | string
+}
+
+function rowToWatch(row: WatchRow): StoredWatch {
+  const watch: StoredWatch = {
+    inboxPub: row.inbox_pub as InboxPub,
+    kind: row.kind as WatchKind,
+    target: row.target,
+    expiresAt: Number(row.expires_at),
+    messages: JSON.parse(row.messages),
+    createdAt: Number(row.created_at),
+  }
+  if (row.last_stage) watch.lastStage = row.last_stage as WatchStage
+  return watch
 }
 
 function rowToSub(row: SubRow): StoredSub {
@@ -45,6 +68,19 @@ export async function createSqlStore(driver: SqlDriver): Promise<Store> {
        seen_at BIGINT NOT NULL
      )`,
   )
+  await driver.run(
+    `CREATE TABLE IF NOT EXISTS watches (
+       inbox_pub TEXT NOT NULL,
+       kind TEXT NOT NULL,
+       target TEXT NOT NULL,
+       expires_at BIGINT NOT NULL,
+       messages TEXT NOT NULL,
+       last_stage TEXT,
+       created_at BIGINT NOT NULL,
+       PRIMARY KEY (inbox_pub, kind, target)
+     )`,
+  )
+  await driver.run(`CREATE INDEX IF NOT EXISTS watches_expires_at ON watches (expires_at)`)
   // Best-effort migration from the earlier event-time column.
   try {
     await driver.run(`ALTER TABLE seen_events RENAME COLUMN created_at TO seen_at`)
@@ -93,8 +129,84 @@ export async function createSqlStore(driver: SqlDriver): Promise<Store> {
         [inboxPub],
       )
       if (!row) return false
+      await driver.run(`DELETE FROM watches WHERE inbox_pub = ?`, [inboxPub])
       await driver.run(`DELETE FROM subscriptions WHERE inbox_pub = ?`, [inboxPub])
       return true
+    },
+
+    async upsertWatch(watch) {
+      await driver.run(
+        `INSERT INTO watches (inbox_pub, kind, target, expires_at, messages, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (inbox_pub, kind, target) DO UPDATE SET
+           expires_at = excluded.expires_at,
+           messages = excluded.messages`,
+        [
+          watch.inboxPub,
+          watch.kind,
+          watch.target,
+          watch.expiresAt,
+          JSON.stringify(watch.messages),
+          watch.createdAt,
+        ],
+      )
+    },
+
+    async getWatch(inboxPub, kind, target) {
+      const row = await driver.get<WatchRow>(
+        `SELECT * FROM watches WHERE inbox_pub = ? AND kind = ? AND target = ?`,
+        [inboxPub, kind, target],
+      )
+      return row ? rowToWatch(row) : undefined
+    },
+
+    async deleteWatch(inboxPub, kind, target) {
+      const existing = await driver.get(
+        `SELECT 1 AS x FROM watches WHERE inbox_pub = ? AND kind = ? AND target = ?`,
+        [inboxPub, kind, target],
+      )
+      if (!existing) return false
+      await driver.run(`DELETE FROM watches WHERE inbox_pub = ? AND kind = ? AND target = ?`, [
+        inboxPub,
+        kind,
+        target,
+      ])
+      return true
+    },
+
+    async listWatches(inboxPub) {
+      const rows =
+        inboxPub === undefined
+          ? await driver.all<WatchRow>(`SELECT * FROM watches`)
+          : await driver.all<WatchRow>(`SELECT * FROM watches WHERE inbox_pub = ?`, [inboxPub])
+      return rows.map(rowToWatch)
+    },
+
+    async countWatches(inboxPub) {
+      const row =
+        inboxPub === undefined
+          ? await driver.get<{ n: number | string }>(`SELECT COUNT(*) AS n FROM watches`)
+          : await driver.get<{ n: number | string }>(
+              `SELECT COUNT(*) AS n FROM watches WHERE inbox_pub = ?`,
+              [inboxPub],
+            )
+      return row ? Number(row.n) : 0
+    },
+
+    async setWatchStage(inboxPub, kind, target, stage) {
+      await driver.run(
+        `UPDATE watches SET last_stage = ? WHERE inbox_pub = ? AND kind = ? AND target = ?`,
+        [stage, inboxPub, kind, target],
+      )
+    },
+
+    async deleteExpiredWatches(nowSec) {
+      const row = await driver.get<{ n: number | string }>(
+        `SELECT COUNT(*) AS n FROM watches WHERE expires_at < ?`,
+        [nowSec],
+      )
+      await driver.run(`DELETE FROM watches WHERE expires_at < ?`, [nowSec])
+      return row ? Number(row.n) : 0
     },
 
     async listSubs() {
