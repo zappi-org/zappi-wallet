@@ -1,0 +1,33 @@
+{
+  "name": "kkachi-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "server",
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "test:unit": "bun test",
+    "test:relay": "bun run server/scripts/relay-test.ts",
+    "relay:check": "bun run server/scripts/relay-check.ts",
+    "test:smoke": "bun run server/scripts/smoke.ts",
+    "test:docker": "bash scripts/docker-test.sh",
+    "test:postgres": "bash scripts/postgres-test.sh",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.dom.json && tsc -p examples/pwa/tsconfig.json && tsc -p examples/pwa/tsconfig.sw.json",
+    "typecheck:dom": "tsc -p tsconfig.dom.json",
+    "server": "bun run server/src/server.ts",
+    "pwa": "bun run examples/pwa/dev.ts",
+    "changeset": "changeset",
+    "version": "changeset version",
+    "core:selfcheck": "bun run server/src/core.selfcheck.ts"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.0.2",
+    "@types/bun": "latest",
+    "typescript": "5.9.3"
+  }
+}

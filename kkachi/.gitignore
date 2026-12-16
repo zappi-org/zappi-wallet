@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+.vapid.json
+.DS_Store
+fonstr-data/
+tsconfig.tsbuildinfo
