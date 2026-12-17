@@ -52,3 +52,25 @@ describe('DexieSettingsRepository — autoLock setting migration', () => {
     expect(raw && (raw as unknown as { autoLockEnabled: boolean }).autoLockEnabled).toBe(true)
   })
 })
+
+describe('DexieSettingsRepository — usageStats consent', () => {
+  let repo: DexieSettingsRepository
+
+  beforeEach(async () => {
+    await resetDatabase()
+    repo = new DexieSettingsRepository()
+  })
+
+  it('leaves usageStats undefined when never asked', async () => {
+    expect((await repo.getSettings()).usageStats).toBeUndefined()
+    const base = await repo.getSettings()
+    await repo.saveSettings(base)
+    expect((await repo.getSettings()).usageStats).toBeUndefined()
+  })
+
+  it.each([true, false])('round-trips usageStats: %s', async (value) => {
+    const base = await repo.getSettings()
+    await repo.saveSettings({ ...base, usageStats: value })
+    expect((await repo.getSettings()).usageStats).toBe(value)
+  })
+})

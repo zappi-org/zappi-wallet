@@ -182,6 +182,12 @@ function App() {
     }
   }, [services, setNostrKeyPair, setP2pkPubkey, setSettings])
 
+  // Persist the consent choice; merges into whatever is on disk so wallet settings are untouched.
+  const handleSaveUsageStats = useCallback(async (usageStats: boolean): Promise<void> => {
+    const current = await services.settingsRepo.getSettings()
+    await services.settingsRepo.saveSettings({ ...current, usageStats })
+  }, [services])
+
   // Loading state (checking wallet existence)
   if (isOnboarded === null) {
     return (
@@ -200,6 +206,7 @@ function App() {
       <OnboardingScreen
         onComplete={handleOnboardingComplete}
         onGenerateMnemonic={() => services.security.generateMnemonic()}
+        onSaveUsageStats={handleSaveUsageStats}
       />
     )
   }

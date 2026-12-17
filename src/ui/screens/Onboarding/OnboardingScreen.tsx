@@ -3,6 +3,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { ArrowLeft, Copy, Check, RefreshCw } from 'lucide-react'
 import { NumericKeypad } from '@/ui/components/common/NumericKeypad'
 import { Button } from '@/ui/components/common/Button'
+import { UsageStatsSheet } from '@/ui/components/common/UsageStatsSheet'
 import { useTranslation } from 'react-i18next'
 import creatingWalletSvg from '@/assets/creating-wallet.svg'
 import zappiImg from '@/assets/zappi.webp'
@@ -10,11 +11,13 @@ import zappiImg from '@/assets/zappi.webp'
 // Empty codes list = gate is open (e.g. main channel during open beta).
 const INVITE_ENABLED = __ZAPPI_INVITE_CODES__.length > 0
 
-export type OnboardingStep = 'welcome' | 'mnemonic' | 'pin' | 'pin-confirm' | 'recovering'
+export type OnboardingStep = 'welcome' | 'mnemonic' | 'pin' | 'pin-confirm' | 'recovering' | 'usage-stats'
 
 export interface OnboardingScreenProps {
   onComplete: (data: OnboardingData) => Promise<boolean>
   onGenerateMnemonic: () => string
+  /** Persists the usage-statistics choice. Failures are logged and never block entering the app. */
+  onSaveUsageStats?: (enabled: boolean) => Promise<void>
 }
 
 export interface OnboardingData {
@@ -25,6 +28,7 @@ export interface OnboardingData {
 export function OnboardingScreen({
   onComplete,
   onGenerateMnemonic,
+  onSaveUsageStats,
 }: OnboardingScreenProps) {
   const { t } = useTranslation()
   const [step, setStep] = useState<OnboardingStep>('welcome')
@@ -88,6 +92,7 @@ export function OnboardingScreen({
   const [loadingMessage, _setLoadingMessage] = useState('')
   const [error, setError] = useState('')
   const [mnemonicCopied, setMnemonicCopied] = useState(false)
+  const [usageStatsSaving, setUsageStatsSaving] = useState(false)
 
   // Welcome step - create a new local wallet only.
   const handleCreate = useCallback(() => {
@@ -136,7 +141,8 @@ export function OnboardingScreen({
       })
 
       if (success) {
-        window.location.reload()
+        // Wallet exists and settings storage is writable now: ask once, then reload as before.
+        setStep('usage-stats')
         return
       } else {
         setStep('pin-confirm')
@@ -147,6 +153,18 @@ export function OnboardingScreen({
       setError(t('onboarding.walletSetupFailed'))
     }
   }, [mnemonic, onComplete, t])
+
+  const handleUsageStatsChoice = useCallback(async (enabled: boolean) => {
+    if (usageStatsSaving) return
+    setUsageStatsSaving(true)
+    try {
+      await onSaveUsageStats?.(enabled)
+    } catch (e) {
+      // Leave the setting undefined; the existing-user prompt asks again after unlock.
+      console.error('[Onboarding] Failed to save usage statistics choice:', e)
+    }
+    window.location.reload()
+  }, [onSaveUsageStats, usageStatsSaving])
 
   const handlePinKeyPress = useCallback((key: string) => {
     const currentStep = stepRef.current
@@ -474,6 +492,20 @@ export function OnboardingScreen({
             {t('onboarding.pleaseWait')}
           </p>
         </div>
+      </div>
+    )
+  }
+
+  // Usage statistics consent: a bottom sheet over the creating-wallet backdrop (shown once, wallet already exists)
+  if (step === 'usage-stats') {
+    return (
+      <div className="fixed inset-0 bg-background text-foreground flex flex-col items-center justify-center p-4 pt-safe overflow-hidden overscroll-none">
+        <img src={creatingWalletSvg} alt="" aria-hidden="true" className="w-64 h-64 opacity-60" />
+        <UsageStatsSheet
+          isOpen={!usageStatsSaving}
+          mode="choose"
+          onChoose={(enabled) => void handleUsageStatsChoice(enabled)}
+        />
       </div>
     )
   }
