@@ -93,18 +93,28 @@ export function OnboardingScreen({
   const [loadingMessage, _setLoadingMessage] = useState('')
   const [error, setError] = useState('')
   const [mnemonicCopied, setMnemonicCopied] = useState(false)
-  // Consent is asked once, on the first screen, before any wallet exists. The store holds the persisted
-  // value (App loads settings before rendering onboarding); `usageStatsAnswered` closes the sheet at once
-  // even if persisting fails (the value then stays undefined on disk and the post-unlock prompt asks again).
+  // Consent is asked once, when the user taps Create, before any wallet exists. The store holds the persisted
+  // value (App loads settings before rendering onboarding); `usageStatsAnswered` keeps it from being asked
+  // again even if persisting fails (the value then stays undefined on disk and the post-unlock prompt asks).
   const storedUsageStats = useAppStore((s) => s.settings.usageStats)
   const [usageStatsAnswered, setUsageStatsAnswered] = useState(false)
+  const [consentOpen, setConsentOpen] = useState(false)
 
   // Welcome step - create a new local wallet only.
-  const handleCreate = useCallback(() => {
+  const startCreate = useCallback(() => {
     const newMnemonic = onGenerateMnemonic()
     setMnemonic(newMnemonic)
     setStep('mnemonic')
   }, [onGenerateMnemonic])
+
+  const handleCreate = useCallback(() => {
+    // The consent sheet is modal, so a second tap cannot arrive while it is open.
+    if (storedUsageStats === undefined && !usageStatsAnswered) {
+      setConsentOpen(true)
+      return
+    }
+    startCreate()
+  }, [storedUsageStats, usageStatsAnswered, startCreate])
 
   const handleRegenerate = useCallback(() => {
     const newMnemonic = onGenerateMnemonic()
@@ -158,15 +168,19 @@ export function OnboardingScreen({
     }
   }, [mnemonic, onComplete, t])
 
+  // Saves the choice, then resumes the Create tap that opened the sheet.
   const handleUsageStatsChoice = useCallback(async (enabled: boolean) => {
+    if (usageStatsAnswered) return
     setUsageStatsAnswered(true)
+    setConsentOpen(false)
     try {
       await onSaveUsageStats?.(enabled)
     } catch (e) {
       // Leave the setting undefined; the existing-user prompt asks again after unlock.
       console.error('[Onboarding] Failed to save usage statistics choice:', e)
     }
-  }, [onSaveUsageStats])
+    startCreate()
+  }, [onSaveUsageStats, usageStatsAnswered, startCreate])
 
   const handlePinKeyPress = useCallback((key: string) => {
     const currentStep = stepRef.current
@@ -220,9 +234,8 @@ export function OnboardingScreen({
   if (step === 'welcome') {
     return (
       <div className="fixed inset-0 bg-background text-foreground flex flex-col items-center justify-center p-4 pt-safe overflow-hidden overscroll-none">
-        {/* Usage statistics consent, asked once before any wallet exists */}
         <UsageStatsSheet
-          isOpen={storedUsageStats === undefined && !usageStatsAnswered}
+          isOpen={consentOpen}
           mode="choose"
           onChoose={(enabled) => void handleUsageStatsChoice(enabled)}
         />

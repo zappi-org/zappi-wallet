@@ -23,11 +23,14 @@ One shared `UsageStatsSheet` (bottom sheet) with a short main view (title, one
 sentence, a "What exactly is sent?" link, two buttons, a footnote) and a detail
 view with the full sent / never-sent lists inside the same sheet.
 
-- Onboarding: shown as soon as the welcome screen appears, while `usageStats` is
-  undefined and before any wallet exists, so the onboarding steps can be recorded
-  with consent. The choice is saved to the settings store immediately and onboarding
-  continues; it is not asked again after wallet creation (the reload re-reads the
-  saved value). A failed save is logged and leaves `undefined`.
+- Onboarding: the welcome screen shows no sheet. Tapping "Create New Wallet" opens
+  the sheet while `usageStats` is undefined, before any wallet exists, so the
+  onboarding steps can be recorded with consent. After the choice the Create tap
+  resumes on its own (no second tap). The choice is saved to the settings store
+  immediately and is not asked again, including when the user goes back to welcome
+  or after the wallet-creation reload (which re-reads the saved value). A failed save
+  is logged, the flow continues, and the value stays `undefined`. Creating a new
+  wallet is the only onboarding entry point (restoring a seed lives in Settings).
 - Existing users (upgrading without onboarding): the same sheet once after unlock
   while `usageStats === undefined` and settings are loaded.
 - In both, the sheet is not dismissible: no drag, no overlay close, Escape inert,
