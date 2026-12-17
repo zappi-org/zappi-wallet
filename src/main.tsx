@@ -48,6 +48,15 @@ function renderStorageBlocked() {
 
 if (!checkStorageAvailability()) {
   renderStorageBlocked();
+} else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'swap-out') {
+  // Dev-only payout UI previews (fake provider, no wallet). The DEV guard lets production builds drop them.
+  void import('./dev/swap-out-preview').then(({ mountSwapOutPreview }) =>
+    mountSwapOutPreview(document.getElementById('root')!),
+  )
+} else if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'home-banner') {
+  void import('./dev/home-banner-preview').then(({ mountHomeBannerPreview }) =>
+    mountHomeBannerPreview(document.getElementById('root')!),
+  )
 } else {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
