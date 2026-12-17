@@ -418,6 +418,24 @@ export default {
     pushNotificationsTestBody: '테스트 알림',
     hideNotificationInForeground: '앱 사용 중 알림 숨기기',
     hideNotificationInForegroundDescription: '앱을 보고 있을 때는 푸시 알림을 표시하지 않습니다',
+    swapPushNotifications: '스왑 진행 알림',
+    swapPushNotificationsDescription: '앱이 닫혀 있을 때 스왑 진행을 알릴지 고르세요. 알림 서버에 맡기는 정보가 단계마다 달라요.',
+
+    swapPushMode: {
+
+      off: '끔',
+
+      offDescription: '스왑 정보를 서버에 보내지 않아요. 알림도 없어요.',
+
+      reminder: '리마인드만',
+
+      reminderDescription: '알릴 시각만 서버에 보내요. 주소나 금액 같은 체인 정보는 보내지 않아요.',
+
+      chain: '진행 알림',
+
+      chainDescription: '리마인드에 더해, 입금과 출금이 올라오고 확정될 때 알려요. 서버가 이 스왑의 주소와 금액을 조회할 수 있어요.',
+
+    },
     pushNotificationsRelayNote: '구독 릴레이는 사용자의 릴레이 설정을 따릅니다',
 
     // Descriptions
@@ -426,6 +444,11 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: '알림',
+    swapFundingSeen: '스왑 자금이 네트워크에 올라왔어요',
+    swapFundingConfirmed: '스왑 자금이 확정됐어요. 앱을 열어 받아 주세요',
+    swapPayoutConfirmed: '온체인 스왑이 완료됐어요',
+    swapReminderStart: '스왑을 확인할 때가 됐어요',
+    swapReminderDeadline: '스왑 기한이 다가와요. 앱을 열어 확인해 주세요',
   },
 
   // Add Mint Screen
@@ -822,6 +845,31 @@ export default {
       confirm: '확인',
       details: '자세히 보기',
       open: '진행 상황 보기',
+    },
+    confirmGroup: {
+      recipient: '받는 곳',
+      amount: '금액',
+      fees: '수수료',
+    },
+    explorer: {
+      open: '탐색기에서 보기',
+    },
+    notify: {
+      title: '알림을 받을까요?',
+      body: '스왑이 진행되는 동안 앱을 닫아도 알려드릴 수 있어요. 받을 알림의 범위를 골라 주세요.',
+      off: '없음',
+      offDescription: '알림을 받지 않아요. 스왑 정보도 서버에 보내지 않아요.',
+      reminder: '리마인드만',
+      reminderDescription: '다시 열어야 할 시각에만 알려요. 주소나 금액 같은 체인 정보는 서버에 보내지 않아요.',
+      chain: '상태 업데이트',
+      chainDescription: '리마인드에 더해, 입금과 출금이 올라오고 확정될 때 알려요. 서버가 이 스왑의 주소와 금액을 조회할 수 있어요.',
+      offWarning: '스왑 마감 시간 안에 앱을 다시 열지 않으면 환불돼요. 알림이 없으면 아무도 알려주지 않으니, 직접 기억해서 열어야 해요.',
+      finalTitle: '정말 알림 없이 진행할까요?',
+      finalBody: '알림이 없으면 앱을 다시 열라고 알려주지 않아요. 스왑 마감 시간 안에 직접 앱을 열지 않으면 스왑이 환불돼요.',
+      finalConfirm: '확인',
+      finalCancel: '취소',
+      changeLater: '나중에 더보기 → 설정 → 알림에서 바꿀 수 있어요.',
+      confirm: '확인',
     },
     intro: {
       help: '서브마린 스왑 안내',

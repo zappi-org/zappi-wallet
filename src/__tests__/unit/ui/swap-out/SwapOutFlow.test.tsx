@@ -47,6 +47,14 @@ vi.mock('@/ui/screens/SwapOut/SwapOutIntroSheet', async (importOriginal) => ({
     ) : null,
 }))
 
+vi.mock('@/ui/screens/SwapOut/SwapOutNotifySheet', () => ({
+  SwapOutNotifySheet: () => null,
+}))
+
+vi.mock('@/ui/hooks/use-service-registry', () => ({
+  useServiceRegistry: () => ({ pushNotifications: { supported: false } }),
+}))
+
 const MINT = 'https://mint.example.com'
 
 const ADDRESS = 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080'
@@ -133,6 +141,7 @@ function makePayout(): SwapOutView {
     payoutTxId: null,
     fundingTxId: null,
     fundingConfirmations: null,
+    fundingTarget: null,
     dispatchedAt: null,
     failureReason: null,
     hasOpenPayments: true,
@@ -330,9 +339,23 @@ describe('SwapOutFlow', () => {
     expect(button()).not.toBeDisabled()
   })
 
+  it('shows the address as a textarea that grows, takes no whitespace and ignores Enter', async () => {
+    await openAmountStep('')
+    const address = screen.getByTestId('swap-out-address') as HTMLTextAreaElement
+    expect(address.tagName).toBe('TEXTAREA')
+    expect(address.rows).toBe(1)
+    const scrollHeight = vi.spyOn(address, 'scrollHeight', 'get').mockReturnValue(96)
+    fireEvent.change(address, { target: { value: ` ${ADDRESS.slice(0, 20)}\n${ADDRESS.slice(20)} ` } })
+    expect(address.value).toBe(ADDRESS)
+    expect(address.style.height).toBe('96px')
+    const notPrevented = fireEvent.keyDown(address, { key: 'Enter' })
+    expect(notPrevented).toBe(false)
+    scrollHeight.mockRestore()
+  })
+
   it('fills address and amount from a pasted payment URI', async () => {
     await openAmountStep('')
-    const address = screen.getByTestId('swap-out-address') as HTMLInputElement
+    const address = screen.getByTestId('swap-out-address') as HTMLTextAreaElement
     fireEvent.paste(address, {
       clipboardData: { getData: () => `bitcoin:${ADDRESS}?amount=0.001` },
     })
@@ -381,7 +404,7 @@ describe('SwapOutFlow', () => {
 
   it('takes the on-chain address and amount from a unified payment URI', async () => {
     await openAmountStep('')
-    const address = screen.getByTestId('swap-out-address') as HTMLInputElement
+    const address = screen.getByTestId('swap-out-address') as HTMLTextAreaElement
     fireEvent.paste(address, {
       clipboardData: { getData: () => `bitcoin:${ADDRESS}?amount=0.0005&lightning=lnbcrt500u1pexample` },
     })
@@ -441,6 +464,9 @@ describe('SwapOutFlow', () => {
     expect(screen.getByTestId('swap-out-confirm-notice')).toHaveTextContent('swapOut.notice')
     expect(screen.getByTestId('swap-out-confirm-no-cancel')).toHaveTextContent('swapOut.noCancel')
     expect(screen.getByText('swapOut.destination')).toBeInTheDocument()
+    expect(screen.getByText('swapOut.confirmGroup.recipient')).toBeInTheDocument()
+    expect(screen.getByText('swapOut.confirmGroup.amount')).toBeInTheDocument()
+    expect(screen.getByText('swapOut.confirmGroup.fees')).toBeInTheDocument()
   })
 
   it('starts once when the quote expires during a pending confirm and the user taps again', async () => {

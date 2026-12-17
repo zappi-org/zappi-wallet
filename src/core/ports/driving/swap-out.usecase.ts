@@ -41,6 +41,8 @@ export interface SwapOutView {
   fundingTxId: string | null
   /** Null until the funding is visible; 0 while unconfirmed. */
   fundingConfirmations: number | null
+  /** Chain-watch identifier of the provider's funding; null on payouts saved before it was kept. */
+  fundingTarget: string | null
   /** When the payment to the provider was sent; null while it is still being prepared. */
   dispatchedAt: number | null
   failureReason: string | null

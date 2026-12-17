@@ -23,6 +23,18 @@ export function shortenIdentifier(value: string, head = 10, tail = 6): string {
   return `${value.slice(0, head)}…${value.slice(-tail)}`
 }
 
+/** An address has no whitespace: drop spaces and newlines from typed or pasted text. */
+export function stripAddressWhitespace(value: string): string {
+  return value.replace(/\s+/g, '')
+}
+
+/** Display grouping only (4 characters per chunk); join the chunks to get the raw address back. */
+export function groupAddress(address: string, size = 4): string[] {
+  const chunks: string[] = []
+  for (let i = 0; i < address.length; i += size) chunks.push(address.slice(i, i + size))
+  return chunks
+}
+
 export function formatFeePercent(feePercent: number): string {
   return `${Number(feePercent.toFixed(3))}%`
 }

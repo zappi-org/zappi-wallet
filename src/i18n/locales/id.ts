@@ -414,6 +414,24 @@ export default {
     pushNotificationsTestBody: 'Notifikasi uji',
     hideNotificationInForeground: 'Sembunyikan notifikasi saat menggunakan aplikasi',
     hideNotificationInForegroundDescription: 'Hanya tampilkan notifikasi push saat aplikasi di latar belakang',
+    swapPushNotifications: 'Notifikasi progres swap',
+    swapPushNotificationsDescription: 'Pilih cara swap diberitahukan saat aplikasi ditutup. Informasi yang diketahui server notifikasi bertambah di tiap tingkat.',
+
+    swapPushMode: {
+
+      off: 'Mati',
+
+      offDescription: 'Tidak ada informasi swap yang dikirim ke server. Tanpa notifikasi.',
+
+      reminder: 'Pengingat saja',
+
+      reminderDescription: 'Hanya waktu notifikasi yang dikirim. Tanpa data chain seperti alamat atau jumlah.',
+
+      chain: 'Notifikasi progres',
+
+      chainDescription: 'Pengingat ditambah notifikasi saat setoran dan pembayaran masuk dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap tersebut.',
+
+    },
     pushNotificationsRelayNote: 'Langganan push mengikuti pengaturan relay Anda',
 
     // Descriptions
@@ -422,6 +440,11 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: 'Notifikasi baru',
+    swapFundingSeen: 'Dana swap sudah masuk jaringan',
+    swapFundingConfirmed: 'Dana swap terkonfirmasi. Buka aplikasi untuk menerimanya.',
+    swapPayoutConfirmed: 'Swap on-chain selesai',
+    swapReminderStart: 'Saatnya memeriksa swap Anda',
+    swapReminderDeadline: 'Batas waktu swap hampir tiba. Buka aplikasi untuk memeriksa.',
   },
 
   // Add Mint Screen
@@ -820,6 +843,31 @@ export default {
       confirm: 'OK',
       details: 'Lihat detail',
       open: 'Lihat progres',
+    },
+    confirmGroup: {
+      recipient: 'Penerima',
+      amount: 'Jumlah',
+      fees: 'Biaya',
+    },
+    explorer: {
+      open: 'Lihat di explorer',
+    },
+    notify: {
+      title: 'Aktifkan notifikasi?',
+      body: 'Kami bisa memberi tahu perkembangan swap ini meski aplikasi ditutup. Pilih seberapa banyak yang ingin Anda terima.',
+      off: 'Tidak ada',
+      offDescription: 'Tanpa notifikasi. Tidak ada info swap yang dikirim ke server.',
+      reminder: 'Pengingat saja',
+      reminderDescription: 'Hanya pengingat kapan Anda perlu membuka kembali aplikasi. Data chain seperti alamat atau jumlah tidak dikirim ke server.',
+      chain: 'Pembaruan status',
+      chainDescription: 'Pengingat ditambah kabar saat deposit dan pembayaran muncul dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap ini.',
+      offWarning: 'Jika Anda tidak membuka kembali aplikasi sebelum batas waktu swap, swap akan dikembalikan dananya. Tanpa notifikasi tidak ada yang mengingatkan, jadi Anda harus mengingatnya sendiri.',
+      finalTitle: 'Lanjut tanpa notifikasi?',
+      finalBody: 'Tanpa notifikasi, tidak ada yang memberi tahu Anda untuk membuka kembali aplikasi. Jika Anda tidak membukanya sendiri sebelum batas waktu swap, swap akan dikembalikan dananya.',
+      finalConfirm: 'Konfirmasi',
+      finalCancel: 'Batal',
+      changeLater: 'Anda dapat mengubahnya nanti di Lainnya → Pengaturan → Notifikasi.',
+      confirm: 'Konfirmasi',
     },
     intro: {
       help: 'Panduan swap submarine',

@@ -2,6 +2,7 @@ import { Transaction } from '@scure/btc-signer'
 import { pubECDSA } from '@scure/btc-signer/utils.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { payoutFundingTarget } from './payout-script'
 import { nip19 } from 'nostr-tools'
 import {
   decidePayoutSweep,
@@ -412,6 +413,7 @@ export class ElectrumPayoutProvider implements SwapOutProvider {
           blockHeight: payout.locktime,
           estimatedAt: this.nowMs() + (payout.locktime - tip) * BLOCK_INTERVAL_MS,
         },
+        fundingTarget: payoutFundingTarget(hexToBytes(payout.redeemScriptHex)),
       }
     } catch (error) {
       if (

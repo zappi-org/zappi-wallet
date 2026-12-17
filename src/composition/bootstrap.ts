@@ -31,6 +31,8 @@ import {
   connectServiceWorkerMessages,
   shouldNotifyWithWalletSetting,
 } from "./notification.observer";
+import { connectSwapPush, swapPushSettings } from "./swap-push.observer";
+import i18n from "@/i18n";
 
 // ─── Remaining inline wiring (P2PK, cleanup, exchange rate, diagnostics) ───
 import { CocoP2PKKeyManager } from "@/adapters/crypto/p2pk-key-manager.adapter";
@@ -362,6 +364,20 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     pushNotifications,
     { shouldNotify: shouldNotifyWithWalletSetting },
   );
+  // Keep the push server watching an on-chain swap while the app is closed
+  // (opt-in; see the swap alerts setting).
+  // Dev server only: lets a browser automation script drive swap events and push without
+  // a real provider. Folded away in production builds.
+  if (import.meta.env.DEV) {
+    (globalThis as { __zappiDev?: unknown }).__zappiDev = { eventBus, pushNotifications };
+  }
+  connectSwapPush({
+    eventBus,
+    swapOut: swapOut.service,
+    push: pushNotifications,
+    t: (key) => i18n.t(key as string, { defaultValue: key }),
+    ...swapPushSettings(),
+  });
 
   return {
     // ─── ServiceRegistry (driving ports only) ───

@@ -84,6 +84,7 @@ const startResult = {
   sendAmount: 100000,
   receiveAmount: 99000,
   deadline,
+  fundingTarget: '0'.repeat(64),
 } satisfies SwapOutStartResult
 
 const progress = {
@@ -150,6 +151,7 @@ const view = {
   payoutTxId: null,
   fundingTxId: null,
   fundingConfirmations: null,
+  fundingTarget: null,
   dispatchedAt: null,
   failureReason: null,
   hasOpenPayments: true,

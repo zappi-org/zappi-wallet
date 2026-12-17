@@ -414,6 +414,24 @@ export default {
     pushNotificationsTestBody: 'テスト通知',
     hideNotificationInForeground: 'アプリ使用中は通知を非表示',
     hideNotificationInForegroundDescription: 'アプリを開いている間はプッシュ通知を表示しません',
+    swapPushNotifications: 'スワップ進行の通知',
+    swapPushNotificationsDescription: 'アプリを閉じている間のスワップ通知を選びます。段階ごとに通知サーバーへ預ける情報が変わります。',
+
+    swapPushMode: {
+
+      off: 'オフ',
+
+      offDescription: 'スワップの情報をサーバーに送りません。通知もありません。',
+
+      reminder: 'リマインドのみ',
+
+      reminderDescription: '通知する時刻だけをサーバーに送ります。アドレスや金額などのチェーン情報は送りません。',
+
+      chain: '進行通知',
+
+      chainDescription: 'リマインドに加え、入金と出金が載った時と確定した時に通知します。サーバーはそのスワップのアドレスと金額を調べられます。',
+
+    },
     pushNotificationsRelayNote: '購読リレーはユーザーのリレー設定に従います',
 
     // Descriptions
@@ -422,6 +440,11 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: '新しい通知',
+    swapFundingSeen: 'スワップの資金がネットワークに載りました',
+    swapFundingConfirmed: 'スワップの資金が確定しました。アプリを開いて受け取ってください',
+    swapPayoutConfirmed: 'オンチェーンスワップが完了しました',
+    swapReminderStart: 'スワップを確認するタイミングです',
+    swapReminderDeadline: 'スワップの期限が近づいています。アプリを開いて確認してください',
   },
 
   // Add Mint Screen
@@ -818,6 +841,31 @@ export default {
       confirm: '確認',
       details: '詳細を見る',
       open: '進行状況を見る',
+    },
+    confirmGroup: {
+      recipient: '受取先',
+      amount: '金額',
+      fees: '手数料',
+    },
+    explorer: {
+      open: 'エクスプローラーで見る',
+    },
+    notify: {
+      title: '通知を受け取りますか？',
+      body: 'アプリを閉じていても、スワップの進行をお知らせできます。受け取る通知の範囲を選んでください。',
+      off: 'なし',
+      offDescription: '通知しません。スワップの情報もサーバーに送りません。',
+      reminder: 'リマインドのみ',
+      reminderDescription: 'アプリを開き直す時刻だけをお知らせします。アドレスや金額などのチェーン情報はサーバーに送りません。',
+      chain: '状況の更新',
+      chainDescription: 'リマインドに加えて、入金と出金が現れて確定したときにお知らせします。サーバーはこのスワップのアドレスと金額を参照できます。',
+      offWarning: 'スワップの期限内にアプリを開き直さないと、返金されます。通知がないとお知らせは届かないため、ご自身で忘れずに開いてください。',
+      finalTitle: '通知なしで進めますか？',
+      finalBody: '通知がないと、アプリを開き直すタイミングはお知らせされません。スワップの期限内にご自身でアプリを開かない場合、スワップは返金されます。',
+      finalConfirm: '確認',
+      finalCancel: 'キャンセル',
+      changeLater: 'あとで「その他 → 設定 → 通知」から変更できます。',
+      confirm: '確認',
     },
     intro: {
       help: 'サブマリンスワップのガイド',

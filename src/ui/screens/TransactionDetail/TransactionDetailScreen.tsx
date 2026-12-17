@@ -42,6 +42,7 @@ import type { PendingTokenView } from '@/ui/screens/Token/types'
 import { EasterEggScreen } from '@/ui/screens/Token/EasterEggScreen'
 import { TokenSpentByRecipientError } from '@/core/errors/reclaim'
 import { ProviderMark } from '@/ui/components/payment/ProviderMark'
+import { TxExplorerLink } from '@/ui/components/common/TxExplorerLink'
 import { shortenIdentifier } from '@/ui/screens/SwapOut/payout-form'
 import { swapOutFailureLabel } from '@/ui/utils/swap-out-labels'
 import {
@@ -485,6 +486,8 @@ export default function TransactionDetailScreen({
                                 <QrCode className="w-4 h-4 text-foreground-muted" />
                               </button>
                             )}
+                            {/* Only the on-chain payout txid has a public explorer page. */}
+                            {entry.key === 'swapOutPayoutTxId' && <TxExplorerLink txid={entry.value} />}
                             <button
                               onClick={() => handleCopy(entry.value, entry.key)}
                               className="w-9 h-9 flex items-center justify-center rounded-lg active:bg-foreground/[0.06]"

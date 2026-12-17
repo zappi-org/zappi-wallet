@@ -53,6 +53,7 @@ function payout(patch: Partial<SwapOutView>): SwapOutView {
     payoutTxId: null,
     fundingTxId: null,
     fundingConfirmations: null,
+    fundingTarget: null,
     dispatchedAt: null,
     failureReason: null,
     hasOpenPayments: false,
@@ -64,15 +65,20 @@ function payout(patch: Partial<SwapOutView>): SwapOutView {
 }
 
 describe('pickSwapOutChipPayout', () => {
-  it('is null when nothing needs the app open', () => {
+  it('is null when nothing is in flight', () => {
     expect(pickSwapOutChipPayout([])).toBeNull()
     expect(
       pickSwapOutChipPayout([
-        payout({ id: 'a', stage: 'sweeping', payoutTxId: 'tx' }),
         payout({ id: 'b', stage: 'completed', payoutTxId: 'tx' }),
         payout({ id: 'c', stage: 'aborted', failureReason: 'payment_failed' }),
       ]),
     ).toBeNull()
+  })
+
+  it.each(['paying', 'funded', 'sweeping'] as const)('keeps the chip up while %s', (stage) => {
+    expect(pickSwapOutChipPayout([payout({ id: 'a', stage })])?.id).toBe('a')
+    // Even once the sweep is broadcast and only the chain is working.
+    expect(pickSwapOutChipPayout([payout({ id: 'a', stage, payoutTxId: 'tx' })])?.id).toBe('a')
   })
 
   it('picks the payout with the nearest deadline among those needing the app', () => {
@@ -82,6 +88,24 @@ describe('pickSwapOutChipPayout', () => {
       payout({ id: 'soon', stage: 'paying', deadline: { blockHeight: 1, estimatedAt: 3_000 } }),
     ])
     expect(picked?.id).toBe('soon')
+  })
+})
+
+describe('home chip across the four steps', () => {
+  const now = 1_800_000_000_000
+  const steps = [
+    ['1 pay provider', { stage: 'paying' }],
+    ['2 provider lockup', { stage: 'funded' }],
+    ['3 sweep, not yet broadcast', { stage: 'sweeping' }],
+    ['3 sweep, broadcast and confirming', { stage: 'sweeping', payoutTxId: 'tx' }],
+    ['4 complete, unacknowledged', { stage: 'completed', payoutTxId: 'tx', updatedAt: now }],
+  ] as const
+  it.each(steps)('shows a chip at step %s', (_name, patch) => {
+    expect(pickSwapOutChipPayout([payout({ id: 'a', ...patch })], new Set(), now)?.id).toBe('a')
+  })
+  it('drops the completed chip only once acknowledged', () => {
+    const done = payout({ id: 'a', stage: 'completed', payoutTxId: 'tx', updatedAt: now })
+    expect(pickSwapOutChipPayout([done], new Set(['a']), now)).toBeNull()
   })
 })
 

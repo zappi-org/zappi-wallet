@@ -414,6 +414,24 @@ export default {
     pushNotificationsTestBody: 'Notificación de prueba',
     hideNotificationInForeground: 'Ocultar notificaciones mientras usas la app',
     hideNotificationInForegroundDescription: 'Solo mostrar notificaciones push cuando la app esté en segundo plano',
+    swapPushNotifications: 'Avisos del progreso del swap',
+    swapPushNotificationsDescription: 'Elige cómo avisar del swap con la app cerrada. Lo que sabe el servidor de notificaciones aumenta con cada nivel.',
+
+    swapPushMode: {
+
+      off: 'Desactivado',
+
+      offDescription: 'No se envía nada del swap al servidor. Sin avisos.',
+
+      reminder: 'Solo recordatorios',
+
+      reminderDescription: 'Solo se envían las horas de aviso. Sin datos de la cadena como direcciones o importes.',
+
+      chain: 'Avisos de progreso',
+
+      chainDescription: 'Recordatorios más avisos cuando el depósito y el pago llegan y se confirman. El servidor puede consultar la dirección y el importe de ese swap.',
+
+    },
     pushNotificationsRelayNote: 'Las suscripciones push siguen tu configuración de relés',
 
     // Descriptions
@@ -422,6 +440,11 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: 'Nueva notificación',
+    swapFundingSeen: 'Los fondos del swap llegaron a la red',
+    swapFundingConfirmed: 'Los fondos del swap están confirmados. Abre la app para recibirlos.',
+    swapPayoutConfirmed: 'Swap en cadena completado',
+    swapReminderStart: 'Es hora de revisar tu swap',
+    swapReminderDeadline: 'El plazo de tu swap se acerca. Abre la app para revisarlo.',
   },
 
   // Add Mint Screen
@@ -820,6 +843,31 @@ export default {
       confirm: 'Aceptar',
       details: 'Ver detalles',
       open: 'Ver progreso',
+    },
+    confirmGroup: {
+      recipient: 'Destinatario',
+      amount: 'Importe',
+      fees: 'Comisiones',
+    },
+    explorer: {
+      open: 'Ver en el explorador',
+    },
+    notify: {
+      title: '¿Quieres recibir avisos?',
+      body: 'Podemos avisarte del swap aunque la app esté cerrada. Elige cuánto quieres que te avisemos.',
+      off: 'Ninguno',
+      offDescription: 'Sin notificaciones. No se envía nada del swap al servidor.',
+      reminder: 'Solo recordatorios',
+      reminderDescription: 'Solo un aviso de cuándo debes reabrir la app. No se envían al servidor datos de la cadena, como direcciones o importes.',
+      chain: 'Actualizaciones de estado',
+      chainDescription: 'Recordatorios y, además, un aviso cuando el depósito y el pago aparecen y se confirman. El servidor puede consultar la dirección y el importe de este swap.',
+      offWarning: 'Si no vuelves a abrir la app antes del plazo del swap, se reembolsa. Sin notificaciones nada te lo recordará, así que tendrás que acordarte tú.',
+      finalTitle: '¿Continuar sin notificaciones?',
+      finalBody: 'Sin notificaciones, nada te avisará de que debes reabrir la app. Si no la abres tú antes del plazo del swap, el swap se reembolsa.',
+      finalConfirm: 'Confirmar',
+      finalCancel: 'Cancelar',
+      changeLater: 'Puedes cambiarlo más tarde en Más → Ajustes → Notificaciones.',
+      confirm: 'Confirmar',
     },
     intro: {
       help: 'Guía del swap submarino',

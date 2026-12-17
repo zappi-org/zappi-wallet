@@ -418,6 +418,24 @@ export default {
     pushNotificationsTestBody: 'Test notification',
     hideNotificationInForeground: 'Hide notifications while using the app',
     hideNotificationInForegroundDescription: 'Only show push notifications when the app is in the background',
+    swapPushNotifications: 'Swap progress alerts',
+    swapPushNotificationsDescription: 'Choose how a swap is announced while the app is closed. What the notification server learns grows with each level.',
+
+    swapPushMode: {
+
+      off: 'Off',
+
+      offDescription: 'Nothing about swaps is sent to the server. No alerts.',
+
+      reminder: 'Reminders only',
+
+      reminderDescription: 'Only the times to notify are sent. No chain data such as addresses or amounts.',
+
+      chain: 'Progress alerts',
+
+      chainDescription: 'Reminders plus alerts when the deposit and payout show up and confirm. The server can look up that swap\'s address and amount.',
+
+    },
     pushNotificationsRelayNote: 'Push subscriptions follow your relay settings',
 
     // Descriptions
@@ -426,6 +444,11 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: 'New notification',
+    swapFundingSeen: 'Swap funds reached the network',
+    swapFundingConfirmed: 'Swap funds are confirmed. Open the app to receive them.',
+    swapPayoutConfirmed: 'On-chain swap complete',
+    swapReminderStart: 'Time to check on your swap',
+    swapReminderDeadline: 'Your swap deadline is close. Open the app to check.',
   },
 
   // Add Mint Screen
@@ -816,6 +839,31 @@ export default {
       confirm: 'OK',
       details: 'Details',
       open: 'View progress',
+    },
+    confirmGroup: {
+      recipient: 'Recipient',
+      amount: 'Amount',
+      fees: 'Fees',
+    },
+    explorer: {
+      open: 'View in explorer',
+    },
+    notify: {
+      title: 'Get notified?',
+      body: 'We can notify you about this swap even when the app is closed. Choose how much you want to hear about.',
+      off: 'None',
+      offDescription: 'No notifications. Nothing about the swap is sent to the server.',
+      reminder: 'Reminders only',
+      reminderDescription: 'Only a nudge when you need to reopen the app. No chain details such as addresses or amounts go to the server.',
+      chain: 'Status updates',
+      chainDescription: 'Reminders plus a note when the deposit and the payout show up and confirm. The server can look up this swap\'s address and amount.',
+      offWarning: 'If you do not reopen the app before the swap deadline, the swap is refunded. With no notifications nothing will remind you, so you have to remember to reopen it yourself.',
+      finalTitle: 'Continue without notifications?',
+      finalBody: 'Without notifications, nothing will tell you to reopen the app. If you do not open it yourself before the swap deadline, the swap is refunded.',
+      finalConfirm: 'Confirm',
+      finalCancel: 'Cancel',
+      changeLater: 'You can change this later in More → Settings → Notifications.',
+      confirm: 'Confirm',
     },
     intro: {
       help: 'Submarine swap guide',

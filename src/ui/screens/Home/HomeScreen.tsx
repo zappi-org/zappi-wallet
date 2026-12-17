@@ -19,6 +19,7 @@ import {
 import { SwapOutProgressModal } from "@/ui/screens/SwapOut/SwapOutProgress";
 import { SwapOutStatusPill } from "@/ui/components/wallet/SwapOutStatusPill";
 import { pickSwapOutChipPayout } from "@/ui/utils/swap-out-labels";
+import { useRunPushOpenIntent } from "@/ui/utils/push-open-intent";
 import { markSwapOutSeen, readSeenSwapOuts } from "@/ui/utils/swap-out-seen";
 import { useWallet, useMintHealth, useMintMetadata } from "@/ui/hooks";
 import { visibleMintUrls } from "@/utils/visible-mint-urls";
@@ -201,6 +202,12 @@ export function HomeScreen({
     () => pickSwapOutChipPayout(allSwapOuts ?? [], seenPayouts),
     [allSwapOuts, seenPayouts],
   );
+
+  // Tapping a swap notification asks Home to open the chip's progress view (Home only mounts once
+  // unlocked). No chip payout: nothing happens, and the intent expires on its own.
+  useRunPushOpenIntent("swap-progress", chipPayout !== null, () => {
+    if (chipPayout) setSelectedPayoutId(chipPayout.id);
+  });
 
   const activePayout = useMemo(() => {
     const selectedMint = mints[clampedMintIndex];

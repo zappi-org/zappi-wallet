@@ -22,6 +22,7 @@ import {
   type SwapOutStepState,
 } from '@/ui/utils/swap-out-labels'
 import { cn } from '@/ui/lib/utils'
+import { TxExplorerLink } from '@/ui/components/common/TxExplorerLink'
 
 function StepMark({ state }: { state: SwapOutStepState }) {
   if (state === 'done') {
@@ -100,8 +101,13 @@ function SwapOutStepper({
                 </span>
               )}
               {step === 'funded' && fundingTxId && state !== 'pending' && (
-                <span className="text-caption font-mono text-foreground-muted" data-testid="swap-out-step-tx">
-                  {shortTxId(fundingTxId)}
+                <span className="flex items-center">
+                  <span className="text-caption font-mono text-foreground-muted" data-testid="swap-out-step-tx">
+                    {shortTxId(fundingTxId)}
+                  </span>
+                  <span className="-my-2 -ml-1">
+                    <TxExplorerLink txid={fundingTxId} />
+                  </span>
                 </span>
               )}
             </div>
@@ -156,6 +162,7 @@ export function SwapOutProgressView({
       {payout.payoutTxId && (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-foreground/[0.04] px-3 py-2.5">
           <span className="text-label text-foreground-muted truncate">{payout.payoutTxId}</span>
+          <TxExplorerLink txid={payout.payoutTxId} />
           <button
             type="button"
             onClick={copyTxId}

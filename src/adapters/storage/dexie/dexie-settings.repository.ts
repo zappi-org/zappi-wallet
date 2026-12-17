@@ -21,6 +21,7 @@ function getDefaultSettings(): WalletSettings {
     fiatCurrency: 'USD',
     showFiatConversion: true,
     pushNotificationsEnabled: false,
+    swapPushMode: 'off',
     hideNotificationInForeground: true,
   } as WalletSettings
 }

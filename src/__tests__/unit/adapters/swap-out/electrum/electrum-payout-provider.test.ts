@@ -23,6 +23,7 @@ import {
   type ElectrumPayoutProviderOptions,
 } from '@/adapters/swap-out/electrum/electrum-payout-provider'
 import { encryptMessage } from '@/adapters/swap-out/electrum/message-crypto'
+import { payoutFundingTarget } from '@/adapters/swap-out/electrum/payout-script'
 import { estimatePayout } from '@/core/domain/swap-out'
 import {
   OFFER_D_TAG,
@@ -622,6 +623,14 @@ describe('electrum payout provider quote', () => {
 })
 
 describe('electrum payout provider start', () => {
+  it('reports the hash of the lockup output script so a watcher can see the funding', async () => {
+    const relay = createFakeRelay({ response: () => responseWith() })
+    const { started } = await startPayout(new FakeChain(), relay)
+    const ref = started.providerRef as { redeemScriptHex: string }
+    expect(started.fundingTarget).toBe(payoutFundingTarget(hexToBytes(ref.redeemScriptHex)))
+    expect(started.fundingTarget).toMatch(/^[0-9a-f]{64}$/)
+  })
+
   it('returns both payment requests and secrets without leaking them', async () => {
     const chain = new FakeChain()
     const relay = createFakeRelay({ response: () => responseWith() })
