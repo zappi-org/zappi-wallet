@@ -94,7 +94,14 @@ describe('parseStatsBody', () => {
 
   it('accepts a valid batch', () => {
     const r = ok([EVENT])
-    expect(r).toEqual({ ok: true, events: [{ ...EVENT, errorCode: '' }], app: APP })
+    expect(r).toEqual({ ok: true, events: [{ ...EVENT, errorCode: '' }], app: { ...APP, build: '' } })
+  })
+
+  it('accepts an optional 7-hex build and rejects anything else', () => {
+    expect(ok([EVENT], { ...APP, build: 'a1b2c3d' })).toEqual({ ok: true, events: [{ ...EVENT, errorCode: '' }], app: { ...APP, build: 'a1b2c3d' } })
+    for (const bad of ['unknown', 'A1B2C3D', 'a1b2c3', 'a1b2c3d4', 'g1b2c3d', '', 7, null]) {
+      expect(ok([EVENT], { ...APP, build: bad }).ok).toBe(false)
+    }
   })
 
   it('accepts an empty batch', () => {
@@ -203,14 +210,22 @@ describe('handleStats', () => {
     expect(write).toHaveBeenCalledTimes(2)
     expect(write).toHaveBeenNthCalledWith(1, {
       indexes: ['send'],
-      blobs: ['send', 'confirm', 'fail', 'TIMEOUT', '>30s', '1.2.3', 'nightly', 'ios', '0', '2026-12-17'],
+      blobs: ['send', 'confirm', 'fail', 'TIMEOUT', '>30s', '1.2.3', 'nightly', 'ios', '0', '2026-12-17', ''],
       doubles: [1],
     })
     expect(write).toHaveBeenNthCalledWith(2, {
       indexes: ['onboarding'],
-      blobs: ['onboarding', 'pin-confirm', 'abandon', '', '<3s', '1.2.3', 'nightly', 'ios', '0', '2026-12-17'],
+      blobs: ['onboarding', 'pin-confirm', 'abandon', '', '<3s', '1.2.3', 'nightly', 'ios', '0', '2026-12-17', ''],
       doubles: [1],
     })
+  })
+
+  it('maps the build to blob11 (blob1..10 unchanged)', async () => {
+    const { env, write } = makeEnv()
+    const res = await handleStats(post(body(batch([EVENT], { ...APP, build: 'a1b2c3d' }))), env, NOW)
+    expect(res.status).toBe(204)
+    expect(write.mock.calls[0][0].blobs).toEqual(['send', 'confirm', 'ok', '', '<3s', '1.2.3', 'nightly', 'ios', '1', '2026-12-17', 'a1b2c3d'])
+    expect((await handleStats(post(body(batch([EVENT], { ...APP, build: 'nope' }))), env, NOW)).status).toBe(400)
   })
 
   it('maps standalone true to "1" and uses the UTC day of receipt', async () => {

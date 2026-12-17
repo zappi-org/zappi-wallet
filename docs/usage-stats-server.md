@@ -9,7 +9,7 @@ This change ships only the endpoint. No app code sends to it yet.
 
 ```json
 {"v":1,"events":[{"flow":"send","step":"confirm","outcome":"fail","errorCode":"TIMEOUT","duration":"<3s"}],
- "app":{"version":"1.2.3","channel":"nightly","platform":"ios","standalone":true}}
+ "app":{"version":"1.2.3","channel":"nightly","platform":"ios","standalone":true,"build":"a1b2c3d"}}
 ```
 
 | Status | When |
@@ -40,7 +40,9 @@ invalid `app` rejects the whole request.
   carrying a security code are dropped.
 - `app`: `version` matches `^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$` (max 32 chars), `channel`
   in production|staging|nightly|dev, `platform` in ios|android|desktop|other,
-  `standalone` boolean.
+  `standalone` boolean, `build` optional and, when present, exactly 7 lowercase hex
+  characters (`^[0-9a-f]{7}$`, shared with the client in the allowlist module); any
+  other `build` value rejects the request with 400.
 
 The client sends no date. The server adds `day`, the UTC date of receipt.
 
@@ -70,9 +72,9 @@ account; that is outside this code.)
 
 One row per valid event. `index1` = flow, `double1` = 1, and:
 
-| blob | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-|------|---|---|---|---|---|---|---|---|---|----|
-| value | flow | step | outcome | errorCode ("" if none) | duration | version | channel | platform | standalone "1"/"0" | day |
+| blob | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|------|---|---|---|---|---|---|---|---|---|----|----|
+| value | flow | step | outcome | errorCode ("" if none) | duration | version | channel | platform | standalone "1"/"0" | day | build ("" if none) |
 
 Binding name: `USAGE_STATS`. If it is missing (local dev, tests) requests are
 validated and answered 204 without writing.
@@ -163,6 +165,17 @@ WHERE blob3 = 'fail' AND blob10 >= '2026-12-01'
 GROUP BY flow, error_code
 HAVING SUM(_sample_interval * double1) >= 5
 ORDER BY events DESC
+```
+
+Failures by build (is a regression tied to a release?):
+
+```sql
+SELECT blob11 AS build, blob1 AS flow, blob3 AS outcome, SUM(_sample_interval * double1) AS events
+FROM zappi_usage_nightly
+WHERE blob10 >= '2026-12-01' AND blob11 != ''
+GROUP BY build, flow, outcome
+HAVING SUM(_sample_interval * double1) >= 5
+ORDER BY build, flow, outcome
 ```
 
 Small-group rule: never report or screenshot a group with fewer than 5 events (keep

@@ -46,7 +46,7 @@ export default {
       step: 'Which step of a flow you reached',
       outcome: 'Whether it succeeded, failed or was abandoned',
       errorCode: 'The error code, if it failed',
-      appInfo: 'App version, platform and date',
+      appInfo: 'App version and build, platform and date',
       duration: 'How long it took (rough range)',
     },
     notSentTitle: 'What is never sent',

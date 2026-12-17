@@ -1,3 +1,4 @@
+import { reportUsageFailure } from '@/ui/hooks/use-usage-flow'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { sat, toNumber } from '@/core/domain/amount'
@@ -132,6 +133,7 @@ export function useSwapHandlers(deps: UseSwapHandlersDeps): SwapHandlers {
     })
 
     if (!result.ok) {
+      reportUsageFailure(serviceRegistry.usageStats, 'send', result.error)
       addToast({ type: 'error', message: translateError(result.error, t), duration: 4000 })
       return null
     }

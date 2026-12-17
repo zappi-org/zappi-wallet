@@ -39,6 +39,19 @@ function readGitCommit(): string {
   }
 }
 
+/** First 7 hex chars of the commit being built: CI's GITHUB_SHA, else git, else 'unknown'. */
+function readBuildId(): string {
+  const fromEnv = (process.env.GITHUB_SHA ?? '').trim().toLowerCase().slice(0, 7)
+  if (/^[0-9a-f]{7}$/.test(fromEnv)) return fromEnv
+  try {
+    const out = execSync('git rev-parse --short=7 HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString().trim().toLowerCase()
+    return /^[0-9a-f]{7}$/.test(out) ? out : 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
 function isGitDirty(): boolean {
   try {
     return execSync('git status --short', {
@@ -182,6 +195,7 @@ export default defineConfig(({ command }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_COMMIT__: JSON.stringify(appCommit),
+    __APP_BUILD__: JSON.stringify(readBuildId()),
     __ZAPPI_CHANNEL__: JSON.stringify(releaseChannel),
     __ZAPPI_INVITE_CODES__: JSON.stringify(inviteCodes),
   },

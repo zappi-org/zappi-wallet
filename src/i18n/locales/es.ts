@@ -46,7 +46,7 @@ export default {
       step: 'Hasta qué paso de un flujo llegaste',
       outcome: 'Si tuvo éxito, falló o se abandonó',
       errorCode: 'El código de error, si falló',
-      appInfo: 'Versión de la app, plataforma y fecha',
+      appInfo: 'Versión y compilación de la app, plataforma y fecha',
       duration: 'Cuánto tardó (rango aproximado)',
     },
     notSentTitle: 'Qué nunca se envía',

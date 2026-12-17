@@ -1,6 +1,7 @@
 // Pure validation for POST /api/stats. No I/O, no Workers types, no logging.
 import {
   USAGE_BATCH_MAX_BYTES,
+  USAGE_BUILD_RE,
   USAGE_BATCH_MAX_EVENTS,
   USAGE_CHANNELS,
   USAGE_PLATFORMS,
@@ -28,6 +29,8 @@ export interface StatsApp {
   channel: string
   platform: string
   standalone: boolean
+  /** '' when the client sent none. */
+  build: string
 }
 
 export type ParseResult =
@@ -49,7 +52,12 @@ function parseApp(raw: unknown): StatsApp | null {
   if (!isOneOf(USAGE_CHANNELS, channel)) return null
   if (!isOneOf(USAGE_PLATFORMS, platform)) return null
   if (typeof standalone !== 'boolean') return null
-  return { version, channel, platform, standalone }
+  let build = ''
+  if ('build' in raw) {
+    if (typeof raw.build !== 'string' || !USAGE_BUILD_RE.test(raw.build)) return null
+    build = raw.build
+  }
+  return { version, channel, platform, standalone, build }
 }
 
 /** Returns null for an invalid event (the caller drops it). Same rules as the client. */
@@ -103,6 +111,7 @@ export function toDataPoint(ev: StatsEvent, app: StatsApp, day: string): DataPoi
       app.platform,
       app.standalone ? '1' : '0',
       day,
+      app.build,
     ],
     doubles: [1],
   }
