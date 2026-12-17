@@ -10,9 +10,10 @@
 
     <!-- iOS PWA Meta Tags -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <!-- black-translucent is the only iOS full-bleed mechanism; the shell
-         probes actual geometry in standalone-gate.js. See docs/viewport-ios.md. -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- NOT black-translucent: it keeps iOS 26+'s frosted scroll-edge blur over the
+         status bar. "default" lets the #status-bar-fill element below drive a solid
+         status bar. Captured at install time. See docs/viewport-ios.md. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="ZAPPI Wallet" />
     <!-- External file: the production CSP blocks inline scripts. -->
     <script src="/standalone-gate.js"></script>
@@ -30,6 +31,9 @@
     <title>ZAPPI Wallet</title>
   </head>
   <body>
+    <!-- Qualifying fixed element for WebKit's status-bar colour extension (iOS PWA only,
+         see index.css and docs/viewport-ios.md). Sibling of #root so React never touches it. -->
+    <div id="status-bar-fill" aria-hidden="true"></div>
     <div id="root">
       <!-- Inline fallback UI (shown before JS loads or on offline) -->
       <style>

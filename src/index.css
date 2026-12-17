@@ -359,6 +359,30 @@
   --app-bottom-action-clearance: calc(4.75rem + var(--app-bottom-padding));
 }
 
+/* Status-bar fill (iOS 26+ scroll-edge blur removal). See docs/viewport-ios.md.
+   WebKit paints a solid status-bar extension only if a full-width fixed element
+   with a background-color sits at the top centre (hit test 4px down, >10px tall).
+   It paints nothing itself (background-clip: text with no text), so it never
+   covers content; pointer-events is ignored by WebKit's first hit-test pass.
+   Only active in an installed iOS app (html.ios-pwa from standalone-gate.js). */
+#status-bar-fill {
+  display: none;
+}
+.ios-pwa #status-bar-fill {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  height: max(12px, env(safe-area-inset-top, 0px));
+  z-index: 2147483647;
+  background-color: var(--background);
+  -webkit-background-clip: text;
+  background-clip: text;
+  pointer-events: none;
+}
+
 .pt-safe {
   padding-top: var(--safe-area-inset-top);
 }
