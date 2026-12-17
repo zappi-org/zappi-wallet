@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 vi.mock('@/ui/components/common/NumericKeypad', () => ({
   NumericKeypad: ({ onKeyPress }: { onKeyPress: (k: string) => void }) => (
     <button data-testid="type-pin" onClick={() => '123456'.split('').forEach(onKeyPress)}>pin</button>
