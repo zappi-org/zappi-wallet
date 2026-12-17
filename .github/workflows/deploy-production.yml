@@ -82,6 +82,14 @@ jobs:
           test -f dist/_redirects
           grep -q 'Content-Security-Policy' dist/_headers
 
+      # Usage statistics endpoint (functions/api/stats.ts). Pages ignores --config,
+      # so the per-project wrangler config (Analytics Engine dataset binding) is
+      # copied to ./wrangler.toml, where `pages deploy` reads it and ships functions/.
+      - run: |
+          test -f functions/api/stats.ts
+          grep -q 'zappi_usage_production' deploy/cloudflare/wrangler.production.toml
+          cp deploy/cloudflare/wrangler.production.toml wrangler.toml
+
       - run: >-
           bunx wrangler@4 pages deploy dist
           --project-name zappi-wallet
