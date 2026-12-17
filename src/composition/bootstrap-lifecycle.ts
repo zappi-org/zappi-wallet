@@ -43,6 +43,7 @@ import type { DexieIncomingReviewQueue } from "@/adapters/storage/dexie/dexie-in
 import type { TransferLifecycleService } from "@/core/services/transfer-lifecycle.service";
 import type { MintHealthFacadeService } from "@/core/services/mint-health-facade.service";
 import type { ReclaimService } from "@/core/services/reclaim.service";
+import type { WebPushAdapter } from "@/adapters/runtime/web-push.adapter";
 
 type NpubcashQuoteWatcher = ReturnType<typeof createNpubcashQuoteWatcher>;
 
@@ -60,6 +61,7 @@ export function createLifecycle(deps: {
   getReclaim: () => ReclaimService;
   getNostrIncomingWatcher: () => NostrIncomingWatcher;
   getNpubcashWatcher: () => NpubcashQuoteWatcher;
+  getPushNotifications: () => WebPushAdapter;
 }) {
   const {
     nostrPrivateKeyHex,
@@ -74,6 +76,7 @@ export function createLifecycle(deps: {
     getReclaim,
     getNostrIncomingWatcher,
     getNpubcashWatcher,
+    getPushNotifications,
   } = deps;
 
   let netCounterFlusherStop: (() => void) | null = null;
@@ -278,6 +281,23 @@ export function createLifecycle(deps: {
       getNpubcashWatcher().start().catch((e) =>
         console.error("[Bootstrap] npubcash watcher start failed:", e)
       );
+    }
+
+    // Push wake-up hint registration (silent). Only when the user enabled it and
+    // the permission persists; a rotated/missing subscription self-heals here on
+    // every unlock. Subscription relays follow the wallet's relay settings.
+    // Non-authoritative: failure never blocks activate().
+    if (useAppStore.getState().settings.pushNotificationsEnabled) {
+      // Watch the same relay set the gateway receives on — otherwise an event
+      // arriving on a DEFAULT_RELAYS relay the user's settings omit never pushes.
+      getPushNotifications()
+        .sync([
+          ...new Set([
+            ...DEFAULT_RELAYS,
+            ...useAppStore.getState().settings.relays,
+          ]),
+        ])
+        .catch((e) => console.warn("[Bootstrap] push sync failed:", e));
     }
 
     // TLS: on app start, recover active transfers and start monitoring
