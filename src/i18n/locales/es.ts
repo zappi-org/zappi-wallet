@@ -429,7 +429,7 @@ export default {
 
       chain: 'Avisos de progreso',
 
-      chainDescription: 'Recordatorios más avisos cuando el depósito y el pago llegan a la red y se confirman. El servidor puede consultar la dirección y el importe de ese swap. Cada swap usa una clave desechable, pero el servidor sabe que es el mismo dispositivo.',
+      chainDescription: 'Recordatorios más avisos cuando el depósito y el pago llegan y se confirman. El servidor puede consultar la dirección y el importe de ese swap.',
 
     },
     pushNotificationsRelayNote: 'Las suscripciones push siguen tu configuración de relés',
@@ -860,7 +860,7 @@ export default {
       reminder: 'Solo recordatorios',
       reminderDescription: 'Solo un aviso de cuándo debes reabrir la app. No se envían al servidor datos de la cadena, como direcciones o importes.',
       chain: 'Actualizaciones de estado',
-      chainDescription: 'Recordatorios y, además, un aviso cuando el depósito y el pago aparecen en la red y se confirman. El servidor puede consultar la dirección y el importe de este swap.',
+      chainDescription: 'Recordatorios y, además, un aviso cuando el depósito y el pago aparecen y se confirman. El servidor puede consultar la dirección y el importe de este swap.',
       offWarning: 'Si no vuelves a abrir la app antes del plazo del swap, se reembolsa. Sin notificaciones nada te lo recordará, así que tendrás que acordarte tú.',
       finalTitle: '¿Continuar sin notificaciones?',
       finalBody: 'Sin notificaciones, nada te avisará de que debes reabrir la app. Si no la abres tú antes del plazo del swap, el swap se reembolsa.',

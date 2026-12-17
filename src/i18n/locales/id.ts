@@ -429,7 +429,7 @@ export default {
 
       chain: 'Notifikasi progres',
 
-      chainDescription: 'Pengingat ditambah notifikasi saat setoran dan pembayaran masuk jaringan dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap tersebut. Setiap swap memakai kunci sementara, tetapi server tahu itu perangkat yang sama.',
+      chainDescription: 'Pengingat ditambah notifikasi saat setoran dan pembayaran masuk dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap tersebut.',
 
     },
     pushNotificationsRelayNote: 'Langganan push mengikuti pengaturan relay Anda',
@@ -860,7 +860,7 @@ export default {
       reminder: 'Pengingat saja',
       reminderDescription: 'Hanya pengingat kapan Anda perlu membuka kembali aplikasi. Data chain seperti alamat atau jumlah tidak dikirim ke server.',
       chain: 'Pembaruan status',
-      chainDescription: 'Pengingat ditambah kabar saat deposit dan pembayaran muncul di jaringan dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap ini.',
+      chainDescription: 'Pengingat ditambah kabar saat deposit dan pembayaran muncul dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap ini.',
       offWarning: 'Jika Anda tidak membuka kembali aplikasi sebelum batas waktu swap, swap akan dikembalikan dananya. Tanpa notifikasi tidak ada yang mengingatkan, jadi Anda harus mengingatnya sendiri.',
       finalTitle: 'Lanjut tanpa notifikasi?',
       finalBody: 'Tanpa notifikasi, tidak ada yang memberi tahu Anda untuk membuka kembali aplikasi. Jika Anda tidak membukanya sendiri sebelum batas waktu swap, swap akan dikembalikan dananya.',

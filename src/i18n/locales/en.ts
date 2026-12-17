@@ -433,7 +433,7 @@ export default {
 
       chain: 'Progress alerts',
 
-      chainDescription: 'Reminders plus alerts when the deposit and payout reach the network and confirm. The server can look up that swap\'s address and amount. Each swap uses a throwaway key, but the server can tell it is the same device.',
+      chainDescription: 'Reminders plus alerts when the deposit and payout show up and confirm. The server can look up that swap\'s address and amount.',
 
     },
     pushNotificationsRelayNote: 'Push subscriptions follow your relay settings',
@@ -856,7 +856,7 @@ export default {
       reminder: 'Reminders only',
       reminderDescription: 'Only a nudge when you need to reopen the app. No chain details such as addresses or amounts go to the server.',
       chain: 'Status updates',
-      chainDescription: 'Reminders plus a note when the deposit and the payout show up on the network and confirm. The server can look up this swap\'s address and amount.',
+      chainDescription: 'Reminders plus a note when the deposit and the payout show up and confirm. The server can look up this swap\'s address and amount.',
       offWarning: 'If you do not reopen the app before the swap deadline, the swap is refunded. With no notifications nothing will remind you, so you have to remember to reopen it yourself.',
       finalTitle: 'Continue without notifications?',
       finalBody: 'Without notifications, nothing will tell you to reopen the app. If you do not open it yourself before the swap deadline, the swap is refunded.',
