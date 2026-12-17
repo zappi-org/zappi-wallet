@@ -32,6 +32,7 @@ import {
   shouldNotifyWithWalletSetting,
 } from "./notification.observer";
 import { connectSwapPush, swapPushSettings } from "./swap-push.observer";
+import { createUsageStats } from "./usage-stats";
 import i18n from "@/i18n";
 
 // ─── Remaining inline wiring (P2PK, cleanup, exchange rate, diagnostics) ───
@@ -379,9 +380,12 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     ...swapPushSettings(),
   });
 
+  const usageStats = createUsageStats();
+
   return {
     // ─── ServiceRegistry (driving ports only) ───
     eventBus,
+    usageStats,
     payment,
     balance,
     swap,
