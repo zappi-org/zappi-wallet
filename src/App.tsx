@@ -185,8 +185,11 @@ function App() {
   // Persist the consent choice; merges into whatever is on disk so wallet settings are untouched.
   const handleSaveUsageStats = useCallback(async (usageStats: boolean): Promise<void> => {
     const current = await services.settingsRepo.getSettings()
-    await services.settingsRepo.saveSettings({ ...current, usageStats })
-  }, [services])
+    const next = { ...current, usageStats }
+    await services.settingsRepo.saveSettings(next)
+    // Keep the store in step so nothing re-asks before the post-creation reload re-reads settings.
+    setSettings(next)
+  }, [services, setSettings])
 
   // Loading state (checking wallet existence)
   if (isOnboarded === null) {
