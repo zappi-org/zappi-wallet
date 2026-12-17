@@ -1,6 +1,11 @@
 import { AppLifecycleWatcher } from '@/composition/app-lifecycle.watcher'
 import { createBootstrap, type BootstrapResult, type RouteContext, type RouteExecutionResult, type RouteSelection } from '@/composition/bootstrap'
 import { resolveIncomingReview } from '@/composition/incoming-review'
+import {
+  listenForPushOpen,
+  takePushOpenParam,
+  usePushOpenIntent,
+} from '@/ui/utils/push-open-intent'
 import { createPreUnlockServices } from '@/composition/pre-unlock'
 import { bindWipeAccount } from '@/composition/logout'
 import { LIMITS } from '@/core/constants'
@@ -698,6 +703,19 @@ export default function MainApp() {
     handleLogout,
   } = useSecurityHandlers({ security: preUnlock.security, wipeAccount })
 
+  // A swap notification tap records an intent (also while locked); once unlocked, land on Home, where
+  // the swap progress is opened. The lock screen is never bypassed.
+  useEffect(() => {
+    takePushOpenParam()
+    return listenForPushOpen(
+      typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined,
+    )
+  }, [])
+  const pushOpenIntent = usePushOpenIntent()
+  useEffect(() => {
+    if (!isLocked && !isInitializing && pushOpenIntent === 'swap-progress') setCurrentScreen('home')
+  }, [isLocked, isInitializing, pushOpenIntent, setCurrentScreen])
+
   useAutoLock({
     enabled: settings.autoLockEnabled,
     isLocked,
@@ -1111,7 +1129,7 @@ export default function MainApp() {
       />
     ),
 
-    'swap-out': () => <SwapOutFlow onClose={handleBack} />,
+    'swap-out': () => <SwapOutFlow onClose={handleBack} onSaveSettings={handleSaveSettings} />,
 
     'token-easter-egg': () => (
       <EasterEggScreen onClose={handleBack} />

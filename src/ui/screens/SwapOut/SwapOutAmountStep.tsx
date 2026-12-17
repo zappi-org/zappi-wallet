@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ClipboardEvent, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ChevronDown, ChevronRight, ClipboardPaste } from 'lucide-react'
 import { ScreenHeader } from '@/ui/components/common/ScreenHeader'
@@ -15,6 +15,7 @@ import {
   formatFeePercent,
   maxPayoutSendAmount,
   parsePayoutAddressInput,
+  stripAddressWhitespace,
   payoutFormProblem,
   sanitizeAmountText,
   type PayoutAmountSide,
@@ -86,11 +87,20 @@ export function SwapOutAmountStep({
     onChange({ ...values, amountSide: 'send', amountText: String(max) })
   }, [offer, spendable, onChange, values])
 
+  const addressRef = useRef<HTMLTextAreaElement>(null)
+  // Grow to fit every line of the address: it is never truncated or scrolled sideways.
+  useLayoutEffect(() => {
+    const el = addressRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [values.address])
+
   const applyAddressInput = useCallback(
     (raw: string) => {
       const parsed = parsePayoutAddressInput(raw)
       if (!parsed) {
-        onChange({ ...values, address: raw.trim() })
+        onChange({ ...values, address: stripAddressWhitespace(raw) })
         return
       }
       onChange({
@@ -105,7 +115,7 @@ export function SwapOutAmountStep({
   )
 
   const handleAddressPaste = useCallback(
-    (event: ClipboardEvent<HTMLInputElement>) => {
+    (event: ClipboardEvent<HTMLTextAreaElement>) => {
       const text = event.clipboardData.getData('text')
       if (!text) return
       event.preventDefault()
@@ -231,11 +241,18 @@ export function SwapOutAmountStep({
           )}
         </div>
 
-        <div className="mt-4 relative flex items-center gap-1 rounded-2xl border border-border bg-background-card px-4 focus-within:border-brand transition-colors">
-          <input
-            type="text"
+        <div className="mt-4 relative flex items-start gap-1 rounded-2xl border border-border bg-background-card px-4 focus-within:border-brand transition-colors">
+          <textarea
+            ref={addressRef}
+            rows={1}
             value={values.address}
-            onChange={(event) => onChange({ ...values, address: event.target.value })}
+            onChange={(event) => onChange({ ...values, address: stripAddressWhitespace(event.target.value) })}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                event.currentTarget.blur()
+              }
+            }}
             onPaste={handleAddressPaste}
             placeholder={t('swapOut.form.addressPlaceholder')}
             aria-label={t('swapOut.destination')}
@@ -243,13 +260,13 @@ export function SwapOutAmountStep({
             autoCorrect="off"
             spellCheck={false}
             data-testid="swap-out-address"
-            className="flex-1 min-w-0 bg-transparent text-body font-medium text-foreground placeholder:text-foreground-muted placeholder:font-medium focus:outline-none truncate py-3.5"
+            className="flex-1 min-w-0 resize-none overflow-hidden bg-transparent text-body font-mono font-medium break-all text-foreground placeholder:text-foreground-muted placeholder:font-medium focus:outline-none py-3.5"
           />
           <button
             type="button"
             onClick={() => void handlePasteButton()}
             aria-label={t('common.paste')}
-            className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] shrink-0"
+            className="w-10 h-10 mt-2 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] shrink-0"
           >
             <ClipboardPaste className="w-5 h-5 text-foreground-muted" strokeWidth={1.8} />
           </button>
@@ -257,7 +274,7 @@ export function SwapOutAmountStep({
             type="button"
             onClick={() => setShowScanner(true)}
             aria-label={t('scanner.title')}
-            className="w-10 h-10 -mr-1.5 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] shrink-0"
+            className="w-10 h-10 mt-2 -mr-1.5 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] shrink-0"
           >
             <CameraFilled className="text-foreground-muted" />
           </button>

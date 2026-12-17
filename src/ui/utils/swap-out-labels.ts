@@ -121,6 +121,11 @@ export function formatSwapOutReopenTime(at: number, locale: string): string {
   }).format(date)
 }
 
+/** Every stage between the quote and the outcome: the chip stays up for all of them, even while only the chain is working. */
+export function swapOutIsInFlight(stage: SwapOutStage): boolean {
+  return stage === 'paying' || stage === 'funded' || stage === 'sweeping'
+}
+
 /** A finished payout is only worth announcing for this long. */
 const RESULT_WINDOW_MS = 7 * 86_400_000
 
@@ -136,7 +141,7 @@ export function pickSwapOutChipPayout(
   let live: SwapOutView | null = null
   let finished: SwapOutView | null = null
   for (const payout of payouts) {
-    if (swapOutNeedsAppOpen(payout.stage, payout.payoutTxId)) {
+    if (swapOutIsInFlight(payout.stage)) {
       if (live === null || payout.deadline.estimatedAt < live.deadline.estimatedAt) live = payout
       continue
     }

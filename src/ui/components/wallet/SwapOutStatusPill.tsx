@@ -11,6 +11,7 @@ import {
   isSwapOutTerminalStage,
   swapOutFailureLabel,
   swapOutIsUrgent,
+  swapOutNeedsAppOpen,
   swapOutReopenBy,
   swapOutStageLabel,
   swapOutStepStates,
@@ -55,7 +56,9 @@ export function SwapOutStatusPill({ payout, onOpen, onAcknowledge }: SwapOutStat
   }, [])
 
   const result = isSwapOutTerminalStage(payout.stage) ? payout.stage : null
-  const urgent = result === null && swapOutIsUrgent(payout.deadline, now)
+  const appNeeded = swapOutNeedsAppOpen(payout.stage, payout.payoutTxId)
+  // Once the sweep is broadcast the chain does the waiting: no reopen deadline to warn about.
+  const urgent = result === null && appNeeded && swapOutIsUrgent(payout.deadline, now)
   const time = formatSwapOutReopenTime(swapOutReopenBy(payout.deadline), i18n.language)
   const states = swapOutStepStates(payout.stage, payout.failureReason, payout.payoutTxId)
   const hint = swapOutWaitingHint(payout, t)
@@ -210,7 +213,7 @@ export function SwapOutStatusPill({ payout, onOpen, onAcknowledge }: SwapOutStat
               </div>
             ) : (
               <p className="text-label text-foreground-muted leading-relaxed" data-testid="swap-out-pill-keep-open">
-                {urgent ? t('swapOut.banner.bodyUrgent', { time }) : t('swapOut.keepOpen', { time })}
+                {!appNeeded ? (hint?.long ?? '') : urgent ? t('swapOut.banner.bodyUrgent', { time }) : t('swapOut.keepOpen', { time })}
               </p>
             )}
 

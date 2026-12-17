@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore, type Toast } from '@/store'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { DEFAULT_RELAYS } from '@/core/constants'
+import { ChevronDown } from 'lucide-react'
+import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Switch } from '@/ui/components/common/Switch'
 import { Button } from '@/ui/components/common/Button'
 import { cn } from '@/ui/lib/utils'
@@ -34,6 +36,9 @@ export function PushNotificationSettingPage({
   const addToast = useAppStore((s) => s.addToast)
 
   const [busy, setBusy] = useState(false)
+  const [modeSheetOpen, setModeSheetOpen] = useState(false)
+  // Picker choice before it is confirmed; dismissing the sheet drops it.
+  const [draftMode, setDraftMode] = useState<SwapPushMode>(swapPushMode)
   const [permission, setPermission] = useState(() => gateway.permission())
 
   const handleToggle = useCallback(
@@ -80,11 +85,17 @@ export function PushNotificationSettingPage({
     [busy, gateway, relays, saveSettings, addToast, t],
   )
 
+  const handleConfirmMode = useCallback(() => {
+    setModeSheetOpen(false)
+    if (draftMode !== swapPushMode) void saveSettings({ swapPushMode: draftMode })
+  }, [draftMode, swapPushMode, saveSettings])
+
   const handleTest = useCallback(() => {
     void gateway.notifyIncoming(t('settings.pushNotificationsTestBody'))
   }, [gateway, t])
 
   const supported = gateway.supported
+  const modeDisabled = !supported || !enabled
   const denied = supported && permission === 'denied'
   const active = enabled && permission === 'granted'
 
@@ -122,39 +133,66 @@ export function PushNotificationSettingPage({
         />
       </div>
 
-      <div
-        role="radiogroup"
-        aria-label={t('settings.swapPushNotifications')}
-        className="px-5 py-4 border-b border-border"
-      >
+      <div className="px-5 py-4 border-b border-border">
         <p className="text-body font-medium">{t('settings.swapPushNotifications')}</p>
         <p className="text-caption text-foreground-muted mt-0.5 mb-2">
           {t('settings.swapPushNotificationsDescription')}
         </p>
-        {SWAP_PUSH_MODES.map((mode) => {
-          const selected = swapPushMode === mode
-          return (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              disabled={!supported || !enabled}
-              onClick={() => void saveSettings({ swapPushMode: mode })}
-              className={cn(
-                'w-full text-left rounded-xl border px-3 py-2.5 mt-2 transition-colors',
-                selected ? 'border-brand bg-brand/5' : 'border-border',
-                (!supported || !enabled) && 'opacity-50 cursor-not-allowed',
-              )}
-            >
-              <span className="text-body font-medium">{t(`settings.swapPushMode.${mode}`)}</span>
-              <span className="block text-caption text-foreground-muted mt-0.5">
-                {t(`settings.swapPushMode.${mode}Description`)}
-              </span>
-            </button>
-          )
-        })}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={modeSheetOpen}
+          disabled={modeDisabled}
+          onClick={() => {
+            setDraftMode(swapPushMode)
+            setModeSheetOpen(true)
+          }}
+          data-testid="swap-push-mode-trigger"
+          className={cn(
+            'w-full min-h-11 flex items-center justify-between gap-2 rounded-card border border-border px-3 py-2.5 text-left transition-colors',
+            modeDisabled && 'opacity-50 cursor-not-allowed',
+          )}
+        >
+          <span className="text-body font-medium">{t(`settings.swapPushMode.${swapPushMode}`)}</span>
+          <ChevronDown className="w-4 h-4 shrink-0 text-foreground-muted" strokeWidth={1.8} />
+        </button>
       </div>
+
+      <BottomSheet
+        isOpen={modeSheetOpen}
+        onClose={() => setModeSheetOpen(false)}
+        title={t('settings.swapPushNotifications')}
+        portal
+        closeWhenCovered
+      >
+        <div role="radiogroup" aria-label={t('settings.swapPushNotifications')} className="px-5 pt-2 pb-app flex flex-col gap-2">
+          {SWAP_PUSH_MODES.map((mode) => {
+            const selected = draftMode === mode
+            return (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                data-testid={`swap-push-mode-${mode}`}
+                onClick={() => setDraftMode(mode)}
+                className={cn(
+                  'w-full min-h-11 text-left rounded-card border px-3 py-2.5 transition-colors',
+                  selected ? 'border-brand bg-brand/5' : 'border-border',
+                )}
+              >
+                <span className="text-body font-medium">{t(`settings.swapPushMode.${mode}`)}</span>
+                <span className="block text-caption text-foreground-muted mt-0.5">
+                  {t(`settings.swapPushMode.${mode}Description`)}
+                </span>
+              </button>
+            )
+          })}
+          <Button variant="primary" size="lg" className="mt-2" onClick={handleConfirmMode}>
+            {t('common.confirm')}
+          </Button>
+        </div>
+      </BottomSheet>
 
       <p className="px-5 py-3 text-caption text-foreground-muted border-b border-border">
         {t('settings.pushNotificationsRelayNote')}{' '}

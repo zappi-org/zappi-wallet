@@ -118,7 +118,11 @@ self.addEventListener('push', (event) => {
   )
 })
 
+// Swap notifications carry this tag (set from the stored label record); incoming-payment ones do not.
+const SWAP_TAG = 'zappi-swap'
+
 self.addEventListener('notificationclick', (event) => {
+  const swap = event.notification.tag === SWAP_TAG
   event.notification.close()
   event.waitUntil(
     (async () => {
@@ -127,8 +131,12 @@ self.addEventListener('notificationclick', (event) => {
         includeUncontrolled: true,
       })
       const existing = clients[0]
-      if (existing) return existing.focus()
-      return self.clients.openWindow('/')
+      if (existing) {
+        // The app decides what to do with the intent (after unlock, and only if a swap is in flight).
+        if (swap) existing.postMessage({ type: 'zappi-push-open', target: 'swap-progress' })
+        return existing.focus()
+      }
+      return self.clients.openWindow(swap ? '/?open=swap-progress' : '/')
     })()
   )
 })

@@ -22,6 +22,10 @@ import { SwapOutProviderStep } from './SwapOutProviderStep'
 import { SwapOutAmountStep } from './SwapOutAmountStep'
 import { SwapOutHelpButton, SwapOutIntroSheet } from './SwapOutIntroSheet'
 import { isSwapOutIntroSeen, setSwapOutIntroSeen } from '@/ui/utils/swap-out-intro'
+import { SwapOutNotifySheet } from './SwapOutNotifySheet'
+import { isSwapOutNotifySeen, setSwapOutNotifySeen } from '@/ui/utils/swap-out-notify'
+import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
+import { GroupedAddress } from './GroupedAddress'
 import { shortenIdentifier, type PayoutFormValues } from './payout-form'
 import {
   isSwapOutTerminalStage,
@@ -34,20 +38,19 @@ export interface SwapOutFlowProps {
   address?: string
   amountSats?: number
   onClose: () => void
+  /** Persists settings (same handler the settings screen uses). */
+  onSaveSettings?: (settings: Record<string, unknown>) => Promise<void>
 }
 
-function shorten(value: string): string {
-  if (value.length <= 20) return value
-  return `${value.slice(0, 10)}…${value.slice(-8)}`
-}
-
-export function SwapOutFlow({ address, amountSats, onClose }: SwapOutFlowProps) {
+export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: SwapOutFlowProps) {
   const { t } = useTranslation()
   const formatSats = useFormatSats()
   const settings = useAppStore((state) => state.settings)
   const balance = useAppStore((state) => state.balance)
   const inFlight = useAppStore((state) => state.swapOutInFlightByMint ?? {})
   const addToast = useAppStore((state) => state.addToast)
+  const updateSettings = useAppStore((state) => state.updateSettings)
+  const pushSupported = useServiceRegistry().pushNotifications.supported
   const payouts = useAppStore((state) => state.swapOuts ?? [])
   const { listOffers, quote: quotePayout, start: startPayout, get } = useSwapOut()
   const { getDisplayName, getIconUrl } = useMintMetadata(settings.mints)
@@ -75,6 +78,10 @@ export function SwapOutFlow({ address, amountSats, onClose }: SwapOutFlowProps) 
   const [mintSheetOpen, setMintSheetOpen] = useState(false)
   const [introSeen, setIntroSeen] = useState(isSwapOutIntroSeen)
   const [introOpen, setIntroOpen] = useState(() => !isSwapOutIntroSeen())
+  // Offered once, right after the intro (or straight away when the intro was dismissed for good).
+  const [notifyOpen, setNotifyOpen] = useState(
+    () => isSwapOutIntroSeen() && !isSwapOutNotifySeen() && pushSupported,
+  )
   const [quoteRequest, setQuoteRequest] = useState<{ sendAmount: number; destination: string } | null>(null)
   const [quote, setQuote] = useState<SwapOutQuoteView | null>(null)
   const [payout, setPayout] = useState<SwapOutView | null>(null)
@@ -178,6 +185,18 @@ export function SwapOutFlow({ address, amountSats, onClose }: SwapOutFlowProps) 
     }
   }, [quote, mintUrl, quoteExpired, startPayout, t])
 
+  const offerNotify = useCallback(() => {
+    if (pushSupported && !isSwapOutNotifySeen()) setNotifyOpen(true)
+  }, [pushSupported])
+
+  const saveSettings = useCallback(
+    async (updates: Record<string, unknown>) => {
+      updateSettings(updates)
+      await onSaveSettings?.({ ...settings, ...updates })
+    },
+    [updateSettings, onSaveSettings, settings],
+  )
+
   const handleQuoteExpired = useCallback(() => setQuoteExpired(true), [])
 
   const invalidatePendingQuote = useCallback(() => {
@@ -207,7 +226,7 @@ export function SwapOutFlow({ address, amountSats, onClose }: SwapOutFlowProps) 
   }, [payout, get])
 
   return (
-    <div className="fixed inset-0 z-50 bg-background flex flex-col" data-testid="swap-out-flow">
+    <div className="fixed inset-0 z-50 bg-background flex flex-col pt-safe overflow-hidden" data-testid="swap-out-flow">
       {step === 'provider' && (
         <SwapOutProviderStep
           offers={offers}
@@ -271,7 +290,18 @@ export function SwapOutFlow({ address, amountSats, onClose }: SwapOutFlowProps) 
             rightAction={<SwapOutHelpButton onClick={() => setIntroOpen(true)} />}
           />
           <div className="flex-1 flex flex-col px-5 overflow-y-auto">
-            <div className="flex flex-col gap-3 py-4">
+            <div className="flex flex-col gap-4 py-4">
+              <section
+                className="rounded-card border border-border bg-background-card px-4 py-3"
+                data-testid="swap-out-confirm-recipient"
+              >
+                <h3 className="text-caption font-medium text-foreground-muted">
+                  {t('swapOut.confirmGroup.recipient')}
+                </h3>
+                <p className="mt-2 text-label text-foreground-muted">{t('swapOut.destination')}</p>
+                <GroupedAddress address={quote.destination} />
+              </section>
+
               <div className="flex items-center justify-between gap-3" data-testid="swap-out-confirm-provider">
                 <span className="text-label text-foreground-muted">{t('swapOut.providers.provider')}</span>
                 <span className="flex items-center gap-2 min-w-0">
@@ -281,19 +311,33 @@ export function SwapOutFlow({ address, amountSats, onClose }: SwapOutFlowProps) 
                   </span>
                 </span>
               </div>
-              <Row label={t('swapOut.destination')} value={shorten(quote.destination)} mono />
-              <Row label={t('swapOut.youReceive')} value={formatSats(quote.receiveAmount)} strong />
-              <Row label={t('swapOut.serviceFee')} value={formatSats(quote.serviceFee)} />
-              <Row label={t('swapOut.networkFee')} value={formatSats(quote.networkFee)} />
-              <Row label={t('swapOut.payoutFee')} value={formatSats(quote.sweepFee)} />
-              <Row label={t('swapOut.totalSent')} value={formatSats(quote.sendAmount)} />
-              <Row
-                label={t('swapOut.estimatedTime')}
-                value={t('swapOut.minutes', { count: quote.estimatedMinutes })}
-              />
+
+              <section className="flex flex-col gap-2 border-t border-border pt-3" data-testid="swap-out-confirm-amounts">
+                <h3 className="text-caption font-medium text-foreground-muted">
+                  {t('swapOut.confirmGroup.amount')}
+                </h3>
+                <Row label={t('swapOut.totalSent')} value={formatSats(quote.sendAmount)} strong />
+                <Row label={t('swapOut.youReceive')} value={formatSats(quote.receiveAmount)} strong />
+              </section>
+
+              <section className="flex flex-col gap-1.5 border-t border-border pt-3" data-testid="swap-out-confirm-fees">
+                <h3 className="text-caption font-medium text-foreground-muted">
+                  {t('swapOut.confirmGroup.fees')}
+                </h3>
+                <Row label={t('swapOut.serviceFee')} value={formatSats(quote.serviceFee)} muted />
+                <Row label={t('swapOut.networkFee')} value={formatSats(quote.networkFee)} muted />
+                <Row label={t('swapOut.payoutFee')} value={formatSats(quote.sweepFee)} muted />
+              </section>
+
+              <div className="border-t border-border pt-3">
+                <Row
+                  label={t('swapOut.estimatedTime')}
+                  value={t('swapOut.minutes', { count: quote.estimatedMinutes })}
+                />
+              </div>
             </div>
             <div
-              className="rounded-xl border border-border bg-foreground/[0.04] px-4 py-3 text-label text-foreground leading-relaxed"
+              className="rounded-card border border-border bg-foreground/[0.04] px-4 py-3 text-label text-foreground leading-relaxed"
               data-testid="swap-out-confirm-notice"
             >
               {t('swapOut.notice', { count: quote.estimatedMinutes })}
@@ -351,11 +395,23 @@ export function SwapOutFlow({ address, amountSats, onClose }: SwapOutFlowProps) 
       <SwapOutIntroSheet
         isOpen={introOpen}
         dontShowAgain={introSeen}
-        onClose={() => setIntroOpen(false)}
+        onClose={() => {
+          setIntroOpen(false)
+          offerNotify()
+        }}
         onDone={(dontShowAgain) => {
           setSwapOutIntroSeen(dontShowAgain)
           setIntroSeen(dontShowAgain)
           setIntroOpen(false)
+          offerNotify()
+        }}
+      />
+      <SwapOutNotifySheet
+        isOpen={notifyOpen}
+        saveSettings={saveSettings}
+        onDone={() => {
+          setSwapOutNotifySeen(true)
+          setNotifyOpen(false)
         }}
       />
     </div>
@@ -367,19 +423,27 @@ function Row({
   value,
   strong,
   mono,
+  muted,
 }: {
   label: string
   value: string
   strong?: boolean
   mono?: boolean
+  muted?: boolean
 }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-label text-foreground-muted">{label}</span>
+      <span className={muted ? 'text-caption text-foreground-muted' : 'text-label text-foreground-muted'}>
+        {label}
+      </span>
       <span
         className={[
-          'text-label text-right break-all',
-          strong ? 'text-body font-semibold text-foreground' : 'font-medium text-foreground',
+          'text-right break-all',
+          strong
+            ? 'text-subtitle font-semibold text-foreground'
+            : muted
+              ? 'text-caption text-foreground-muted'
+              : 'text-label font-medium text-foreground',
           mono ? 'font-mono' : '',
         ].join(' ')}
       >

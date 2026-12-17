@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Transaction } from '@/core/domain/transaction'
 import { sat } from '@/core/domain/amount'
 import TransactionDetailScreen from '@/ui/screens/TransactionDetail/TransactionDetailScreen'
@@ -107,6 +107,31 @@ function rowValue(label: string): HTMLElement {
   const labelNode = screen.getByText(label)
   return labelNode.parentElement as HTMLElement
 }
+
+describe('TransactionDetailScreen swap-out explorer link', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('links only the payout txid to mempool.space on mainnet, keeping copy', () => {
+    vi.stubEnv('VITE_SWAP_OUT_NETWORK', 'mainnet')
+    render(<TransactionDetailScreen transaction={makeSettled()} onBack={vi.fn()} />)
+    fireEvent.click(screen.getByText('txDetail.details'))
+    const links = screen.getAllByTestId('swap-out-explorer-link')
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAttribute('href', `https://mempool.space/tx/${PAYOUT_TX_ID}`)
+    const block = screen.getByText('swapOut.record.payoutTxId').parentElement as HTMLElement
+    expect(within(block).getByTestId('swap-out-explorer-link')).toBe(links[0])
+    fireEvent.click(within(block).getByRole('button', { name: 'common.copy' }))
+    expect(copyMock).toHaveBeenCalledWith(PAYOUT_TX_ID, 'swapOutPayoutTxId')
+  })
+
+  it('shows no link on regtest', () => {
+    vi.stubEnv('VITE_SWAP_OUT_NETWORK', 'regtest')
+    render(<TransactionDetailScreen transaction={makeSettled()} onBack={vi.fn()} />)
+    fireEvent.click(screen.getByText('txDetail.details'))
+    expect(screen.getByText(PAYOUT_TX_ID)).toBeInTheDocument()
+    expect(screen.queryByTestId('swap-out-explorer-link')).toBeNull()
+  })
+})
 
 describe('TransactionDetailScreen swap-out', () => {
   it('shows destination, received amount, fee breakdown, total cost and provider for a settled payout', () => {
