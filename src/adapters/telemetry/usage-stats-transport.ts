@@ -1,5 +1,5 @@
 import type { UsageStatsTransport } from '@/core/ports/driven/usage-stats-transport.port'
-import type { UsageAppInfo, UsageChannel, UsagePlatform } from '@/core/constants/usage-stats-allowlist'
+import { USAGE_BUILD_RE, type UsageAppInfo, type UsageChannel, type UsagePlatform } from '@/core/constants/usage-stats-allowlist'
 
 /**
  * Same-origin POST, `text/plain` (a simple request: no CORS preflight).
@@ -45,7 +45,7 @@ export function mapUsageChannel(channel: string, isDev: boolean): UsageChannel {
   return 'production'
 }
 
-export function readUsageAppInfo(version: string, channel: string, isDev: boolean): UsageAppInfo {
+export function readUsageAppInfo(version: string, channel: string, isDev: boolean, build = ''): UsageAppInfo {
   const nav = typeof navigator !== 'undefined' ? navigator : undefined
   const standalone =
     (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) ||
@@ -55,5 +55,7 @@ export function readUsageAppInfo(version: string, channel: string, isDev: boolea
     channel: mapUsageChannel(channel, isDev),
     platform: detectUsagePlatform(nav?.userAgent ?? '', nav?.maxTouchPoints ?? 0),
     standalone: Boolean(standalone),
+    // Anything but 7 hex chars (e.g. the 'unknown' marker of a non-git build) is omitted.
+    ...(USAGE_BUILD_RE.test(build) ? { build } : {}),
   }
 }

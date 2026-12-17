@@ -6,6 +6,7 @@ import { generateMintAliases } from '@/utils/mint-name'
 // Lightweight imports only — no heavy services, hooks, or screens.
 // Adapter/module wiring belongs to composition/onboarding.ts
 import { createOnboardingServices, createOnboardingProfileService, deleteLegacyGraceDatabase } from '@/composition/onboarding'
+import { getUsageStats } from '@/composition/usage-stats'
 import { OnboardingScreen } from '@/ui/screens/Onboarding/OnboardingScreen'
 
 // Lazy-load the main app (heavy: all services, hooks, screens)
@@ -210,6 +211,7 @@ function App() {
         onComplete={handleOnboardingComplete}
         onGenerateMnemonic={() => services.security.generateMnemonic()}
         onSaveUsageStats={handleSaveUsageStats}
+        usageStats={getUsageStats()}
       />
     )
   }

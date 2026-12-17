@@ -57,6 +57,7 @@ jobs:
           VITE_KKACHI_VAPID_PUBLIC_KEY: BJJEmrfqC31FE1xflGdKhIoULfd-t-9rt5H9omSAf3wEJ9CCW9Ejj3oNe2Iarl8JZ3MU6jDeu90Q03IURC32iLk
           VITE_SWAP_OUT_ENABLED: 'true'
           VITE_SWAP_OUT_NETWORK: mainnet
+          VITE_USAGE_STATS_ENDPOINT: /api/stats
 
       - run: bun run check:seed-leak
 
