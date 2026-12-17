@@ -14,13 +14,16 @@ const mocks = vi.hoisted(() => ({
   dispose: vi.fn(),
 }))
 
-vi.mock('@cashu/coco-core', () => ({
-  initializeCoco: vi.fn(async () => ({
+vi.mock('@/modules/cashu/internal/coco-init', () => ({
+  initializeCocoManager: vi.fn(async () => ({
     enableMintOperationWatcher: mocks.enableMintOperationWatcher,
     enableProofStateWatcher: mocks.enableProofStateWatcher,
     disableMintOperationWatcher: mocks.disableMintOperationWatcher,
     dispose: mocks.dispose,
   })),
+}))
+
+vi.mock('@cashu/coco-core', () => ({
   normalizeMintUrl: (url: string) => url,
 }))
 
