@@ -83,7 +83,8 @@ const RelayManagementScreen = lazy(() => import('@/ui/screens/Settings/RelayMana
 
 import type { ValidatedData } from '@/core/domain/input-types'
 import type { MintInfo } from '@/core/types'
-import { ToastContainer } from '@/ui/components'
+import { ToastContainer, RiskyUpdateDialog } from '@/ui/components'
+import { updateSW } from '@/registerSW'
 import { ReceiveFlow } from '@/ui/screens/Receive/ReceiveFlow'
 import type { ReceiveLaunch } from '@/ui/screens/Receive/ReceiveFlow'
 import { MyAddressScreen } from '@/ui/screens/MyAddress/MyAddressScreen'
@@ -132,6 +133,9 @@ export default function MainApp() {
   const setInitializing = useAppStore((state) => state.setInitializing)
   const addToast = useAppStore((state) => state.addToast)
   const removeToast = useAppStore((state) => state.removeToast)
+  const riskyUpdatePrompt = useAppStore((state) => state.riskyUpdatePrompt)
+  const setRiskyUpdatePrompt = useAppStore((state) => state.setRiskyUpdatePrompt)
+  const setBackupRequested = useAppStore((state) => state.setBackupRequested)
 
   const setFailedIncomingsCount = useAppStore((state) => state.setFailedIncomingsCount)
   const setNostrKeyPair = useAppStore((state) => state.setNostrKeyPair)
@@ -1510,6 +1514,22 @@ export default function MainApp() {
 
       {/* Toast notifications */}
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
+
+      {/* Confirm-before-update for builds flagged risky (unlocked app only) */}
+      <RiskyUpdateDialog
+        isOpen={riskyUpdatePrompt !== null}
+        onClose={() => setRiskyUpdatePrompt(null)}
+        onOpenBackup={() => {
+          // The update stays pending: only the dialog closes.
+          setRiskyUpdatePrompt(null)
+          setBackupRequested(true)
+          handleTabSelect('more')
+        }}
+        onConfirm={() => {
+          setRiskyUpdatePrompt(null)
+          void updateSW()
+        }}
+      />
     </>
   )
 

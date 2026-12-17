@@ -76,3 +76,25 @@ The More-tab on-chain payout is built in only when `VITE_SWAP_OUT_ENABLED=true`.
 nightly and production workflows set it (with `VITE_SWAP_OUT_NETWORK=mainnet`), so every deploy
 channel ships the feature. To turn it off for a channel, remove those two lines from that
 channel's workflow and redeploy. Local `.env.local` stays off unless you opt in; see `.env.example`.
+
+## Flagging a release as risky
+
+A release that changes how wallet data is stored can ask users to back up their recovery
+phrase before they apply it. Each build publishes `/release-info.json`
+(`{ "version", "risky", "id" }`), generated at build time from the `package.json` version and
+the committed `release-flags.json`:
+
+```json
+{ "0.6.0": { "risky": true } }
+```
+
+- Edit `release-flags.json` **before tagging** that version. Leave `{}` when nothing is risky.
+- A running client reads the file when the user taps the update toast or the Settings update
+  button. If the new version is flagged and strictly newer, a confirm dialog (recovery-phrase
+  shortcut + "I have backed up" checkbox) is shown first; any fetch/parse error applies the
+  update as before.
+- The flag only affects clients that already contain this feature, i.e. it works from the
+  release *after* the one that ships it.
+- The dialog cannot stop automatic activation: closing and reopening the app activates a
+  waiting service worker without asking.
+- The file is never precached and is served `no-store` (`public/_headers`, `nginx.conf`).

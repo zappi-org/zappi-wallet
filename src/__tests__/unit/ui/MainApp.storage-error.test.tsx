@@ -102,7 +102,8 @@ vi.mock('@/ui/navigation/stackflow', () => ({ AppStack: () => null }))
 vi.mock('@/ui/components/layout/TabToolbar', () => ({ MainTabToolbar: () => null }))
 // bc-ur's transitive cborg has no jsdom-resolvable export (same workaround as QRCodeDisplay.test)
 vi.mock('@gandlaf21/bc-ur', () => ({}))
-vi.mock('@/ui/components', () => ({ ToastContainer: () => null }))
+vi.mock('@/ui/components', () => ({ ToastContainer: () => null, RiskyUpdateDialog: () => null }))
+vi.mock('@/registerSW', () => ({ updateSW: vi.fn() }))
 vi.mock('@/ui/screens/Settings/pages/SupportPage', () => ({ SupportPage: () => <div /> }))
 
 import MainApp from '@/MainApp'

@@ -56,6 +56,10 @@ export interface UISliceState {
   updateAvailable: boolean
   /** SW update progress — owned by registerSW.ts; components only read it. */
   updatePhase: UpdatePhase
+  /** Set when the waiting build is flagged risky: opens the confirm-before-update dialog. */
+  riskyUpdatePrompt: { version: string } | null
+  /** One-shot request for Settings to open the recovery-phrase backup dialog. */
+  backupRequested: boolean
 
   // Actions
   setLocked: (locked: boolean) => void
@@ -73,6 +77,8 @@ export interface UISliceState {
   setActiveSupportTicketId: (ticketId: string | null) => void
   setUpdateAvailable: (available: boolean) => void
   setUpdatePhase: (phase: UpdatePhase) => void
+  setRiskyUpdatePrompt: (prompt: { version: string } | null) => void
+  setBackupRequested: (requested: boolean) => void
   /** Slice-local reset called by resetAll (fixes the same-name 'reset' collision where only the last spread survived) */
   resetUI: () => void
 }
@@ -94,6 +100,8 @@ const initialState = {
   activeSupportTicketId: null as string | null,
   updateAvailable: false,
   updatePhase: 'idle' as UpdatePhase,
+  riskyUpdatePrompt: null as { version: string } | null,
+  backupRequested: false,
 }
 
 /**
@@ -152,6 +160,10 @@ export const createUISlice: StateCreator<UISliceState> = (set) => ({
   setUpdateAvailable: (updateAvailable) => set({ updateAvailable }),
 
   setUpdatePhase: (updatePhase) => set({ updatePhase }),
+
+  setRiskyUpdatePrompt: (riskyUpdatePrompt) => set({ riskyUpdatePrompt }),
+
+  setBackupRequested: (backupRequested) => set({ backupRequested }),
 
   resetUI: () => set(initialState),
 })

@@ -1,5 +1,6 @@
 export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from './Button'
 export { Modal, type ModalProps } from './Modal'
+export { RiskyUpdateDialog, type RiskyUpdateDialogProps } from './RiskyUpdateDialog'
 export { Toast, ToastContainer, type ToastProps, type ToastContainerProps } from './Toast'
 export {
   Skeleton,

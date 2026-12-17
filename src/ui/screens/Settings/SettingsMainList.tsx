@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore, type UpdatePhase } from '@/store'
 import { Button } from '@/ui/components/common/Button'
 import { TEST_IDS, rowAttrs } from '@/ui/lib/test-ids'
-import { checkForAppUpdate, updateSW } from '@/registerSW'
+import { checkForAppUpdate, requestAppUpdate } from '@/registerSW'
 import { appBuildInfo } from '@/ui/utils/app-build-info'
 import { ENABLE_LIGHTNING_ADDRESS_SETTINGS } from '@/ui/config/feature-flags'
 import type { SettingsPage } from './SettingsScreen'
@@ -115,7 +115,7 @@ export function SettingsMainList({
           <Button
             variant="brand"
             size="lg"
-            onClick={() => updateSW()}
+            onClick={() => { void requestAppUpdate() }}
             icon={<Download className="size-4" />}
             className="w-full"
           >

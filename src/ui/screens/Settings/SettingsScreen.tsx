@@ -148,6 +148,15 @@ export function SettingsScreen({
     onPasskeyDesynced: () => {},
   })
 
+  // Shortcut from the risky-update dialog: open the recovery-phrase backup once.
+  const backupRequested = useAppStore((state) => state.backupRequested)
+  const setBackupRequested = useAppStore((state) => state.setBackupRequested)
+  useEffect(() => {
+    if (!backupRequested) return
+    setBackupRequested(false)
+    setShowBackupModal(true)
+  }, [backupRequested, setBackupRequested])
+
   // Notify parent when sub-page opens/closes (for bottom nav animation)
   useEffect(() => {
     onSubPageChange?.(hasSubPage || pinChange.isOpen)
