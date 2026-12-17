@@ -24,5 +24,9 @@
   Cache-Control: no-store
 
 # Vite hashed asset names are immutable.
+# public/assets/404.html makes Pages answer a missing /assets/* file with a 404
+# instead of the SPA index.html fallback; without it the fallback HTML was cached
+# for a year under the JS URL (nightly incident). Not expressible here: excluding
+# 404 responses from this rule (Pages has no path exclusion).
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
