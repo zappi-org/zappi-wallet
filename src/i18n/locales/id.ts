@@ -286,6 +286,14 @@ export default {
     version: 'Zappi v{{version}}',
 
     updateAvailable: 'Pembaruan tersedia',
+    riskyUpdate: {
+      title: 'Pembaruan berisiko',
+      body: 'Pembaruan ini mengubah cara data dompet Anda disimpan. Cadangkan frasa pemulihan Anda terlebih dahulu agar dompet bisa dipulihkan jika terjadi masalah.',
+      backupShortcut: 'Cadangkan frasa pemulihan',
+      confirmCheckbox: 'Saya sudah mencadangkan frasa pemulihan',
+      cancel: 'Batal',
+      update: 'Perbarui',
+    },
     checkForUpdates: 'Periksa pembaruan',
     updateChecking: 'Memeriksa pembaruan',
     updateInstalling: 'Menginstal versi baru',

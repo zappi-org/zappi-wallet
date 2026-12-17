@@ -1,6 +1,7 @@
 import { registerSW } from 'virtual:pwa-register'
 import { useAppStore, type UpdatePhase } from '@/store'
 import i18n from '@/i18n'
+import { fetchReleaseInfo, isRiskyUpdate } from '@/pwa/release-info'
 
 let serviceWorkerRegistration: ServiceWorkerRegistration | undefined
 let manualUpdateCheckInFlight = false
@@ -31,7 +32,7 @@ function notifyUpdateAvailable() {
     type: 'info',
     message: i18n.t('settings.updateAvailable'),
     duration: 6000,
-    onAction: () => updateSW(),
+    onAction: () => { void requestAppUpdate() },
   })
 }
 
@@ -159,6 +160,21 @@ const updateSW = registerSW({
   },
 })
 
+/**
+ * Entry point for both user-driven apply paths (toast action, Settings button).
+ * A build flagged risky opens the confirm dialog instead; the dialog's confirm
+ * calls updateSW() itself. Fail-open: unknown flag => apply as before.
+ * (Automatic activation on app restart cannot be intercepted.)
+ */
+async function requestAppUpdate(): Promise<void> {
+  const info = await fetchReleaseInfo()
+  if (isRiskyUpdate(__APP_VERSION__, info) && info) {
+    useAppStore.getState().setRiskyUpdatePrompt({ version: info.version })
+    return
+  }
+  await updateSW()
+}
+
 function checkForAppUpdate(): Promise<AppUpdateCheckResult> {
   // Shared promise: a re-entered settings screen (or double tap) must not fire
   // a second registration.update() mid-check.
@@ -223,4 +239,4 @@ async function doCheckForAppUpdate(): Promise<AppUpdateCheckResult> {
   }
 }
 
-export { updateSW, checkForAppUpdate }
+export { updateSW, checkForAppUpdate, requestAppUpdate }

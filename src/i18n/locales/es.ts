@@ -286,6 +286,14 @@ export default {
     version: 'Zappi v{{version}}',
 
     updateAvailable: 'Actualización disponible',
+    riskyUpdate: {
+      title: 'Actualización de riesgo',
+      body: 'Esta actualización cambia cómo se guardan los datos de tu billetera. Haz antes una copia de seguridad de tu frase de recuperación para poder restaurar la billetera si algo sale mal.',
+      backupShortcut: 'Respaldar frase de recuperación',
+      confirmCheckbox: 'He respaldado mi frase de recuperación',
+      cancel: 'Cancelar',
+      update: 'Actualizar',
+    },
     checkForUpdates: 'Buscar actualizaciones',
     updateChecking: 'Buscando actualizaciones',
     updateInstalling: 'Instalando la nueva versión',

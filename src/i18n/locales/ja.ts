@@ -286,6 +286,14 @@ export default {
     version: 'Zappi v{{version}}',
 
     updateAvailable: 'アップデートがあります',
+    riskyUpdate: {
+      title: 'リスクのあるアップデート',
+      body: 'このアップデートでは、ウォレットデータの保存方法が変わります。問題が起きたときにウォレットを復元できるよう、先にリカバリーフレーズをバックアップしてください。',
+      backupShortcut: 'リカバリーフレーズをバックアップ',
+      confirmCheckbox: 'リカバリーフレーズをバックアップしました',
+      cancel: 'キャンセル',
+      update: 'アップデート',
+    },
     checkForUpdates: 'アップデートを確認',
     updateChecking: 'アップデートを確認中',
     updateInstalling: '新しいバージョンをインストール中です',

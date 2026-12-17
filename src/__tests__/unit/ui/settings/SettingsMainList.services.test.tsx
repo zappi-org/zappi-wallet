@@ -5,7 +5,7 @@ import { SettingsMainList } from '@/ui/screens/Settings/SettingsMainList'
 import type { MoreService } from '@/ui/config/more-services'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('@/registerSW', () => ({ checkForAppUpdate: vi.fn(), updateSW: vi.fn() }))
+vi.mock('@/registerSW', () => ({ checkForAppUpdate: vi.fn(), updateSW: vi.fn(), requestAppUpdate: vi.fn() }))
 
 const service: MoreService = {
   id: 'swap',

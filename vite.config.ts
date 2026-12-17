@@ -5,6 +5,7 @@ import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { buildReleaseInfo } from './src/pwa/release-info'
 
 function readPackageVersion(): string {
   const packageJsonPath = path.resolve(__dirname, 'package.json')
@@ -77,6 +78,31 @@ function devServiceWorkerKillSwitch() {
         res.setHeader('Content-Type', 'text/javascript')
         res.setHeader('Cache-Control', 'no-store')
         res.end(SELF_DESTROYING_SW)
+      })
+    },
+  }
+}
+
+function readReleaseFlags(): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'release-flags.json'), 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+// Publishes /release-info.json so a running client can tell whether the waiting
+// build is flagged risky. Emitted as a plain asset (not precached: json is not
+// in workbox globPatterns) and served no-cache via public/_headers.
+function releaseInfoPlugin(version: string) {
+  return {
+    name: 'zappi-release-info',
+    apply: 'build' as const,
+    generateBundle(this: { emitFile: (file: { type: 'asset'; fileName: string; source: string }) => void }) {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'release-info.json',
+        source: JSON.stringify(buildReleaseInfo(version, readReleaseFlags())),
       })
     },
   }
@@ -218,6 +244,7 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     devServiceWorkerKillSwitch(),
+    releaseInfoPlugin(appVersion),
     react(),
     tailwindcss(),
     VitePWA({
@@ -302,7 +329,7 @@ export default defineConfig(({ command }) => ({
         ],
         // Ensure the app shell is available offline
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//, /service-worker\.js$/, /workbox-(.)*\.js$/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/release-info\.json$/, /service-worker\.js$/, /workbox-(.)*\.js$/],
       }
     })
   ],

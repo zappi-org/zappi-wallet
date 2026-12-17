@@ -17,6 +17,10 @@
 /service-worker.js
   Cache-Control: no-cache
 
+# Tells a running client whether the next build is flagged risky; must never be stale.
+/release-info.json
+  Cache-Control: no-store
+
 # Vite hashed asset names are immutable.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

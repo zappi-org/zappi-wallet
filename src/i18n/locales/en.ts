@@ -290,6 +290,14 @@ export default {
     version: 'Zappi v{{version}}',
 
     updateAvailable: 'Update available',
+    riskyUpdate: {
+      title: 'Risky update',
+      body: 'This update changes how your wallet data is stored. Back up your recovery phrase first, so you can restore your wallet if something goes wrong.',
+      backupShortcut: 'Back up recovery phrase',
+      confirmCheckbox: 'I have backed up my recovery phrase',
+      cancel: 'Cancel',
+      update: 'Update',
+    },
     checkForUpdates: 'Check for updates',
     updateChecking: 'Checking for updates',
     updateInstalling: 'Installing the new version',

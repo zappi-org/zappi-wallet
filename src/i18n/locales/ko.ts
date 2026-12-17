@@ -290,6 +290,14 @@ export default {
     version: 'Zappi v{{version}}',
 
     updateAvailable: '새 업데이트가 있습니다',
+    riskyUpdate: {
+      title: '위험도가 높은 업데이트',
+      body: '이 업데이트는 지갑 데이터가 저장되는 방식을 바꿉니다. 문제가 생겼을 때 지갑을 복원할 수 있도록 먼저 복구문구를 백업해 두세요.',
+      backupShortcut: '복구문구 백업하기',
+      confirmCheckbox: '복구문구를 백업했습니다',
+      cancel: '취소',
+      update: '업데이트',
+    },
     checkForUpdates: '업데이트 확인',
     updateChecking: '업데이트 확인 중',
     updateInstalling: '신규 버전을 설치 중입니다',
