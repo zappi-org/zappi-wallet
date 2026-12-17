@@ -23,13 +23,31 @@ export function isBitcoinAddressShape(value: string): boolean {
   return BECH32_ADDRESS.test(trimmed) || BASE58_ADDRESS.test(trimmed)
 }
 
+/**
+ * Bech32 addresses are case-insensitive but must not mix cases. Wallets print the
+ * all-uppercase form in QR codes (smaller alphanumeric mode); the lowercase form
+ * is the canonical one everywhere else, so normalise to it.
+ */
+function canonicalAddress(address: string): string {
+  if (!BECH32_ADDRESS.test(address)) return address
+  const isMixed = address !== address.toLowerCase() && address !== address.toUpperCase()
+  return isMixed ? address : address.toLowerCase()
+}
+
+/** BIP21 parameter names are case-insensitive; QR codes of an uppercased URI carry `AMOUNT=`. */
+export function bitcoinUriParams(query: string): URLSearchParams {
+  const params = new URLSearchParams()
+  for (const [key, value] of new URLSearchParams(query)) params.append(key.toLowerCase(), value)
+  return params
+}
+
 export function parseBitcoinPaymentInput(raw: string): BitcoinPaymentInput | null {
   const trimmed = raw.trim()
   if (trimmed.length === 0) return null
 
   if (!/^bitcoin:/i.test(trimmed)) {
     if (!isBitcoinAddressShape(trimmed)) return null
-    return { address: trimmed }
+    return { address: canonicalAddress(trimmed) }
   }
 
   const body = trimmed.slice(trimmed.indexOf(':') + 1)
@@ -44,8 +62,9 @@ export function parseBitcoinPaymentInput(raw: string): BitcoinPaymentInput | nul
     return null
   }
   if (!isBitcoinAddressShape(address)) return null
+  address = canonicalAddress(address)
 
-  const params = new URLSearchParams(query)
+  const params = bitcoinUriParams(query)
   if (params.get('lightning')) return null
 
   const amount = params.get('amount')
@@ -61,7 +80,7 @@ export function bitcoinUriLightningInvoice(raw: string): string | null {
   if (!/^bitcoin:/i.test(trimmed)) return null
   const queryIndex = trimmed.indexOf('?')
   if (queryIndex === -1) return null
-  const lightning = new URLSearchParams(trimmed.slice(queryIndex + 1)).get('lightning')
+  const lightning = bitcoinUriParams(trimmed.slice(queryIndex + 1)).get('lightning')
   if (!lightning) return null
   return /^ln(bc|tb|tbs)1/i.test(lightning) ? lightning : null
 }

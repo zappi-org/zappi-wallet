@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { hexToBytes } from '@noble/hashes/utils.js'
-import { buildSweepTx } from '@/adapters/swap-out/electrum/sweep-tx'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { Transaction } from '@scure/btc-signer'
+import { buildSweepTx, estimateSweepVsize } from '@/adapters/swap-out/electrum/sweep-tx'
 import type { PayoutNetwork } from '@/adapters/swap-out/electrum/network'
 
 interface ClaimTxVector {
@@ -85,5 +86,29 @@ describe('sweep transaction', () => {
 
   it('refuses a script that is not a payout script', () => {
     expect(() => build({ script: new Uint8Array([0x51]) })).toThrow()
+  })
+})
+
+describe('sweep transaction to mainnet segwit and taproot destinations', () => {
+  const SEGWIT = 'bc1q50rtrmj2f8vl9tem8qpfw36ylw5jg9j29e5za5'
+  const TAPROOT = 'bc1pw53jtgez0wf69n06fchp0ctk48620zdscnrj8heh86wykp9mv20qya3c8w'
+  const scriptHex = (address: string) => (address === SEGWIT ? '0014' : '5120')
+
+  it.each([
+    ['bc1q', SEGWIT, 22, 136],
+    ['bc1p', TAPROOT, 34, 148],
+  ])('pays a %s destination with a %i byte output script', (_type, address, scriptLength, vsize) => {
+    for (const destination of [address, address.toUpperCase()]) {
+      const tx = build({ destination, network: 'mainnet' })
+      const out = Transaction.fromRaw(hexToBytes(tx.hex), { allowUnknownOutputs: true }).getOutput(0)
+      expect(bytesToHex(out.script!)).toMatch(new RegExp(`^${scriptHex(address)}[0-9a-f]+$`))
+      expect(out.script!.length).toBe(scriptLength)
+      expect(estimateSweepVsize(destination, 'mainnet')).toBe(vsize)
+      expect(Math.abs(tx.vsize - vsize)).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('rejects a mainnet address on testnet', () => {
+    expect(() => estimateSweepVsize(TAPROOT, 'testnet')).toThrow()
   })
 })

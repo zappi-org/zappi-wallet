@@ -58,3 +58,38 @@ describe('parseBitcoinPaymentInput', () => {
     expect(bitcoinUriLightningInvoice('lightning:lnbc1foo')).toBeNull()
   })
 })
+
+describe('segwit and taproot payout addresses', () => {
+  const SEGWIT = 'bc1q50rtrmj2f8vl9tem8qpfw36ylw5jg9j29e5za5'
+  const TAPROOT = 'bc1pw53jtgez0wf69n06fchp0ctk48620zdscnrj8heh86wykp9mv20qya3c8w'
+
+  it.each([SEGWIT, TAPROOT])('parses every QR text shape of %s to the lowercase address', (address) => {
+    const upper = address.toUpperCase()
+    for (const text of [
+      address,
+      upper,
+      `${address}\n`,
+      `bitcoin:${address}`,
+      `BITCOIN:${upper}`,
+    ]) {
+      expect(parseBitcoinPaymentInput(text)).toEqual({ address })
+    }
+  })
+
+  it.each([SEGWIT, TAPROOT])('reads the amount of an uppercase BIP21 URI for %s', (address) => {
+    const expected = { address, amountSats: 50000 }
+    expect(parseBitcoinPaymentInput(`bitcoin:${address}?amount=0.0005&label=Zappi`)).toEqual(expected)
+    expect(parseBitcoinPaymentInput(`BITCOIN:${address.toUpperCase()}?AMOUNT=0.0005`)).toEqual(expected)
+  })
+
+  it('keeps the case of a mixed-case bech32 address so the later checksum check rejects it', () => {
+    const mixed = `bc1q${SEGWIT.slice(4).toUpperCase()}`
+    expect(parseBitcoinPaymentInput(mixed)).toEqual({ address: mixed })
+  })
+
+  it('treats uppercase URI parameter names case-insensitively for the lightning fallback', () => {
+    const uri = `BITCOIN:${SEGWIT.toUpperCase()}?LIGHTNING=LNBC1INVOICE`
+    expect(parseBitcoinPaymentInput(uri)).toBeNull()
+    expect(bitcoinUriLightningInvoice(uri)).toBe('LNBC1INVOICE')
+  })
+})
