@@ -66,6 +66,11 @@ jobs:
       - run: bun run build
         env:
           VITE_ZAPPI_CHANNEL: main
+          # Push gateway: production talks to the production kkachi server, whose
+          # VAPID public key lives in the `production` environment's variables
+          # (never reuse the staging key). Unset, the app ships without push.
+          VITE_KKACHI_SERVER_URL: https://zappi-kkachi.fly.dev
+          VITE_KKACHI_VAPID_PUBLIC_KEY: ${{ vars.KKACHI_VAPID_PUBLIC_KEY }}
           VITE_NPUBCASH_URL: https://zappi.space
 
       - run: bun run check:seed-leak
