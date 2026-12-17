@@ -136,9 +136,15 @@ export function SettingsMainList({
         <p className="text-center mt-4 text-overline font-medium text-foreground-muted/50 uppercase tracking-widest">
           {t('settings.version', { version: appBuildInfo.displayVersion })}
         </p>
-        <Button variant="destructive" size="lg" onClick={onOpenLogout} className="w-full mt-8">
+        {/* Outlined, white inside: a filled red button gets tinted red by the glass nav bar behind it. */}
+        <button
+          type="button"
+          onClick={onOpenLogout}
+          data-testid={TEST_IDS.settings.logout}
+          className="w-full mt-8 h-12 rounded-card bg-white border border-accent-danger text-accent-danger text-body font-semibold flex items-center justify-center active:opacity-70 transition-opacity"
+        >
           {t('settings.logout')}
-        </Button>
+        </button>
       </div>
     </div>
   )

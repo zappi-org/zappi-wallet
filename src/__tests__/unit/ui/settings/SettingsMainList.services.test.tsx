@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { Bitcoin } from 'lucide-react'
 import { SettingsMainList } from '@/ui/screens/Settings/SettingsMainList'
 import type { MoreService } from '@/ui/config/more-services'
@@ -29,5 +29,19 @@ describe('SettingsMainList services section', () => {
     expect(screen.queryByTestId('more-service-row')).toBeNull()
     expect(screen.queryByText('more.services')).toBeNull()
     expect(screen.getAllByTestId('settings-category-row').length).toBeGreaterThan(0)
+  })
+})
+
+describe('SettingsMainList logout', () => {
+  it('is outlined red with a white fill, not a filled red button the glass nav bar would tint', () => {
+    const onOpenLogout = vi.fn()
+    render(<SettingsMainList onNavigate={vi.fn()} onOpenLogout={onOpenLogout} onOpenService={vi.fn()} services={[]} />)
+    const logout = screen.getByTestId('settings-logout')
+    expect(logout).toHaveTextContent('settings.logout')
+    expect(logout.className).toContain('text-accent-danger')
+    expect(logout.className).toContain('border-accent-danger')
+    expect(logout.className).not.toContain('bg-accent-danger')
+    fireEvent.click(logout)
+    expect(onOpenLogout).toHaveBeenCalledTimes(1)
   })
 })

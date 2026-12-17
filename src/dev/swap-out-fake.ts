@@ -42,41 +42,67 @@ const OFFERS: SwapOutOffer[] = [
   },
 ]
 
+const LOCKUP_TXID = '5c1d0e7a9b3f24681a0c5e7d9f1b3a5c7e9d1f3b5a7c9e1d3f5b7a9c1e3d5f70'
+const SWEEP_TXID = 'f3a91c5d7b2e4a60918c3d5e7f1a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f41'
+
 interface Timeline {
   stage: SwapOutStage
   phase: TransferPhase
   payoutTxId: string | null
+  fundingTxId: string | null
+  fundingConfirmations: number | null
+  dispatchedAt: number | null
   failureReason: string | null
   hasOpenPayments: boolean
 }
 
 /** What the payout looks like `step` stage-lengths after it started. */
 function timelineAt(scenario: Scenario, step: number): Timeline {
-  const base = { payoutTxId: null, failureReason: null, hasOpenPayments: false }
-  const paying: Timeline = { ...base, stage: 'paying', phase: 'preparing' }
-  const funded: Timeline = { ...base, stage: 'funded', phase: 'in_transit' }
+  const at = Date.now()
+  const base: Timeline = {
+    stage: 'paying',
+    phase: 'preparing',
+    payoutTxId: null,
+    fundingTxId: null,
+    fundingConfirmations: null,
+    dispatchedAt: null,
+    failureReason: null,
+    hasOpenPayments: false,
+  }
+  const preparing: Timeline = base
+  const sent: Timeline = { ...base, dispatchedAt: at, hasOpenPayments: true }
+  const unconfirmed: Timeline = {
+    ...sent,
+    stage: 'funded',
+    phase: 'in_transit',
+    fundingTxId: LOCKUP_TXID,
+    fundingConfirmations: 0,
+  }
+  const confirmed: Timeline = { ...unconfirmed, fundingConfirmations: 1 }
   if (scenario === 'payment_failed') {
-    if (step < 1) return paying
-    if (step < 2) {
-      return { ...base, stage: 'aborted', phase: 'failed', failureReason: 'payment_failed', hasOpenPayments: true }
-    }
-    return { ...base, stage: 'aborted', phase: 'failed', failureReason: 'payment_failed' }
+    if (step < 1) return preparing
+    if (step < 2) return { ...sent, stage: 'aborted', phase: 'failed', failureReason: 'payment_failed' }
+    return { ...base, stage: 'aborted', phase: 'failed', failureReason: 'payment_failed', dispatchedAt: at }
   }
   if (scenario === 'refunded') {
-    if (step < 1) return paying
-    if (step < 2) return funded
-    return { ...base, stage: 'refunded', phase: 'failed', failureReason: 'expired' }
+    if (step < 1) return preparing
+    if (step < 2) return sent
+    if (step < 3) return unconfirmed
+    return { ...base, stage: 'refunded', phase: 'failed', failureReason: 'expired', dispatchedAt: at }
   }
   if (scenario === 'fee_too_high') {
-    if (step < 1) return paying
-    if (step < 2) return funded
-    return { ...funded, failureReason: 'fee_too_high' }
+    if (step < 1) return preparing
+    if (step < 2) return sent
+    if (step < 3) return unconfirmed
+    return { ...confirmed, failureReason: 'fee_too_high' }
   }
-  if (step < 1) return paying
-  if (step < 2) return funded
-  if (step < 3) return { ...base, stage: 'sweeping', phase: 'awaiting_confirmation' }
-  if (step < 4) return { ...base, stage: 'sweeping', phase: 'awaiting_confirmation', payoutTxId: 'f3a91c5d7b2e4a60918c3d5e7f1a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f41' }
-  return { ...base, stage: 'completed', phase: 'settled', payoutTxId: 'f3a91c5d7b2e4a60918c3d5e7f1a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f41' }
+  if (step < 1) return preparing
+  if (step < 2) return sent
+  if (step < 3) return unconfirmed
+  if (step < 4) return confirmed
+  if (step < 5) return { ...confirmed, stage: 'sweeping', phase: 'awaiting_confirmation' }
+  if (step < 6) return { ...confirmed, stage: 'sweeping', phase: 'awaiting_confirmation', payoutTxId: SWEEP_TXID }
+  return { ...confirmed, stage: 'completed', phase: 'settled', payoutTxId: SWEEP_TXID, hasOpenPayments: false }
 }
 
 export function createFakeSwapOut(scenario: Scenario, speedMs: number): SwapOutUseCase {

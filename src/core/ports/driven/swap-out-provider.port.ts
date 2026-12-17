@@ -59,6 +59,12 @@ export interface SwapOutProgress {
   failureReason?: string
   confirmations?: number
   currentHeight?: number
+  /** The provider's funding transaction, once it can be seen on the chain. */
+  fundingTxId?: string
+  /** 0 while it is not yet in a block. */
+  fundingConfirmations?: number
+  /** Fee of the payout transaction as built, once there is one. */
+  sweepFee?: number
 }
 
 export interface SwapOutAdvance {

@@ -23,6 +23,9 @@ function view(patch: Partial<SwapOutView> = {}): SwapOutView {
     stage: 'funded',
     phase: 'in_transit',
     payoutTxId: null,
+    fundingTxId: null,
+    fundingConfirmations: null,
+    dispatchedAt: null,
     failureReason: null,
     hasOpenPayments: false,
     deadline: { blockHeight: 209, estimatedAt: Date.now() + 3600_000 },
@@ -49,6 +52,21 @@ describe('SwapOutProgressModal', () => {
     })
     expect(screen.getByTestId('swap-out-step-sweeping')).toHaveAttribute('data-state', 'active')
     expect(screen.getByText('tx-live')).toBeInTheDocument()
+  })
+
+  it('shows the provider funding txid and confirmations under the funding step', () => {
+    const funding = '5c1d0e7a9b3f24681a0c5e7d9f1b3a5c7e9d1f3b5a7c9e1d3f5b7a9c1e3d5f70'
+    useAppStore.getState().setSwapOuts([view({ fundingTxId: funding, fundingConfirmations: 0 })])
+    render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
+    expect(screen.getByTestId('swap-out-step-tx')).toHaveTextContent('5c1d0e…3d5f70')
+    expect(screen.getByTestId('swap-out-step-hint')).toHaveTextContent('swapOut.hint.lockup.long')
+  })
+
+  it('shows no funding line before the provider funded it', () => {
+    useAppStore.getState().setSwapOuts([view({ stage: 'paying', dispatchedAt: 5 })])
+    render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
+    expect(screen.queryByTestId('swap-out-step-tx')).not.toBeInTheDocument()
+    expect(screen.getByTestId('swap-out-step-hint')).toHaveTextContent('swapOut.hint.payingSent.long')
   })
 
   it('renders nothing when no payout is selected', () => {

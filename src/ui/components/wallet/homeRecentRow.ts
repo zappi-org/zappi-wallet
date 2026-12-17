@@ -69,7 +69,7 @@ export function swapOutToRecentRow(
 ): HomeRecentRow {
   return {
     title: `${t('swapOut.pendingTitle')} · ${
-      swapOutWaitingHint(payout.stage, payout.failureReason, payout.payoutTxId, t)?.short ??
+      swapOutWaitingHint(payout, t)?.short ??
       swapOutStageLabel(payout.stage, t)
     }`,
     createdAt: payout.createdAt,

@@ -464,6 +464,8 @@ export class ElectrumPayoutProvider implements SwapOutProvider {
     )
   }
 
+  private readonly observedFunding = new Map<string, { tip: number; funding: ChainOutput | null }>()
+
   private async fundingState(ref: ProviderRefData): Promise<{
     tip: number
     funding: ChainOutput | null
@@ -472,6 +474,7 @@ export class ElectrumPayoutProvider implements SwapOutProvider {
     const tip = await this.chain.tipHeight()
     const outputs = await this.chain.findOutputs(ref.lockupAddress)
     const funding = chooseFundingOutput(outputs, ref.onchainAmount)
+    this.observedFunding.set(ref.lockupAddress, { tip, funding })
     if (!funding) return { tip, funding: null, outspend: null }
     return { tip, funding, outspend: await this.chain.outspend(funding.txid, funding.vout) }
   }
@@ -680,7 +683,41 @@ export class ElectrumPayoutProvider implements SwapOutProvider {
     return this.preparedAdvance(tip, secrets, sweep)
   }
 
+  /** Adds the fee of the sweep the progress points at, matched by txid so a foreign spend is never priced. */
+  private withSweepFee(progress: SwapOutProgress, secrets: SecretsData): SwapOutProgress {
+    if (progress.payoutTxId === undefined) return progress
+    const sweep = secrets.sweeps.find((candidate) => candidate.txid === progress.payoutTxId)
+    return sweep ? { ...progress, sweepFee: sweep.fee } : progress
+  }
+
+  /** Adds what this poll saw of the provider's lockup, so the UI can show its txid and confirmations. */
+  private withLockup(progress: SwapOutProgress, ref: ProviderRefData): SwapOutProgress {
+    const seen = this.observedFunding.get(ref.lockupAddress)
+    this.observedFunding.delete(ref.lockupAddress)
+    if (!seen?.funding) return progress
+    const { funding, tip } = seen
+    return {
+      ...progress,
+      fundingTxId: funding.txid,
+      fundingConfirmations:
+        funding.confirmedHeight === null ? 0 : Math.max(1, tip - funding.confirmedHeight + 1),
+    }
+  }
+
   async resume(params: {
+    providerRef: JsonValue
+    secrets: string
+    stage: SwapOutStage
+    published: boolean
+  }): Promise<SwapOutAdvance> {
+    const advance = await this.resumeCore(params)
+    const ref = parseProviderRef(params.providerRef)
+    const secrets = parseSecrets(advance.prepared?.secrets ?? params.secrets)
+    const progress = this.withSweepFee(this.withLockup(advance.progress, ref), secrets)
+    return { ...advance, progress }
+  }
+
+  private async resumeCore(params: {
     providerRef: JsonValue
     secrets: string
     stage: SwapOutStage
@@ -787,10 +824,19 @@ export class ElectrumPayoutProvider implements SwapOutProvider {
     const lastSweep = secrets.sweeps[secrets.sweeps.length - 1]
     if (!lastSweep) throw new Error('payout has no signed sweep to publish')
     await this.chain.broadcast(lastSweep.hex)
-    return { stage: 'sweeping', payoutTxId: lastSweep.txid }
+    return { stage: 'sweeping', payoutTxId: lastSweep.txid, sweepFee: lastSweep.fee }
   }
 
   async status(params: {
+    providerRef: JsonValue
+    stage: SwapOutStage
+    published: boolean
+  }): Promise<SwapOutProgress> {
+    const progress = await this.statusCore(params)
+    return this.withLockup(progress, parseProviderRef(params.providerRef))
+  }
+
+  private async statusCore(params: {
     providerRef: JsonValue
     stage: SwapOutStage
     published: boolean

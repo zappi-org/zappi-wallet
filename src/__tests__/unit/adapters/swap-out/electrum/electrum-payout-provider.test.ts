@@ -735,6 +735,31 @@ describe('electrum payout provider resume', () => {
     expectNoBroadcast(chain)
   })
 
+  it('reports the lockup txid and its confirmations while waiting', async () => {
+    const { chain, provider, providerRef, secrets } = await prepared()
+    chain.rate = 2
+    chain.outputs = [fundingOutput({ confirmedHeight: null })]
+    const unconfirmed = await provider.resume({ providerRef, secrets, stage: 'paying', published: false })
+    expect(unconfirmed.progress).toMatchObject({
+      stage: 'funded',
+      fundingTxId: FUNDING_TXID,
+      fundingConfirmations: 0,
+    })
+
+    chain.outputs = [fundingOutput({ confirmedHeight: 129 })]
+    chain.rate = 100000
+    const confirmed = await provider.resume({ providerRef, secrets, stage: 'funded', published: false })
+    expect(confirmed.progress).toMatchObject({ fundingTxId: FUNDING_TXID, fundingConfirmations: 1 })
+  })
+
+  it('reports no lockup before the provider has funded it', async () => {
+    const { chain, provider, providerRef, secrets } = await prepared()
+    chain.outputs = []
+    const advance = await provider.resume({ providerRef, secrets, stage: 'paying', published: false })
+    expect(advance.progress.fundingTxId).toBeUndefined()
+    expect(advance.progress.fundingConfirmations).toBeUndefined()
+  })
+
   it('prepares a sweep without broadcasting it', async () => {
     const { chain, provider, providerRef, secrets } = await prepared()
     chain.outputs = [fundingOutput()]
@@ -747,6 +772,7 @@ describe('electrum payout provider resume', () => {
     const sweeps = JSON.parse(advance.prepared?.secrets ?? '{}').sweeps
     expect(sweeps).toHaveLength(1)
     expect(sweeps[0].txid).toBe(advance.progress.payoutTxId)
+    expect(advance.progress.sweepFee).toBe(272)
     expect(sweeps[0].fee).toBe(272)
     expect(sweeps[0].feeRate).toBe(2)
     expect(sweeps[0].createdAtHeight).toBe(129)
@@ -863,7 +889,7 @@ describe('electrum payout provider resume', () => {
     chain.outputs = [fundingOutput()]
     chain.spends.set(`${FUNDING_TXID}:0`, { spent: true, txid: 'provider-tx', confirmedHeight: 101 })
     const advance = await provider.resume({ providerRef, secrets, stage: 'funded', published: false })
-    expect(advance.progress).toEqual({
+    expect(advance.progress).toMatchObject({
       stage: 'refunded',
       currentHeight: 129,
       failureReason: 'spent_by_provider',
@@ -879,11 +905,12 @@ describe('electrum payout provider resume', () => {
       { txid: 'our-tx', hex: '00', fee: 272, feeRate: 2, createdAtHeight: 120 },
     ])
     const advance = await provider.resume({ providerRef, secrets: withSweep, stage: 'sweeping', published: true })
-    expect(advance.progress).toEqual({
+    expect(advance.progress).toMatchObject({
       stage: 'completed',
       currentHeight: 129,
       payoutTxId: 'our-tx',
       confirmations: 4,
+      sweepFee: 272,
     })
   })
 
@@ -1110,7 +1137,7 @@ describe('electrum payout provider resume', () => {
       stage: 'sweeping',
       published: true,
     })
-    expect(advance.progress).toEqual({ stage: 'sweeping', currentHeight: 129 })
+    expect(advance.progress).toMatchObject({ stage: 'sweeping', currentHeight: 129 })
     expect(advance.prepared).toBeUndefined()
     expectNoBroadcast(chain)
   })
@@ -1128,7 +1155,7 @@ describe('electrum payout provider resume', () => {
       stage: 'sweeping',
       published: true,
     })
-    expect(advance.progress).toEqual({
+    expect(advance.progress).toMatchObject({
       stage: 'sweeping',
       currentHeight: 129,
       payoutTxId: 'stale-tx',
@@ -1196,7 +1223,7 @@ describe('electrum payout provider resume', () => {
       published: true,
     })
     expect(advance.prepared).toBeUndefined()
-    expect(advance.progress).toEqual({
+    expect(advance.progress).toMatchObject({
       stage: 'sweeping',
       currentHeight: 129,
       payoutTxId: 'stale-tx',
@@ -1340,6 +1367,7 @@ describe('electrum payout provider resume', () => {
       currentHeight: 129,
       payoutTxId: 'our-tx',
       confirmations: 4,
+      sweepFee: 272,
     })
     const bare = await provider.resume({
       providerRef,
@@ -1366,7 +1394,7 @@ describe('electrum payout provider resume', () => {
       stage: 'funded',
       published: false,
     })
-    expect(advance.progress).toEqual({
+    expect(advance.progress).toMatchObject({
       stage: 'refunded',
       currentHeight: 129,
       failureReason: 'spent_by_provider',
@@ -1396,6 +1424,7 @@ describe('electrum payout provider publish and status', () => {
     const progress = await provider.publish({ providerRef, secrets })
     expect(progress.stage).toBe('sweeping')
     expect(progress.payoutTxId).toBe(advance.progress.payoutTxId)
+    expect(progress.sweepFee).toBe(272)
     expect(chain.broadcastCalls).toEqual([JSON.parse(secrets).sweeps[0].hex])
     expect(chain.broadcastCalls).toHaveLength(1)
   })
@@ -1521,7 +1550,7 @@ describe('electrum payout provider publish and status', () => {
     chain.hexes.set(revealed.txid, revealed.hex)
     chain.confirmations.set(revealed.txid, 4)
     const progress = await provider.status({ providerRef, stage: 'sweeping', published: true })
-    expect(progress).toEqual({
+    expect(progress).toMatchObject({
       stage: 'completed',
       currentHeight: 129,
       payoutTxId: revealed.txid,
@@ -1545,7 +1574,7 @@ describe('electrum payout provider publish and status', () => {
     const { chain, provider, providerRef } = await prepared()
     chain.tip = swapCase.timeoutBlockHeight - 10
     const progress = await provider.status({ providerRef, stage: 'funded', published: false })
-    expect(progress).toEqual({
+    expect(progress).toMatchObject({
       stage: 'funded',
       currentHeight: swapCase.timeoutBlockHeight - 10,
       failureReason: 'too_close_to_locktime',

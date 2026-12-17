@@ -124,6 +124,34 @@ describe('TransactionDetailScreen swap-out', () => {
     expect(screen.queryByText('txDetail.failureReason')).not.toBeInTheDocument()
   })
 
+  it('splits the provider fee into service, network and payout transaction fees when it is kept', () => {
+    const base = makeSettled()
+    const tx = { ...base, metadata: { ...base.metadata, serviceFee: 250, networkFee: 300, sweepFee: 450, sweepFeeActual: true } }
+    render(<TransactionDetailScreen transaction={tx} onBack={vi.fn()} />)
+    expect(within(rowValue('swapOut.serviceFee')).getByText('250 sats')).toBeInTheDocument()
+    expect(within(rowValue('swapOut.networkFee')).getByText('300 sats')).toBeInTheDocument()
+    expect(within(rowValue('swapOut.payoutFee')).getByText('450 sats')).toBeInTheDocument()
+    expect(screen.queryByText('swapOut.record.providerFees')).not.toBeInTheDocument()
+    expect(within(rowValue('swapOut.record.paymentFee')).getByText('20 sats')).toBeInTheDocument()
+    expect(within(rowValue('swapOut.record.totalCost')).getByText('100020 sats')).toBeInTheDocument()
+  })
+
+  it('marks the payout transaction fee as estimated until it was actually paid', () => {
+    const base = makeSettled()
+    const tx = { ...base, metadata: { ...base.metadata, serviceFee: 250, networkFee: 300, sweepFee: 450, sweepFeeActual: false } }
+    render(<TransactionDetailScreen transaction={tx} onBack={vi.fn()} />)
+    expect(within(rowValue('swapOut.record.payoutFeeEstimated')).getByText('450 sats')).toBeInTheDocument()
+    expect(screen.queryByText('swapOut.payoutFee')).not.toBeInTheDocument()
+  })
+
+  it('falls back to one provider fee line when the parts do not add up', () => {
+    const base = makeSettled()
+    const tx = { ...base, metadata: { ...base.metadata, serviceFee: 250, networkFee: 300, sweepFee: 999, sweepFeeActual: true } }
+    render(<TransactionDetailScreen transaction={tx} onBack={vi.fn()} />)
+    expect(within(rowValue('swapOut.record.providerFees')).getByText('1000 sats')).toBeInTheDocument()
+    expect(screen.queryByText('swapOut.serviceFee')).not.toBeInTheDocument()
+  })
+
   it('lets the destination and on-chain transaction id be copied', () => {
     render(<TransactionDetailScreen transaction={makeSettled()} onBack={vi.fn()} />)
     fireEvent.click(screen.getByText('txDetail.details'))

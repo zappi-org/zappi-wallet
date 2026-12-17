@@ -6,6 +6,7 @@ import {
   type SwapOutStage,
 } from '@/core/domain/swap-out'
 import { SwapOutRecordWriter } from '@/core/services/swap-out-record-writer'
+import { receivedAmount } from '@/core/services/swap-out-transaction'
 import type { PendingTransfer, TransferPhase } from '@/core/domain/pending-transfer'
 import { Err, Ok, type Result } from '@/core/domain/result'
 import { BaseError, UnknownError } from '@/core/errors/base'
@@ -246,6 +247,7 @@ export class SwapOutService implements SwapOutUseCase {
         settledAt: null,
       })),
       payoutTxId: null,
+      fees: { service: quote.serviceFee, network: quote.networkFee, sweep: quote.sweepFee },
       failureReason: null,
       publishedAt: null,
       deadline: started.deadline,
@@ -647,6 +649,11 @@ export class SwapOutService implements SwapOutUseCase {
         phase: this.phaseFor(current, progress.stage),
       }
       if (progress.payoutTxId !== undefined) changes.payoutTxId = progress.payoutTxId
+      if (progress.fundingTxId !== undefined) changes.fundingTxId = progress.fundingTxId
+      if (progress.sweepFee !== undefined) changes.sweepFeePaid = progress.sweepFee
+      if (progress.fundingConfirmations !== undefined) {
+        changes.fundingConfirmations = progress.fundingConfirmations
+      }
       changes.failureReason = progress.failureReason ?? null
       return changes
     })
@@ -839,10 +846,13 @@ export class SwapOutService implements SwapOutUseCase {
       identifier: record.identifier ?? null,
       destination: record.destination,
       sendAmount: record.sendAmount,
-      receiveAmount: record.receiveAmount,
+      receiveAmount: receivedAmount(record),
       stage: record.stage,
       phase: record.phase,
       payoutTxId: record.payoutTxId,
+      fundingTxId: record.fundingTxId ?? null,
+      fundingConfirmations: record.fundingConfirmations ?? null,
+      dispatchedAt: record.dispatchedAt ?? null,
       failureReason: record.failureReason,
       hasOpenPayments: record.payments.some((payment) =>
         isOpenSwapOutPayment(payment.status),

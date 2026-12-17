@@ -264,7 +264,15 @@ export default function TransactionDetailScreen({
         }
       } else {
         rows.push({ label: t('swapOut.record.receivedOnchain'), value: formatSats(swapOut.receiveAmount ?? amountSats) })
-        if (swapOutFees.providerFees !== null) {
+        if (swapOutFees.parts) {
+          const { service, network, sweep, sweepActual } = swapOutFees.parts
+          rows.push({ label: t('swapOut.serviceFee'), value: formatSats(service) })
+          rows.push({ label: t('swapOut.networkFee'), value: formatSats(network) })
+          rows.push({
+            label: t(sweepActual ? 'swapOut.payoutFee' : 'swapOut.record.payoutFeeEstimated'),
+            value: formatSats(sweep),
+          })
+        } else if (swapOutFees.providerFees !== null) {
           rows.push({ label: t('swapOut.record.providerFees'), value: formatSats(swapOutFees.providerFees) })
         }
         if (swapOutFees.paymentFee !== null) {
