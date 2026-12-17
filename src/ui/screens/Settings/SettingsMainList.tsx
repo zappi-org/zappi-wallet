@@ -11,8 +11,9 @@ import { appBuildInfo } from '@/ui/utils/app-build-info'
 import { ENABLE_LIGHTNING_ADDRESS_SETTINGS } from '@/ui/config/feature-flags'
 import type { SettingsPage } from './SettingsScreen'
 import { MoreServicesSection } from './MoreServicesSection'
-import { getVisibleMoreServices, type MoreService } from '@/ui/config/more-services'
+import { getVisibleMoreServices, MORE_SERVICES, type MoreService } from '@/ui/config/more-services'
 import type { Screen } from '@/ui/navigation/types'
+import { useSwapOut } from '@/ui/hooks/use-swap-out'
 
 interface SettingsMainListProps {
   onNavigate: (page: SettingsPage) => void
@@ -48,6 +49,7 @@ export function SettingsMainList({
   services,
 }: SettingsMainListProps) {
   const { t } = useTranslation()
+  const { isEnabled: swapOutEnabled } = useSwapOut()
   const updateAvailable = useAppStore((s) => s.updateAvailable)
   const supportUnreadCount = useAppStore((s) => s.supportUnreadCount)
   const addToast = useAppStore((s) => s.addToast)
@@ -77,7 +79,7 @@ export function SettingsMainList({
   return (
     <div className="flex-1 overflow-y-auto pb-app-nav">
       {onOpenService && (
-        <MoreServicesSection services={services ?? getVisibleMoreServices()} onOpenService={onOpenService} />
+        <MoreServicesSection services={services ?? getVisibleMoreServices(MORE_SERVICES, { 'swap-out': swapOutEnabled })} onOpenService={onOpenService} />
       )}
 
       {/* Category cards */}

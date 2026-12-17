@@ -18,6 +18,11 @@ describe('more tab', () => {
     expect(Object.keys(TAB_SCREENS)).not.toContain('settings')
   })
 
+  it('registers the swap-out service screen (not a tab)', () => {
+    expect(SCREEN_TO_ACTIVITY['swap-out']).toBe('SwapOut')
+    expect(SCREEN_TO_TAB['swap-out']).toBeUndefined()
+  })
+
   it('has one tab screen per tab id', () => {
     expect(Object.keys(TAB_SCREENS).sort()).toEqual([...pickerTabIds].sort())
     expect(PAYLOAD_DEPENDENT_PARENT.settings).toBeUndefined()

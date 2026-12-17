@@ -2,7 +2,7 @@ import { AppLifecycleWatcher } from '@/composition/app-lifecycle.watcher'
 import { createBootstrap, type BootstrapResult, type RouteContext, type RouteExecutionResult, type RouteSelection } from '@/composition/bootstrap'
 import { resolveIncomingReview } from '@/composition/incoming-review'
 import { createPreUnlockServices } from '@/composition/pre-unlock'
-import { wipeAccountData } from '@/composition/logout'
+import { bindWipeAccount } from '@/composition/logout'
 import { LIMITS } from '@/core/constants'
 import { sat, toNumber } from '@/core/domain/amount'
 import { resolveSendRoute, resolveDirectPaymentOrLookupFailure, SEND_ROUTE_ERROR_I18N } from '@/core/domain/send-route-resolution'
@@ -56,6 +56,7 @@ import {
 
 // Tier 2: Lazy loaded (frequently used)
 const SettingsScreen = lazy(() => import('@/ui/screens/Settings/SettingsScreen'))
+const SwapOutFlow = lazy(() => import('@/ui/screens/SwapOut/SwapOutFlow').then((m) => ({ default: m.SwapOutFlow })))
 const SupportPage = lazy(() => import('@/ui/screens/Settings/pages/SupportPage').then((m) => ({ default: m.SupportPage })))
 const ContactsScreen = lazy(() => import('@/ui/screens/Contacts/ContactsScreen'))
 const HistoryScreen = lazy(() => import('@/ui/screens/History/HistoryScreen'))
@@ -685,8 +686,8 @@ export default function MainApp() {
   // swap + composition wiring). wipeAccount bundles the composition wipe wiring
   // (wipeAccountData + registry + removePasskey) and injects it, so the hook
   // depends only on core ports.
-  const wipeAccount = useCallback(
-    () => wipeAccountData({ security: preUnlock.security, registry: serviceRegistry, removePasskey }),
+  const wipeAccount = useMemo(
+    () => bindWipeAccount({ security: preUnlock.security, registry: serviceRegistry, removePasskey }),
     [preUnlock.security, serviceRegistry],
   )
   const {
@@ -1109,6 +1110,8 @@ export default function MainApp() {
         onSubPageChange={setHasSettingsSubPage}
       />
     ),
+
+    'swap-out': () => <SwapOutFlow onClose={handleBack} />,
 
     'token-easter-egg': () => (
       <EasterEggScreen onClose={handleBack} />
