@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_SWAP_OUT_RELAYS?: string
   readonly VITE_SWAP_OUT_POLL_MS?: string
   readonly VITE_SWAP_OUT_POW_BITS?: string
+  /** Same-origin usage statistics endpoint (e.g. /api/stats). Empty/unset = collector inert. */
+  readonly VITE_USAGE_STATS_ENDPOINT?: string
 }
 
 interface ImportMeta {

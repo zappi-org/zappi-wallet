@@ -36,6 +36,7 @@ import type { TrustRegistry } from '@/core/ports/driving/trust-registry.usecase'
 import type { SupportUseCase } from '@/core/ports/driving/support.usecase'
 import type { NostrDirectPaymentUseCase } from '@/core/ports/driving/nostr-direct-payment.usecase'
 import type { ExternalWalletRecoveryUseCase } from '@/core/ports/driving/external-wallet-recovery.usecase'
+import type { UsageStatsUseCase } from '@/core/ports/driving/usage-stats.usecase'
 import type { DiagnosticsUseCase } from '@/core/ports/driving/diagnostics.usecase'
 import type { SwapOutUseCase } from '@/core/ports/driving/swap-out.usecase'
 import type { TransferLifecycleService } from '@/core/services/transfer-lifecycle.service'
@@ -80,6 +81,8 @@ export interface ServiceRegistry {
   readonly diagnostics: DiagnosticsUseCase
   readonly transferLifecycle: TransferLifecycleService
   readonly swapOut: SwapOutUseCase
+  /** Anonymous opt-in flow statistics; inert unless enabled (see docs/usage-stats.md). */
+  readonly usageStats: UsageStatsUseCase
   /** Background wake-up hints for incoming payments (settings toggle + observer) */
   readonly pushNotifications: WebPushAdapter
   /** Dev-only push diagnostics; populated only when import.meta.env.DEV. */
