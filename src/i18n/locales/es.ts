@@ -803,7 +803,7 @@ export default {
     logoutAnyway: 'Cerrar sesión igualmente',
     next: 'Siguiente',
     entry: 'Enviar en cadena · Swap',
-    entryHint: 'Elige un proveedor para enviar tu saldo Lightning a una dirección de Bitcoin (swap submarino)',
+    entryHint: 'Elige un proveedor para enviar tu saldo a una dirección de Bitcoin (swap submarino)',
     providers: {
       title: 'Elige un proveedor',
       subtitle: 'Un proveedor envía los bitcoins a tu dirección. Los más baratos primero.',

@@ -805,7 +805,7 @@ export default {
     logoutAnyway: '그래도 로그아웃',
     next: '다음',
     entry: '온체인으로 보내기 · 스왑',
-    entryHint: '제공자를 골라 라이트닝 잔액을 비트코인 주소로 보내요 (서브마린 스왑)',
+    entryHint: '제공자를 골라 잔액을 비트코인 주소로 보내요 (서브마린 스왑)',
     providers: {
       title: '제공자 선택',
       subtitle: '제공자가 비트코인을 주소로 보내 드려요. 저렴한 순서예요.',
