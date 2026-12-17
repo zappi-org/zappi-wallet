@@ -4,11 +4,13 @@
 #
 # script-src: bundles are same-origin; the sha256 is index.html's inline
 #   boot-failure notice. Regenerate the hash if that script is edited.
+#   'wasm-unsafe-eval' permits WebAssembly compilation only (not JS eval); the
+#   zxing-wasm QR decoder needs it, without it every camera/photo scan fails.
 # style-src:  'unsafe-inline' is unavoidable (React style props cannot be hashed).
 # img-src:    https: for mint icons, blob:/data: for QR rendering.
 # connect-src: mints, relays and Lightning endpoints are user-configurable.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-ac7WfIJTQkNm6Xdoh9EvwqrdK/rOcDCkTHc47PX1Af0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-ac7WfIJTQkNm6Xdoh9EvwqrdK/rOcDCkTHc47PX1Af0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
