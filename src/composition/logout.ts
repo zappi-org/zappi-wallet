@@ -39,7 +39,7 @@
  *    Delete: passkey credentials + encrypted PIN (incl. legacy, via removePasskey),
  *          zappi-anchor (keeping it lets a different mnemonic skip full replay and
  *          miss funds), zappi-balance-cache (stale prior-account balance),
- *          zappi_last_alive_at.
+ *          zappi_last_alive_at, the payout intro/notify "seen" flags.
  *    Keep: lockout·zappi_invite_* (brute-force defense is account-agnostic device
  *          defense), zappi-language (device preference), zappi.ks.* (device kill switch).
  * ⑥ broadcastSync('logout') re-send → ⑦ store reset. Page reload is the caller's
@@ -64,6 +64,8 @@ import { broadcastSync } from '@/utils/cross-tab-sync'
 import { useAppStore } from '@/store'
 import { STORAGE_KEYS } from '@/core/constants'
 import { clearAllMyAddressCaches } from '@/ui/utils/my-address-cache'
+import { setSwapOutIntroSeen } from '@/ui/utils/swap-out-intro'
+import { setSwapOutNotifySeen } from '@/ui/utils/swap-out-notify'
 
 const ZAPPI_DB_DELETE_TIMEOUT_MS = 5_000
 
@@ -154,6 +156,10 @@ export async function wipeAccountData(deps: WipeAccountDeps): Promise<void> {
     // Per-account my-address caches — a new account must never inherit the
     // previous account's address when the server lookup fails.
     clearAllMyAddressCaches()
+    // Payout intro / notification-consent "seen" flags: a new account on this device
+    // must be offered both sheets again (the choice itself lives in the wiped settings).
+    setSwapOutIntroSeen(false)
+    setSwapOutNotifySeen(false)
 
     // ⑥ Reload any tabs that may have opened during erasure
     broadcastSync('logout')
