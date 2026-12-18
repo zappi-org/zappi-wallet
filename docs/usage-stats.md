@@ -1,8 +1,7 @@
 # Usage statistics (opt-in)
 
 Zappi can optionally share anonymous statistics about where flows fail. It is off
-until the user chooses. **This PR ships only the consent UI and the setting. No
-events are collected and nothing is sent.**
+until the user chooses. Nothing is sent in any shipped build yet (see Collector).
 
 ## Setting
 
@@ -40,20 +39,75 @@ view with the full sent / never-sent lists inside the same sheet.
 
 The two choice buttons are equal in size and weight, with no preselection.
 
-## Planned event model (later PRs)
+## Collector (implemented, inert)
 
-One summary event per flow attempt:
+**No server exists yet, and `VITE_USAGE_STATS_ENDPOINT` is unset in every deploy
+workflow.** The collector is therefore completely inert in all shipped builds.
+No flow code calls it yet; that is a later change.
 
-- `flow`, `reachedStep`, `outcome` (`ok` | `fail` | `abandon`)
-- `errorCode` from the closed `ErrorCode` list (never free text)
-- `appVersion`, `channel`, `platform`, `standalone`, `day` (date only, no time of day)
-- coarse `duration` bucket (for example <3s, 3-10s, 10-30s, >30s)
+### Enable conditions
 
-No amount information of any kind is collected.
+Collection runs only when BOTH hold:
 
-The onboarding funnel is limited to the steps reached (welcome, mnemonic, pin,
-pin-confirm, recovering) and the outcome. Nothing PIN-specific beyond reaching or
-leaving a step.
+1. `settings.usageStats === true` (checked on every call; flipping it off at
+   runtime drops the queue and any open flows immediately).
+2. The build has a non-empty `VITE_USAGE_STATS_ENDPOINT` (same-origin path, for
+   example `/api/stats`). Empty or unset: no listeners are registered and the API
+   is a no-op.
+
+### Behaviour
+
+- In memory only: no localStorage, IndexedDB or any other persistence, no retries.
+- One summary per flow attempt. Starting a flow that is already open ends the old
+  attempt as `abandon`.
+- When the page becomes hidden, only already-finished events are sent (one batch,
+  then the queue is cleared). Open flows stay open, so a user who briefly leaves
+  (for example to copy an address) and returns still finishes the flow normally.
+- On `pagehide` (the page is really going away) open flows that reached at least one
+  step are emitted as `abandon` and sent too. `sendBeacon` at that moment is best
+  effort. A failed send is discarded.
+- A flow that fails with a security error code produces no event at all.
+- Invalid values drop the whole event; nothing is coerced.
+- Limits: 20 events and 4KB per batch (oldest dropped first).
+- The duration comes from a monotonic clock and is only ever kept as a bucket.
+
+### Wire format
+
+`POST <endpoint>`, `Content-Type: text/plain`, sent with `navigator.sendBeacon`
+(fallback: `fetch` with `keepalive`).
+
+```json
+{"v":1,"events":[{"flow":"send","step":"confirm","outcome":"fail","errorCode":"MINT_CONNECTION","duration":"10-30s"}],"app":{"version":"1.2.3","channel":"production","platform":"ios","standalone":true}}
+```
+
+`app` appears once per batch. There is no day field (the server adds the UTC date)
+and no user, session or device identifier.
+
+### Allowlists
+
+All of them live in one module, `src/core/constants/usage-stats-allowlist.ts`, which
+the server mirrors.
+
+| Field | Values |
+|-------|--------|
+| `flow` | `onboarding`, `send`, `receive`, `swap_out`, `add_mint` |
+| `step` onboarding | `welcome`, `mnemonic`, `pin`, `pin-confirm`, `recovering` |
+| `step` send | `destination`, `amount`, `confirm`, `sending`, `complete`, `created` |
+| `step` receive | `redeem`, `amount`, `request`, `received`, `redeem-confirm-trusted`, `redeem-confirm-untrusted` |
+| `step` swap_out | `provider`, `amount`, `confirm`, `progress` |
+| `step` add_mint | `validating`, `adding`, `restoring` |
+| `outcome` | `ok`, `fail`, `abandon` |
+| `errorCode` | any `ErrorCode` except the security codes below; only with `fail` |
+| `duration` | `<3s` (under 3000 ms), `3-10s`, `10-30s`, `>30s` (30000 ms and up) |
+| `channel` | `production` (the `main` build), `staging`, `nightly`, `dev` (dev server) |
+| `platform` | `ios`, `android`, `desktop`, `other` |
+| `standalone` | boolean (installed PWA) |
+
+The onboarding consent sheet (`usage-stats` step) is never recorded: flow hooks must not
+call `setStep` for it (an unknown step would drop the whole attempt).
+
+The event type has no field for amounts, addresses, mint URLs, invoices, keys, error
+text or balances; a unit test asserts the serialized keys are exactly the allowed set.
 
 ## Never sent
 
