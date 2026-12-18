@@ -473,7 +473,7 @@ export default {
 
       chain: 'Progress alerts',
 
-      chainDescription: 'Reminders plus alerts when the deposit and payout show up and confirm. The server can look up that swap\'s address and amount.',
+      chainDescription: 'Reminders plus alerts when the on-chain deposit and payout show up and confirm. The server can look up that swap\'s address and amount.',
 
     },
     pushNotificationsRelayNote: 'Push subscriptions follow your relay settings',
@@ -484,8 +484,8 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: 'New notification',
-    swapFundingSeen: 'Swap funds reached the network',
-    swapFundingConfirmed: 'Swap funds are confirmed. Open the app to receive them.',
+    swapFundingSeen: 'The on-chain deposit has arrived',
+    swapFundingConfirmed: 'The on-chain deposit is confirmed. Open the app to receive it.',
     swapPayoutConfirmed: 'On-chain swap complete',
     swapReminderStart: 'Time to check on your swap',
     swapReminderDeadline: 'Your swap deadline is close. Open the app to check.',
@@ -858,8 +858,8 @@ export default {
       getQuote: 'Get quote',
     },
     step: {
-      paying: 'Pay the provider',
-      funded: 'Provider funds the swap',
+      paying: 'Lightning payment',
+      funded: 'On-chain deposit',
       sweeping: 'Send to your address',
       completed: 'Completed',
     },
@@ -896,7 +896,7 @@ export default {
       reminder: 'Reminders only',
       reminderDescription: 'Only a nudge when you need to reopen the app. No chain details such as addresses or amounts go to the server.',
       chain: 'Status updates',
-      chainDescription: 'Reminders plus a note when the deposit and the payout show up and confirm. The server can look up this swap\'s address and amount.',
+      chainDescription: 'Reminders plus a note when the on-chain deposit and the payout show up and confirm. The server can look up this swap\'s address and amount.',
       offWarning: 'If you do not reopen the app before the swap deadline, the swap is refunded. With no notifications nothing will remind you, so you have to remember to reopen it yourself.',
       finalTitle: 'Continue without notifications?',
       finalBody: 'Without notifications, nothing will tell you to reopen the app. If you do not open it yourself before the swap deadline, the swap is refunded.',
@@ -908,7 +908,7 @@ export default {
     intro: {
       help: 'Submarine swap guide',
       flowTitle: 'How a submarine swap works',
-      appBody: 'Once the provider deposits to the lockup address, your app signs and sends the bitcoin to your address itself. That is why the app has to be on during this step.',
+      appBody: 'Once the deposit shows up on-chain, your app signs and sends the bitcoin to your address itself. That is why the app has to be on during this step.',
       appResume: 'If you closed the app, reopen it and you can continue from this step.',
       keepTitle: 'Until it finishes',
       keepScreen: 'Keep your screen on',
@@ -920,20 +920,20 @@ export default {
     },
     hint: {
       paying: {
-        short: 'Paying the provider',
-        long: 'Sending the payment to the provider over Lightning.',
+        short: 'Paying over Lightning',
+        long: 'Sending the payment over Lightning.',
       },
       payingSent: {
-        short: 'Waiting for provider funding',
-        long: 'Payment sent. Waiting for the provider to fund the lockup. It is not on the chain yet.',
+        short: 'Waiting for on-chain deposit',
+        long: 'Payment sent. Waiting for the deposit to show up on-chain. It is not on the chain yet.',
       },
       lockup: {
-        short: 'Funding confirming {{confirmed}}/{{required}}',
-        long: 'The provider\'s funding is visible. Waiting for it to be included in a block ({{confirmed}}/{{required}} confirmed).',
+        short: 'Deposit confirming {{confirmed}}/{{required}}',
+        long: 'The deposit is visible. Waiting for it to be included in a block ({{confirmed}}/{{required}} confirmed).',
       },
       lockupConfirmed: {
         short: 'Preparing your transfer',
-        long: 'The funding is confirmed. Preparing the transaction to your address.',
+        long: 'The deposit is confirmed. Preparing the transaction to your address.',
       },
       feeHigh: {
         short: 'Waiting on high fees',
@@ -967,7 +967,7 @@ export default {
       failed: 'Failed',
     },
     failure: {
-      paymentFailed: 'The payment to the provider failed.',
+      paymentFailed: 'The payment failed.',
       prepareFailed: 'The payment could not be prepared. Nothing was sent.',
       interrupted: 'The swap stopped before any payment was made.',
       reclaimed: 'The service took the funds back before they reached your address.',
@@ -982,7 +982,7 @@ export default {
       sending: 'On-chain swap in progress',
       failed: 'On-chain swap failed',
       receivedOnchain: 'Received on-chain',
-      providerFees: 'Provider fees',
+      providerFees: 'Service fees',
       paymentFee: 'Payment fee',
       paymentFeeEstimated: 'Payment fee (estimated)',
       payoutFeeEstimated: "Payout transaction fee (estimated)",

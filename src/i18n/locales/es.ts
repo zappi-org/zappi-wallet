@@ -469,7 +469,7 @@ export default {
 
       chain: 'Avisos de progreso',
 
-      chainDescription: 'Recordatorios más avisos cuando el depósito y el pago llegan y se confirman. El servidor puede consultar la dirección y el importe de ese swap.',
+      chainDescription: 'Recordatorios más avisos cuando el depósito on-chain y el envío llegan y se confirman. El servidor puede consultar la dirección y el importe de ese swap.',
 
     },
     pushNotificationsRelayNote: 'Las suscripciones push siguen tu configuración de relés',
@@ -480,8 +480,8 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: 'Nueva notificación',
-    swapFundingSeen: 'Los fondos del swap llegaron a la red',
-    swapFundingConfirmed: 'Los fondos del swap están confirmados. Abre la app para recibirlos.',
+    swapFundingSeen: 'El depósito on-chain llegó a la red',
+    swapFundingConfirmed: 'El depósito on-chain está confirmado. Abre la app para recibirlo.',
     swapPayoutConfirmed: 'Swap en cadena completado',
     swapReminderStart: 'Es hora de revisar tu swap',
     swapReminderDeadline: 'El plazo de tu swap se acerca. Abre la app para revisarlo.',
@@ -862,8 +862,8 @@ export default {
       getQuote: 'Obtener cotización',
     },
     step: {
-      paying: 'Pagar al proveedor',
-      funded: 'El proveedor aporta los fondos',
+      paying: 'Pago por Lightning',
+      funded: 'Depósito on-chain',
       sweeping: 'Enviar a tu dirección',
       completed: 'Completado',
     },
@@ -900,7 +900,7 @@ export default {
       reminder: 'Solo recordatorios',
       reminderDescription: 'Solo un aviso de cuándo debes reabrir la app. No se envían al servidor datos de la cadena, como direcciones o importes.',
       chain: 'Actualizaciones de estado',
-      chainDescription: 'Recordatorios y, además, un aviso cuando el depósito y el pago aparecen y se confirman. El servidor puede consultar la dirección y el importe de este swap.',
+      chainDescription: 'Recordatorios y, además, un aviso cuando el depósito on-chain y el envío aparecen y se confirman. El servidor puede consultar la dirección y el importe de este swap.',
       offWarning: 'Si no vuelves a abrir la app antes del plazo del swap, se reembolsa. Sin notificaciones nada te lo recordará, así que tendrás que acordarte tú.',
       finalTitle: '¿Continuar sin notificaciones?',
       finalBody: 'Sin notificaciones, nada te avisará de que debes reabrir la app. Si no la abres tú antes del plazo del swap, el swap se reembolsa.',
@@ -912,7 +912,7 @@ export default {
     intro: {
       help: 'Guía del swap submarino',
       flowTitle: 'Cómo funciona un swap submarino',
-      appBody: 'Cuando el proveedor deposita en la dirección de bloqueo, tu app firma y envía el bitcoin a tu dirección. Por eso la app debe estar encendida en este paso.',
+      appBody: 'Cuando llega el depósito on-chain, tu app firma y envía el bitcoin a tu dirección. Por eso la app debe estar encendida en este paso.',
       appResume: 'Si cerraste la app, al volver a abrirla puedes continuar desde este paso.',
       keepTitle: 'Hasta que termine',
       keepScreen: 'Mantén la pantalla encendida',
@@ -924,20 +924,20 @@ export default {
     },
     hint: {
       paying: {
-        short: 'Pagando al proveedor',
-        long: 'Enviando el pago al proveedor por Lightning.',
+        short: 'Pagando por Lightning',
+        long: 'Enviando el pago por Lightning.',
       },
       payingSent: {
-        short: 'Esperando el depósito del proveedor',
-        long: 'Pago enviado. Esperando que el proveedor haga el bloqueo. Aún no aparece en la cadena.',
+        short: 'Esperando el depósito on-chain',
+        long: 'Pago enviado. Esperando el depósito on-chain. Aún no aparece en la cadena.',
       },
       lockup: {
-        short: 'Confirmando el bloqueo {{confirmed}}/{{required}}',
-        long: 'El bloqueo del proveedor es visible. Esperando que entre en un bloque ({{confirmed}}/{{required}} confirmado).',
+        short: 'Confirmando el depósito {{confirmed}}/{{required}}',
+        long: 'El depósito es visible. Esperando que entre en un bloque ({{confirmed}}/{{required}} confirmado).',
       },
       lockupConfirmed: {
         short: 'Preparando el envío a tu dirección',
-        long: 'El bloqueo está confirmado. Preparando la transacción a tu dirección.',
+        long: 'El depósito está confirmado. Preparando la transacción a tu dirección.',
       },
       feeHigh: {
         short: 'Esperando por comisiones altas',
@@ -971,7 +971,7 @@ export default {
       failed: 'Fallido',
     },
     failure: {
-      paymentFailed: 'Falló el pago al proveedor.',
+      paymentFailed: 'Falló el pago.',
       prepareFailed: 'No se pudo preparar el pago. No se envió nada.',
       interrupted: 'El swap se detuvo antes de realizar ningún pago.',
       reclaimed: 'El servicio recuperó los fondos antes de que llegaran a tu dirección.',
@@ -986,7 +986,7 @@ export default {
       sending: 'Swap en cadena en curso',
       failed: 'Swap en cadena fallido',
       receivedOnchain: 'Recibido en cadena',
-      providerFees: 'Comisiones del proveedor',
+      providerFees: 'Comisiones de servicio',
       paymentFee: 'Comisión de pago',
       paymentFeeEstimated: 'Comisión de pago (estimada)',
       payoutFeeEstimated: "Comisión de la transacción de retiro (estimada)",

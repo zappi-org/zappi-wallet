@@ -473,7 +473,7 @@ export default {
 
       chain: '진행 알림',
 
-      chainDescription: '리마인드에 더해, 입금과 출금이 올라오고 확정될 때 알려요. 서버가 이 스왑의 주소와 금액을 조회할 수 있어요.',
+      chainDescription: '리마인드에 더해, 온체인 입금과 전송이 올라오고 확정될 때 알려요. 서버가 이 스왑의 주소와 금액을 조회할 수 있어요.',
 
     },
     pushNotificationsRelayNote: '구독 릴레이는 사용자의 릴레이 설정을 따릅니다',
@@ -484,8 +484,8 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: '알림',
-    swapFundingSeen: '스왑 자금이 네트워크에 올라왔어요',
-    swapFundingConfirmed: '스왑 자금이 확정됐어요. 앱을 열어 받아 주세요',
+    swapFundingSeen: '온체인 입금이 올라왔어요',
+    swapFundingConfirmed: '온체인 입금이 확정됐어요. 앱을 열어 받아 주세요',
     swapPayoutConfirmed: '온체인 스왑이 완료됐어요',
     swapReminderStart: '스왑을 확인할 때가 됐어요',
     swapReminderDeadline: '스왑 기한이 다가와요. 앱을 열어 확인해 주세요',
@@ -864,8 +864,8 @@ export default {
       getQuote: '견적 받기',
     },
     step: {
-      paying: '제공자에게 결제',
-      funded: '제공자가 락업 입금',
+      paying: '라이트닝 결제',
+      funded: '온체인 입금',
       sweeping: '내 주소로 전송',
       completed: '완료',
     },
@@ -902,7 +902,7 @@ export default {
       reminder: '리마인드만',
       reminderDescription: '다시 열어야 할 시각에만 알려요. 주소나 금액 같은 체인 정보는 서버에 보내지 않아요.',
       chain: '상태 업데이트',
-      chainDescription: '리마인드에 더해, 입금과 출금이 올라오고 확정될 때 알려요. 서버가 이 스왑의 주소와 금액을 조회할 수 있어요.',
+      chainDescription: '리마인드에 더해, 온체인 입금과 전송이 올라오고 확정될 때 알려요. 서버가 이 스왑의 주소와 금액을 조회할 수 있어요.',
       offWarning: '스왑 마감 시간 안에 앱을 다시 열지 않으면 환불돼요. 알림이 없으면 아무도 알려주지 않으니, 직접 기억해서 열어야 해요.',
       finalTitle: '정말 알림 없이 진행할까요?',
       finalBody: '알림이 없으면 앱을 다시 열라고 알려주지 않아요. 스왑 마감 시간 안에 직접 앱을 열지 않으면 스왑이 환불돼요.',
@@ -914,7 +914,7 @@ export default {
     intro: {
       help: '서브마린 스왑 안내',
       flowTitle: '서브마린 스왑은 이렇게 진행돼요',
-      appBody: '제공자가 락업 주소로 입금하면, 내 앱이 직접 서명해서 내 주소로 보내요. 그래서 이 단계에는 앱이 켜져 있어야 해요.',
+      appBody: '온체인에 입금이 확인되면, 내 앱이 직접 서명해서 내 주소로 보내요. 그래서 이 단계에는 앱이 켜져 있어야 해요.',
       appResume: '앱을 닫았더라도 다시 열면 이 단계부터 이어서 진행할 수 있어요.',
       keepTitle: '끝날 때까지 이렇게 해 주세요',
       keepScreen: '화면을 켜 두세요',
@@ -926,20 +926,20 @@ export default {
     },
     hint: {
       paying: {
-        short: '제공자에게 결제 중',
-        long: '라이트닝으로 제공자에게 결제를 보내는 중이에요.',
+        short: '라이트닝 결제 중',
+        long: '라이트닝으로 결제를 보내는 중이에요.',
       },
       payingSent: {
-        short: '제공자 락업 기다리는 중',
-        long: '결제를 보냈어요. 제공자가 락업을 보내길 기다려요. 아직 체인에서 보이지 않아요.',
+        short: '온체인 입금 기다리는 중',
+        long: '결제를 보냈어요. 온체인에 입금이 올라오길 기다려요. 아직 체인에서 보이지 않아요.',
       },
       lockup: {
-        short: '락업 확정 대기 {{confirmed}}/{{required}}',
-        long: '제공자의 락업이 보여요. 블록에 담기길 기다려요 ({{confirmed}}/{{required}} 확정).',
+        short: '입금 확정 대기 {{confirmed}}/{{required}}',
+        long: '입금이 보여요. 블록에 담기길 기다려요 ({{confirmed}}/{{required}} 확정).',
       },
       lockupConfirmed: {
         short: '내 주소로 보낼 준비 중',
-        long: '락업이 확정됐어요. 내 주소로 보낼 트랜잭션을 준비해요.',
+        long: '입금이 확정됐어요. 내 주소로 보낼 트랜잭션을 준비해요.',
       },
       feeHigh: {
         short: '수수료가 높아 대기 중',
@@ -973,7 +973,7 @@ export default {
       failed: '실패함',
     },
     failure: {
-      paymentFailed: '제공자에게 보내는 결제가 실패했어요.',
+      paymentFailed: '결제가 실패했어요.',
       prepareFailed: '결제를 준비하지 못했어요. 아무것도 보내지 않았어요.',
       interrupted: '결제 전에 스왑이 중단됐어요.',
       reclaimed: '주소에 도착하기 전에 서비스가 자금을 회수했어요.',
@@ -988,7 +988,7 @@ export default {
       sending: '온체인 스왑 진행 중',
       failed: '온체인 스왑 실패',
       receivedOnchain: '온체인 수령액',
-      providerFees: '제공자 수수료',
+      providerFees: '서비스 수수료',
       paymentFee: '결제 수수료',
       paymentFeeEstimated: '결제 수수료 (예상)',
       payoutFeeEstimated: "출금 트랜잭션 수수료 (예상)",

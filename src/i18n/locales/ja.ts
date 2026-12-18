@@ -469,7 +469,7 @@ export default {
 
       chain: '進行通知',
 
-      chainDescription: 'リマインドに加え、入金と出金が載った時と確定した時に通知します。サーバーはそのスワップのアドレスと金額を調べられます。',
+      chainDescription: 'リマインドに加え、オンチェーン入金と送金が載った時と確定した時に通知します。サーバーはそのスワップのアドレスと金額を調べられます。',
 
     },
     pushNotificationsRelayNote: '購読リレーはユーザーのリレー設定に従います',
@@ -480,8 +480,8 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: '新しい通知',
-    swapFundingSeen: 'スワップの資金がネットワークに載りました',
-    swapFundingConfirmed: 'スワップの資金が確定しました。アプリを開いて受け取ってください',
+    swapFundingSeen: 'オンチェーン入金がネットワークに載りました',
+    swapFundingConfirmed: 'オンチェーン入金が確定しました。アプリを開いて受け取ってください',
     swapPayoutConfirmed: 'オンチェーンスワップが完了しました',
     swapReminderStart: 'スワップを確認するタイミングです',
     swapReminderDeadline: 'スワップの期限が近づいています。アプリを開いて確認してください',
@@ -860,8 +860,8 @@ export default {
       getQuote: '見積もりを取得',
     },
     step: {
-      paying: 'プロバイダーへ支払い',
-      funded: 'プロバイダーが入金',
+      paying: 'Lightning決済',
+      funded: 'オンチェーン入金',
       sweeping: 'あなたのアドレスへ送金',
       completed: '完了',
     },
@@ -898,7 +898,7 @@ export default {
       reminder: 'リマインドのみ',
       reminderDescription: 'アプリを開き直す時刻だけをお知らせします。アドレスや金額などのチェーン情報はサーバーに送りません。',
       chain: '状況の更新',
-      chainDescription: 'リマインドに加えて、入金と出金が現れて確定したときにお知らせします。サーバーはこのスワップのアドレスと金額を参照できます。',
+      chainDescription: 'リマインドに加えて、オンチェーン入金と送金が現れて確定したときにお知らせします。サーバーはこのスワップのアドレスと金額を参照できます。',
       offWarning: 'スワップの期限内にアプリを開き直さないと、返金されます。通知がないとお知らせは届かないため、ご自身で忘れずに開いてください。',
       finalTitle: '通知なしで進めますか？',
       finalBody: '通知がないと、アプリを開き直すタイミングはお知らせされません。スワップの期限内にご自身でアプリを開かない場合、スワップは返金されます。',
@@ -910,7 +910,7 @@ export default {
     intro: {
       help: 'サブマリンスワップのガイド',
       flowTitle: 'サブマリンスワップの流れ',
-      appBody: '提供者がロックアップアドレスに入金すると、アプリが署名してあなたのアドレスへ送ります。そのためこの段階ではアプリを起動しておく必要があります。',
+      appBody: 'オンチェーンで入金が確認されると、アプリが署名してあなたのアドレスへ送ります。そのためこの段階ではアプリを起動しておく必要があります。',
       appResume: 'アプリを閉じても、開き直せばこの段階から続けられます。',
       keepTitle: '完了するまで',
       keepScreen: '画面をつけたままにしてください',
@@ -922,20 +922,20 @@ export default {
     },
     hint: {
       paying: {
-        short: '提供者へ支払い中',
-        long: 'Lightningで提供者への支払いを送信しています。',
+        short: 'Lightning決済中',
+        long: 'Lightningで支払いを送信しています。',
       },
       payingSent: {
-        short: '提供者の入金待ち',
-        long: '支払いを送信しました。提供者のロックアップを待っています。まだチェーン上には見えません。',
+        short: 'オンチェーン入金待ち',
+        long: '支払いを送信しました。オンチェーンへの入金を待っています。まだチェーン上には見えません。',
       },
       lockup: {
-        short: 'ロックアップ確認待ち {{confirmed}}/{{required}}',
-        long: '提供者のロックアップが見えています。ブロックに取り込まれるのを待っています（{{confirmed}}/{{required}} 確認）。',
+        short: '入金の確認待ち {{confirmed}}/{{required}}',
+        long: '入金が見えています。ブロックに取り込まれるのを待っています（{{confirmed}}/{{required}} 確認）。',
       },
       lockupConfirmed: {
         short: 'あなたのアドレスへ送る準備中',
-        long: 'ロックアップが確認されました。あなたのアドレスへ送るトランザクションを準備しています。',
+        long: '入金が確認されました。あなたのアドレスへ送るトランザクションを準備しています。',
       },
       feeHigh: {
         short: '手数料が高く待機中',
@@ -969,7 +969,7 @@ export default {
       failed: '失敗',
     },
     failure: {
-      paymentFailed: 'プロバイダーへの支払いに失敗しました。',
+      paymentFailed: '支払いに失敗しました。',
       prepareFailed: '支払いを準備できませんでした。何も送金されていません。',
       interrupted: '支払いの前にスワップが中断されました。',
       reclaimed: 'アドレスに届く前にサービスが資金を回収しました。',
@@ -984,7 +984,7 @@ export default {
       sending: 'オンチェーンスワップ進行中',
       failed: 'オンチェーンスワップ失敗',
       receivedOnchain: 'オンチェーン受取額',
-      providerFees: 'プロバイダー手数料',
+      providerFees: 'サービス手数料',
       paymentFee: '支払い手数料',
       paymentFeeEstimated: '支払い手数料(見積もり)',
       payoutFeeEstimated: "送金トランザクション手数料（見込み）",
