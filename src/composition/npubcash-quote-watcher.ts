@@ -6,6 +6,13 @@ import type { PaidQuote } from '@/core/ports/driven/payment-alias-provider.port'
 import type { PaymentAliasProcessedQuotesRepository } from '@/core/ports/driven/payment-alias-processed-quotes.repository.port'
 import type { PaymentAliasPendingQuotesRepository } from '@/core/ports/driven/payment-alias-pending-quotes.repository.port'
 import { isAlreadyRedeemedQuote } from '@/core/services/route-execution.service'
+import {
+  InvalidProofError,
+  InvalidTokenError,
+  QuoteExpiredError,
+  QuoteNotFoundError,
+  TokenSpentError,
+} from '@/core/errors/cashu'
 import { RETRY } from '@/core/constants'
 import {
   lightningReceiptCursorKey,
@@ -14,10 +21,29 @@ import {
 
 export type SignerFactory = (privkey: string) => NostrSigner
 
-/** Per-quote result. `retry` is persisted for a later drain; `dead` (expired) and `claimed` are terminal. */
+/**
+ * Per-quote result. `retry` is persisted for a later drain; `claimed`, `dead`
+ * (expired) and `failed` (mint rejected it for good) are terminal.
+ */
 type QuoteHandling =
   | { outcome: 'claimed' }
-  | { outcome: 'retry' | 'dead'; error: string }
+  | { outcome: 'retry' | 'dead' | 'failed'; error: string }
+
+/**
+ * Mint rejections that asking again cannot fix: the token or proof is already
+ * spent or invalid, or the quote is gone or expired. Everything else stays
+ * retryable — including a generic `MintError` (a mint code we do not know may be
+ * transient, and the deposit is still PAID at the mint), so unknown is never permanent.
+ */
+export function isPermanentQuoteFailure(error: unknown): boolean {
+  return (
+    error instanceof TokenSpentError ||
+    error instanceof InvalidTokenError ||
+    error instanceof InvalidProofError ||
+    error instanceof QuoteNotFoundError ||
+    error instanceof QuoteExpiredError
+  )
+}
 
 const isExpired = (q: PaidQuote): boolean => q.expiry > 0 && Date.now() > toMs(q.expiry)
 
@@ -148,6 +174,38 @@ export function createNpubcashQuoteWatcher(deps: {
     await step(gen, () => processedQuotesRepo.markProcessed(q.quoteId), true)
   }
 
+  /** Surface an unclaimable deposit instead of retrying it into the void. */
+  const emitFailed = async (q: PaidQuote, reason: string, gen: number) => {
+    if (emittedThisSession.has(q.quoteId)) return
+    assertCurrent(gen)
+    emittedThisSession.add(q.quoteId)
+    const now = Date.now()
+    eventBus.emit({
+      type: 'transfer:failed',
+      payload: {
+        reason,
+        transfer: {
+          id: `lightning-address-${q.quoteId}`,
+          txId: `tx-${q.quoteId}`,
+          direction: 'incoming',
+          phase: 'failed',
+          finality: 'immediate',
+          onExpiry: 'expire',
+          transportRef: {
+            type: 'lightning-address',
+            protocol: 'bolt11',
+            mintUrl: q.mintUrl,
+            receivedAmount: q.amount,
+            fee: 0,
+          },
+          createdAt: now,
+          updatedAt: now,
+          amount: q.amount,
+        },
+      },
+    })
+  }
+
   /**
    * Mint and settle one quote. Returns an explicit outcome so the caller can
    * decide the cursor and persistence — never swallows a failure as success.
@@ -166,6 +224,13 @@ export function createNpubcashQuoteWatcher(deps: {
         if (isAlreadySettled(err)) {
           await emitSettled(q, gen)
           return { outcome: 'claimed' }
+        }
+        if (isPermanentQuoteFailure(err)) {
+          console.warn(
+            `[NpubcashQuoteWatcher] mint rejected ${q.quoteId} permanently:`,
+            err,
+          )
+          return { outcome: 'failed', error: String(err) }
         }
         if (attempt === maxRetries - 1) {
           const error = String(err)
@@ -239,8 +304,9 @@ export function createNpubcashQuoteWatcher(deps: {
       }
       const result = await handleQuote(q, gen)
 
-      if (result.outcome === 'claimed' || result.outcome === 'dead') {
+      if (result.outcome === 'claimed' || result.outcome === 'dead' || result.outcome === 'failed') {
         await step(gen, () => pendingQuotesRepo.delete(item.quoteId).catch(() => {}), true)
+        if (result.outcome === 'failed') await emitFailed(q, result.error, gen)
       } else {
         remaining = true
         await step(gen, () => pendingQuotesRepo
@@ -287,6 +353,10 @@ export function createNpubcashQuoteWatcher(deps: {
       switch (result.outcome) {
         case 'retry':
           if (!(await savePending(q, result.error, gen))) holdCursor = true;
+          break
+        case 'failed':
+          await step(gen, () => pendingQuotesRepo.delete(q.quoteId).catch(() => {}), true)
+          await emitFailed(q, result.error, gen)
           break
         case 'dead':
         case 'claimed':
