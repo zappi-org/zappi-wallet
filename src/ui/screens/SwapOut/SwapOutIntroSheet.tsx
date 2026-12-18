@@ -9,13 +9,13 @@ import { cn } from '@/ui/lib/utils'
 
 const PAGES = 3
 
-// Page 1 and 2 share one stage: the third step, bubble and all, slides up to become page 2's title.
+// Page 1 and 2 share one stage: the second step, bubble and all, slides up to become page 2's title.
 // The geometry is fixed so that move can be a plain translate.
 const TITLE_H = 36
 const TITLE_GAP = 12
 const ROW_H = 36
 const ROW_GAP = 20
-const MOVING_STEP = SWAP_OUT_STEPS.indexOf('sweeping')
+const MOVING_STEP = SWAP_OUT_STEPS.indexOf('inProgress')
 const rowTop = (index: number) => TITLE_H + TITLE_GAP + index * (ROW_H + ROW_GAP)
 const FLOW_HEIGHT = rowTop(SWAP_OUT_STEPS.length) - ROW_GAP
 
@@ -93,7 +93,7 @@ function KeepOpenPage({
   )
 }
 
-/** Pages 1 and 2: one stage, so the third step can travel from the list into the title. */
+/** Pages 1 and 2: one stage, so the second step can travel from the list into the title. */
 function FlowStage({ second }: { second: boolean }) {
   const { t } = useTranslation()
   const reduce = useReducedMotion()

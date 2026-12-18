@@ -469,7 +469,7 @@ export default {
 
       chain: 'Notifikasi progres',
 
-      chainDescription: 'Pengingat ditambah notifikasi saat setoran dan pembayaran masuk dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap tersebut.',
+      chainDescription: 'Pengingat ditambah notifikasi saat setoran on-chain dan pengiriman masuk dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap tersebut.',
 
     },
     pushNotificationsRelayNote: 'Langganan push mengikuti pengaturan relay Anda',
@@ -480,8 +480,8 @@ export default {
   // Push notification observer summaries (replace the generic wake hint)
   push: {
     hint: 'Notifikasi baru',
-    swapFundingSeen: 'Dana swap sudah masuk jaringan',
-    swapFundingConfirmed: 'Dana swap terkonfirmasi. Buka aplikasi untuk menerimanya.',
+    swapFundingSeen: 'Setoran on-chain sudah masuk jaringan',
+    swapFundingConfirmed: 'Setoran on-chain terkonfirmasi. Buka aplikasi untuk menerimanya.',
     swapPayoutConfirmed: 'Swap on-chain selesai',
     swapReminderStart: 'Saatnya memeriksa swap Anda',
     swapReminderDeadline: 'Batas waktu swap hampir tiba. Buka aplikasi untuk memeriksa.',
@@ -862,9 +862,8 @@ export default {
       getQuote: 'Dapatkan penawaran',
     },
     step: {
-      paying: 'Bayar penyedia',
-      funded: 'Penyedia mendanai swap',
-      sweeping: 'Kirim ke alamat Anda',
+      preparing: 'Menyiapkan',
+      inProgress: 'Berlangsung',
       completed: 'Selesai',
     },
     banner: {
@@ -900,7 +899,7 @@ export default {
       reminder: 'Pengingat saja',
       reminderDescription: 'Hanya pengingat kapan Anda perlu membuka kembali aplikasi. Data chain seperti alamat atau jumlah tidak dikirim ke server.',
       chain: 'Pembaruan status',
-      chainDescription: 'Pengingat ditambah kabar saat deposit dan pembayaran muncul dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap ini.',
+      chainDescription: 'Pengingat ditambah kabar saat setoran on-chain dan pengiriman muncul dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap ini.',
       offWarning: 'Jika Anda tidak membuka kembali aplikasi sebelum batas waktu swap, swap akan dikembalikan dananya. Tanpa notifikasi tidak ada yang mengingatkan, jadi Anda harus mengingatnya sendiri.',
       finalTitle: 'Lanjut tanpa notifikasi?',
       finalBody: 'Tanpa notifikasi, tidak ada yang memberi tahu Anda untuk membuka kembali aplikasi. Jika Anda tidak membukanya sendiri sebelum batas waktu swap, swap akan dikembalikan dananya.',
@@ -912,7 +911,7 @@ export default {
     intro: {
       help: 'Panduan swap submarine',
       flowTitle: 'Cara kerja swap submarine',
-      appBody: 'Setelah penyedia menyetor ke alamat lockup, aplikasimu menandatangani dan mengirim bitcoin ke alamatmu sendiri. Karena itu aplikasi harus menyala pada langkah ini.',
+      appBody: 'Setelah setoran on-chain terlihat, aplikasimu menandatangani dan mengirim bitcoin ke alamatmu sendiri. Karena itu aplikasi harus menyala pada langkah ini.',
       appResume: 'Jika aplikasi sempat ditutup, buka lagi dan kamu bisa melanjutkan dari langkah ini.',
       keepTitle: 'Sampai selesai',
       keepScreen: 'Biarkan layar menyala',
@@ -924,20 +923,20 @@ export default {
     },
     hint: {
       paying: {
-        short: 'Membayar penyedia',
-        long: 'Mengirim pembayaran ke penyedia lewat Lightning.',
+        short: 'Membayar lewat Lightning',
+        long: 'Mengirim pembayaran lewat Lightning.',
       },
       payingSent: {
-        short: 'Menunggu lockup penyedia',
-        long: 'Pembayaran terkirim. Menunggu penyedia membuat lockup. Belum terlihat di chain.',
+        short: 'Menunggu setoran on-chain',
+        long: 'Pembayaran terkirim. Menunggu setoran on-chain. Belum terlihat di chain.',
       },
       lockup: {
-        short: 'Konfirmasi lockup {{confirmed}}/{{required}}',
-        long: 'Lockup penyedia terlihat. Menunggu masuk ke dalam blok ({{confirmed}}/{{required}} terkonfirmasi).',
+        short: 'Konfirmasi setoran {{confirmed}}/{{required}}',
+        long: 'Setoran terlihat. Menunggu masuk ke dalam blok ({{confirmed}}/{{required}} terkonfirmasi).',
       },
       lockupConfirmed: {
         short: 'Menyiapkan pengiriman ke alamat Anda',
-        long: 'Lockup sudah terkonfirmasi. Menyiapkan transaksi ke alamat Anda.',
+        long: 'Setoran sudah terkonfirmasi. Menyiapkan transaksi ke alamat Anda.',
       },
       feeHigh: {
         short: 'Menunggu biaya turun',
@@ -971,7 +970,7 @@ export default {
       failed: 'Gagal',
     },
     failure: {
-      paymentFailed: 'Pembayaran ke penyedia gagal.',
+      paymentFailed: 'Pembayaran gagal.',
       prepareFailed: 'Pembayaran tidak dapat disiapkan. Tidak ada yang terkirim.',
       interrupted: 'Swap berhenti sebelum ada pembayaran.',
       reclaimed: 'Layanan menarik kembali dana sebelum sampai ke alamatmu.',
@@ -986,7 +985,7 @@ export default {
       sending: 'Swap on-chain berjalan',
       failed: 'Swap on-chain gagal',
       receivedOnchain: 'Diterima on-chain',
-      providerFees: 'Biaya penyedia',
+      providerFees: 'Biaya layanan',
       paymentFee: 'Biaya pembayaran',
       paymentFeeEstimated: 'Biaya pembayaran (perkiraan)',
       payoutFeeEstimated: "Biaya transaksi penarikan (perkiraan)",
