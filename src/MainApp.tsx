@@ -13,6 +13,7 @@ import { sat, toNumber } from '@/core/domain/amount'
 import { resolveSendRoute, resolveDirectPaymentOrLookupFailure, SEND_ROUTE_ERROR_I18N } from '@/core/domain/send-route-resolution'
 import { InsufficientBalanceError } from '@/core/errors/payment.errors'
 import { ServiceProvider } from '@/ui/hooks/service-context'
+import { reportUsageFailure } from '@/ui/hooks/use-usage-flow'
 import { TEST_IDS } from '@/ui/lib/test-ids'
 import { useAppNavigation } from '@/ui/hooks/use-app-navigation'
 import type { Screen } from '@/ui/hooks/use-app-navigation'
@@ -783,10 +784,12 @@ export default function MainApp() {
       }
 
       console.error('[MainApp] Route execution failed:', result.error)
+      reportUsageFailure(serviceRegistry.usageStats, 'send', result.error)
       addToast({ type: 'error', message: translateError(result.error, t), duration: 4000 })
       return null
     } catch (error) {
       console.error('[MainApp] handleExecuteRoute error:', error)
+      reportUsageFailure(serviceRegistry.usageStats, 'send', error)
       return null
     }
   }, [serviceRegistry, refreshAll, addToast, t])
@@ -841,6 +844,7 @@ export default function MainApp() {
       return { token, txId, operationId }
     } catch (error) {
       console.error('Failed to create ecash token:', error)
+      reportUsageFailure(serviceRegistry.usageStats, 'send', error)
       if (error instanceof InsufficientBalanceError) throw error
       return null
     } finally {

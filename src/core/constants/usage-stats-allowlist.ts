@@ -96,11 +96,16 @@ export interface UsageEvent {
 
 export const USAGE_EVENT_KEYS = ['flow', 'step', 'outcome', 'errorCode', 'duration'] as const
 
+/** First 7 hex chars of the git commit the app was built from. Absent when unknown. */
+export const USAGE_BUILD_RE = /^[0-9a-f]{7}$/
+
 export interface UsageAppInfo {
   version: string
   channel: UsageChannel
   platform: UsagePlatform
   standalone: boolean
+  /** Optional: omitted for builds without git information. */
+  build?: string
 }
 
 export interface UsageBatch {
@@ -154,11 +159,15 @@ export function validateUsageEvent(input: unknown): UsageEvent | null {
 export function validateUsageApp(input: unknown): UsageAppInfo | null {
   if (typeof input !== 'object' || input === null) return null
   const a = input as Record<string, unknown>
-  if (Object.keys(a).length !== 4) return null
+  const keys = Object.keys(a)
+  const hasBuild = 'build' in a
+  if (keys.length !== (hasBuild ? 5 : 4)) return null
+  if (hasBuild && (typeof a.build !== 'string' || !USAGE_BUILD_RE.test(a.build))) return null
   if (typeof a.version !== 'string' || !/^[0-9A-Za-z.+-]{1,32}$/.test(a.version)) return null
   if (!has(USAGE_CHANNELS, a.channel) || !has(USAGE_PLATFORMS, a.platform)) return null
   if (typeof a.standalone !== 'boolean') return null
-  return { version: a.version, channel: a.channel as UsageChannel, platform: a.platform as UsagePlatform, standalone: a.standalone }
+  const out: UsageAppInfo = { version: a.version, channel: a.channel as UsageChannel, platform: a.platform as UsagePlatform, standalone: a.standalone }
+  return hasBuild ? { ...out, build: a.build as string } : out
 }
 
 /**

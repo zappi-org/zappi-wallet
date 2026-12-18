@@ -33,6 +33,7 @@ import { useTrustRegistry } from '@/ui/hooks/use-trust-registry'
 import { translateError } from '@/ui/utils/error-i18n'
 import { hapticError, hapticSuccess } from '@/ui/utils/haptic'
 
+import { useUsageFlow } from '@/ui/hooks/use-usage-flow'
 import { ReceiveAmountStep } from './steps/ReceiveAmountStep'
 import { ReceiveRequestStep } from './steps/ReceiveRequestStep'
 import { ReceiveReceiptStep } from './steps/ReceiveReceiptStep'
@@ -195,6 +196,15 @@ export function ReceiveFlow({
     }
   })
 
+  // Usage statistics: one attempt per mounted flow; every step transition is recorded,
+  // arrival of the receipt is the success.
+  const usage = useUsageFlow('receive')
+  useEffect(() => { usage.start() }, [usage])
+  useEffect(() => {
+    usage.step(state.step)
+    if (state.step === 'received') usage.ok()
+  }, [usage, state.step])
+
   // Overlays — reachable across steps, so they live at container level (below
   // AnimatePresence) rather than inside a single step fragment: the redeem sheet
   // backgrounds the redeem host step and reopens when backing out of a confirm
@@ -284,6 +294,7 @@ export function ReceiveFlow({
       return
     }
 
+    usage.resume()
     try {
       // Always create an ecash payment request alongside Lightning for the unified QR
       let ecashRequest: string | undefined
@@ -330,6 +341,7 @@ export function ReceiveFlow({
       // If Lightning invoice creation fails but we have ecash request, still proceed
       if (!invoiceResult && !ecashRequest) {
         addToast({ type: 'error', message: t('payment.createInvoiceFailed'), duration: 3000 })
+        usage.fail() // onCreateInvoice reports null only: no typed code reaches the flow
         isProcessingRef.current = false
         setIsLoading(false)
         return
@@ -377,6 +389,7 @@ export function ReceiveFlow({
         } catch (err) {
           console.error('[ReceiveFlow] Failed to persist ReceiveRequest:', err)
           addToast({ type: 'error', message: translateError(err, t), duration: 3000 })
+          usage.fail(err)
           isProcessingRef.current = false
           setIsLoading(false)
           return
@@ -410,11 +423,12 @@ export function ReceiveFlow({
     } catch (err) {
       console.error('[ReceiveFlow] createRequest error:', err)
       addToast({ type: 'error', message: translateError(err, t), duration: 3000 })
+      usage.fail(err)
     } finally {
       isProcessingRef.current = false
       setIsLoading(false)
     }
-  }, [isOnline, userNprofile, supportsHttp, paymentReq, onCreateInvoice, addToast, addPendingQuote, t, receiveReq])
+  }, [isOnline, userNprofile, supportsHttp, paymentReq, onCreateInvoice, addToast, addPendingQuote, t, receiveReq, usage])
 
   /** Cancel the current request (if any) and create a fresh one with new inputs. */
   const regenerate = useCallback((amount: number, memo: string) => {
@@ -517,6 +531,7 @@ export function ReceiveFlow({
     const token = state.redeemToken
     if (!token) return
     redeemBusyRef.current = true
+    usage.resume()
     try {
       const result = await onReceiveToken(token.token)
       if (!result.success) {
@@ -524,28 +539,35 @@ export function ReceiveFlow({
         throw result.error ?? new UnknownError('redeem_failed')
       }
       await finalizeRedeem(result, token)
+    } catch (error) {
+      usage.fail(error)
+      throw error
     } finally {
       redeemBusyRef.current = false
     }
-  }, [state.redeemToken, onReceiveToken, finalizeRedeem])
+  }, [state.redeemToken, onReceiveToken, finalizeRedeem, usage])
 
   const handleRedeemAddAndReceive = useCallback(async () => {
     const token = state.redeemToken
     if (!token) return
     redeemBusyRef.current = true
+    usage.resume()
     try {
       const added = await onAddTrustedMint(token.mintUrl)
-      if (!added) throw new Error('add_trust_failed')
+      if (!added) throw new Error('add_trust_failed') // untyped: fails without a code
       const result = await onReceiveToken(token.token)
       if (!result.success) {
         if (result.error instanceof TokenSpentError) throw result.error
         throw result.error ?? new UnknownError('redeem_failed')
       }
       await finalizeRedeem(result, token)
+    } catch (error) {
+      usage.fail(error)
+      throw error
     } finally {
       redeemBusyRef.current = false
     }
-  }, [state.redeemToken, onAddTrustedMint, onReceiveToken, finalizeRedeem])
+  }, [state.redeemToken, onAddTrustedMint, onReceiveToken, finalizeRedeem, usage])
 
   // Reject the queued review (shared by confirm-step back and reject). The
   // confirm clears locally first: MainApp's post-reject navigation can leave

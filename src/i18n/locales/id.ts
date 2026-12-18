@@ -46,7 +46,7 @@ export default {
       step: 'Sampai langkah mana Anda dalam suatu alur',
       outcome: 'Berhasil, gagal, atau ditinggalkan',
       errorCode: 'Kode error, jika gagal',
-      appInfo: 'Versi aplikasi, platform, dan tanggal',
+      appInfo: 'Versi dan build aplikasi, platform, dan tanggal',
       duration: 'Berapa lama waktunya (perkiraan rentang)',
     },
     notSentTitle: 'Yang tidak pernah dikirim',

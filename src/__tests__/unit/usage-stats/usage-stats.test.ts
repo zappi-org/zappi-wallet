@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   bucketDuration,
   buildUsageBatchBody,
+  validateUsageApp,
   USAGE_ERROR_CODES,
   USAGE_FLOW_STEPS,
   USAGE_SECURITY_ERROR_CODES,
@@ -81,6 +82,32 @@ describe('duration buckets', () => {
   it('rejects invalid input', () => {
     expect(bucketDuration(-1)).toBeNull()
     expect(bucketDuration(NaN)).toBeNull()
+  })
+})
+
+describe('app build', () => {
+  const body = (app: unknown) => buildUsageBatchBody([{ flow: 'send', step: 'amount', outcome: 'ok', duration: '<3s' }], app as UsageAppInfo)
+
+  it('validates build: 7 lowercase hex or absent', () => {
+    expect(validateUsageApp({ ...APP })).toEqual(APP)
+    expect(validateUsageApp({ ...APP, build: 'a1b2c3d' })).toEqual({ ...APP, build: 'a1b2c3d' })
+    for (const bad of ['unknown', 'A1B2C3D', 'a1b2c3', 'a1b2c3d4', '', 7, null, undefined]) {
+      expect(validateUsageApp({ ...APP, build: bad })).toBeNull()
+    }
+  })
+
+  it('the batch carries build last in app, and omits it when unknown', () => {
+    expect(JSON.parse(body({ ...APP, build: 'a1b2c3d' })!).app).toEqual({ ...APP, build: 'a1b2c3d' })
+    expect(Object.keys(JSON.parse(body({ ...APP, build: 'a1b2c3d' })!).app)).toEqual(['version', 'channel', 'platform', 'standalone', 'build'])
+    expect(JSON.parse(body(APP)!).app.build).toBeUndefined()
+    expect(body({ ...APP, build: 'unknown' })).toBeNull()
+  })
+
+  it('readUsageAppInfo includes a valid build and omits the unknown marker', async () => {
+    const { readUsageAppInfo } = await import('@/adapters/telemetry/usage-stats-transport')
+    expect(readUsageAppInfo('1.2.3', 'nightly', false, 'a1b2c3d').build).toBe('a1b2c3d')
+    expect('build' in readUsageAppInfo('1.2.3', 'nightly', false, 'unknown')).toBe(false)
+    expect('build' in readUsageAppInfo('1.2.3', 'nightly', false)).toBe(false)
   })
 })
 

@@ -19,6 +19,19 @@ const noop: UsageStatsUseCase = {
 
 let teardown: (() => void) | null = null
 
+let shared: UsageStatsUseCase | null = null
+
+/**
+ * The one collector for the page. Onboarding (rendered by App before bootstrap) and the
+ * bootstrapped registry both use this instance, so listeners are registered exactly once
+ * and bootstrap never replaces or tears it down.
+ */
+export function getUsageStats(): UsageStatsUseCase {
+  shared ??= createUsageStats()
+  return shared
+}
+
+/** Builds a fresh collector (tears down the previous one). App code uses `getUsageStats()`. */
 export function createUsageStats(
   endpoint: string = import.meta.env.VITE_USAGE_STATS_ENDPOINT ?? '',
 ): UsageStatsUseCase {
@@ -30,7 +43,7 @@ export function createUsageStats(
   const service = createUsageStatsService({
     transport: createUsageStatsTransport(url),
     isEnabled: () => selectUsageStatsEnabled(useAppStore.getState()),
-    app: () => readUsageAppInfo(__APP_VERSION__, __ZAPPI_CHANNEL__, import.meta.env.DEV),
+    app: () => readUsageAppInfo(__APP_VERSION__, __ZAPPI_CHANNEL__, import.meta.env.DEV, __APP_BUILD__),
     now: () => performance.now(),
   })
 

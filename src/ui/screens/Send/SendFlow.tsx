@@ -57,6 +57,7 @@ function getAmountFromData(data: SendableValidatedData): number {
 }
 
 import { SendInputStep } from './steps/SendInputStep'
+import { useUsageFlow } from '@/ui/hooks/use-usage-flow'
 import { SendAmountStep, type SendAmountDraft } from './steps/SendAmountStep'
 import { SendCompleteStep } from './steps/SendCompleteStep'
 import { MintSelectBottomSheet } from '@/ui/components/payment/MintSelectBottomSheet'
@@ -286,6 +287,15 @@ export function SendFlow({
     }
     return base
   })
+
+  // Usage statistics: one attempt per mounted flow; every step transition is recorded.
+  // Success = the settled/in-transit receipt ('complete') or the created token ('created').
+  const usage = useUsageFlow('send')
+  useEffect(() => { usage.start() }, [usage])
+  useEffect(() => {
+    usage.step(state.step)
+    if (state.step === 'complete' || state.step === 'created') usage.ok()
+  }, [usage, state.step])
 
   // Loading state for async operations
   const [isLoading, setIsLoading] = useState(false)
@@ -668,6 +678,8 @@ export function SendFlow({
     if (sendingDwellTimerRef.current) window.clearTimeout(sendingDwellTimerRef.current)
     sendingDwellTimerRef.current = null
     setSendingFinishing(false)
+    usage.resume()
+    usage.step('sending') // directly: a fast result must not beat the step effect
     setState((prev) => ({ ...prev, step: 'sending', error: null }))
 
     try {
@@ -704,6 +716,7 @@ export function SendFlow({
             setState((prev) => ({ ...prev, step: 'complete' }))
           }, { finish: true })
         } else {
+          usage.fail() // onMintSwap resolves null/false: the typed code is reported by the handler
           completeSendingAfterDwell(() => {
             setState((prev) => ({
               ...prev,
@@ -738,6 +751,7 @@ export function SendFlow({
         }, { finish: true })
       } else {
         // MainApp already shows error toast via handleExecuteRoute
+        usage.fail() // a no-code fail unless the handler already reported the typed code
         completeSendingAfterDwell(() => {
           setState((prev) => ({
             ...prev,
@@ -748,6 +762,7 @@ export function SendFlow({
       }
     } catch (err) {
       console.error('[SendFlow] Send error:', err)
+      usage.fail(err)
       const message =
         (err as { code?: string }).code === 'INSUFFICIENT_BALANCE'
           ? (err as { message?: string }).message ?? t('payment.insufficientBalance')
@@ -762,7 +777,7 @@ export function SendFlow({
     } finally {
       isProcessingRef.current = false
     }
-  }, [state, onExecuteRoute, onMintSwap, isOnline, addToast, t, completeSendingAfterDwell])
+  }, [state, onExecuteRoute, onMintSwap, isOnline, addToast, t, completeSendingAfterDwell, usage])
 
   // ============= Direct Transfer (bearer token, no recipient) =============
 
@@ -826,9 +841,11 @@ export function SendFlow({
       addToast({ type: 'error', message: t('send.direct.noMint'), duration: 3000 })
       return
     }
+    usage.resume()
     try {
       const res = await onCreateToken(state.amount, state.selectedMintUrl, state.memo || undefined)
       if (!res) {
+        usage.fail() // onCreateToken resolves null without a typed code
         addToast({ type: 'error', message: t('send.direct.createFailed'), duration: 3000 })
         setState((prev) => ({ ...prev, step: 'confirm', error: t('send.direct.createFailed') }))
         return
@@ -838,10 +855,11 @@ export function SendFlow({
       // MainApp re-throws InsufficientBalanceError (real fee > estimate, or the
       // balance moved under the open sheet) — surface it instead of a silent tap.
       const message = translateError(err, t)
+      usage.fail(err)
       setState((prev) => ({ ...prev, step: 'confirm', error: message }))
       addToast({ type: 'error', message, duration: 4000 })
     }
-  }, [state.selectedMintUrl, state.amount, state.memo, onCreateToken, addToast, t])
+  }, [state.selectedMintUrl, state.amount, state.memo, onCreateToken, addToast, t, usage])
 
   /** Reclaim the unclaimed token, then leave the flow. */
   const handleReclaimAndClose = useCallback(async () => {

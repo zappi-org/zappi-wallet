@@ -46,7 +46,7 @@ export default {
       step: '어떤 흐름의 어느 단계까지 진행했는지',
       outcome: '성공, 실패, 중단 여부',
       errorCode: '실패 시 오류 코드',
-      appInfo: '앱 버전, 플랫폼, 날짜',
+      appInfo: '앱 버전과 빌드, 플랫폼, 날짜',
       duration: '걸린 시간(대략적인 범위)',
     },
     notSentTitle: '전송되지 않는 정보',
