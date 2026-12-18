@@ -7,11 +7,12 @@
  * missed 5 tables (proofs, contacts, etc.) is structurally impossible with dynamic
  * enumeration (db.tables).
  */
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import Dexie from 'dexie'
-import { getDatabase } from '@/adapters/storage/dexie/schema'
+import { getDatabase, resetDatabase } from '@/adapters/storage/dexie/schema'
 import { DATABASE } from '@/core/constants'
 import { wipeAccountData } from '@/composition/logout'
+import { DexieSettingsRepository } from '@/adapters/storage/dexie/dexie-settings.repository'
 
 const COCO_DB_NAME = 'zappi-coco-wallet'
 
@@ -31,6 +32,11 @@ function seedCocoDb(): Promise<void> {
 }
 
 describe('wipeAccountData (integration, fake-indexeddb)', () => {
+  // wipeAccountData closes the shared connection; start each test on a fresh one.
+  beforeEach(async () => {
+    await resetDatabase()
+  })
+
   it('deletes the entire DB even when arbitrary tables hold data', async () => {
     const db = getDatabase()
     // Seed 3 tables of different kinds — including the sort piecewise deletion used to miss
@@ -57,5 +63,22 @@ describe('wipeAccountData (integration, fake-indexeddb)', () => {
     expect(await Dexie.exists(COCO_DB_NAME)).toBe(false)
     expect(localStorage.getItem('zappi-anchor')).toBeNull()
     expect(localStorage.getItem('zappi-balance-cache')).toBeNull()
+  })
+  // The usage-statistics answer belongs to the account: a new account on the same
+  // device must be asked again, so the consent sheet has to reappear after logout.
+  it.each([true, false])('forgets the usage statistics answer (%s) so the next account is asked again', async (answer) => {
+    const repo = new DexieSettingsRepository()
+    await repo.saveSettings({ ...(await repo.getSettings()), usageStats: answer })
+    expect((await repo.getSettings()).usageStats).toBe(answer)
+
+    await wipeAccountData({
+      security: { deleteWallet: vi.fn().mockResolvedValue(undefined) },
+      registry: null,
+      removePasskey: vi.fn(),
+    })
+
+    // Read back through a fresh connection, as the reloaded app does.
+    await resetDatabase()
+    expect((await new DexieSettingsRepository().getSettings()).usageStats).toBeUndefined()
   })
 })

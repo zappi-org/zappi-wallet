@@ -3,6 +3,8 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { ArrowLeft, Copy, Check, RefreshCw } from 'lucide-react'
 import { NumericKeypad } from '@/ui/components/common/NumericKeypad'
 import { Button } from '@/ui/components/common/Button'
+import { useAppStore } from '@/store'
+import { UsageStatsSheet } from '@/ui/components/common/UsageStatsSheet'
 import { useTranslation } from 'react-i18next'
 import creatingWalletSvg from '@/assets/creating-wallet.svg'
 import zappiImg from '@/assets/zappi.webp'
@@ -15,6 +17,8 @@ export type OnboardingStep = 'welcome' | 'mnemonic' | 'pin' | 'pin-confirm' | 'r
 export interface OnboardingScreenProps {
   onComplete: (data: OnboardingData) => Promise<boolean>
   onGenerateMnemonic: () => string
+  /** Persists the usage-statistics choice. Failures are logged and never block entering the app. */
+  onSaveUsageStats?: (enabled: boolean) => Promise<void>
 }
 
 export interface OnboardingData {
@@ -25,6 +29,7 @@ export interface OnboardingData {
 export function OnboardingScreen({
   onComplete,
   onGenerateMnemonic,
+  onSaveUsageStats,
 }: OnboardingScreenProps) {
   const { t } = useTranslation()
   const [step, setStep] = useState<OnboardingStep>('welcome')
@@ -88,13 +93,28 @@ export function OnboardingScreen({
   const [loadingMessage, _setLoadingMessage] = useState('')
   const [error, setError] = useState('')
   const [mnemonicCopied, setMnemonicCopied] = useState(false)
+  // Consent is asked once, when the user taps Create, before any wallet exists. The store holds the persisted
+  // value (App loads settings before rendering onboarding); `usageStatsAnswered` keeps it from being asked
+  // again even if persisting fails (the value then stays undefined on disk and the post-unlock prompt asks).
+  const storedUsageStats = useAppStore((s) => s.settings.usageStats)
+  const [usageStatsAnswered, setUsageStatsAnswered] = useState(false)
+  const [consentOpen, setConsentOpen] = useState(false)
 
   // Welcome step - create a new local wallet only.
-  const handleCreate = useCallback(() => {
+  const startCreate = useCallback(() => {
     const newMnemonic = onGenerateMnemonic()
     setMnemonic(newMnemonic)
     setStep('mnemonic')
   }, [onGenerateMnemonic])
+
+  const handleCreate = useCallback(() => {
+    // The consent sheet is modal, so a second tap cannot arrive while it is open.
+    if (storedUsageStats === undefined && !usageStatsAnswered) {
+      setConsentOpen(true)
+      return
+    }
+    startCreate()
+  }, [storedUsageStats, usageStatsAnswered, startCreate])
 
   const handleRegenerate = useCallback(() => {
     const newMnemonic = onGenerateMnemonic()
@@ -148,6 +168,20 @@ export function OnboardingScreen({
     }
   }, [mnemonic, onComplete, t])
 
+  // Saves the choice, then resumes the Create tap that opened the sheet.
+  const handleUsageStatsChoice = useCallback(async (enabled: boolean) => {
+    if (usageStatsAnswered) return
+    setUsageStatsAnswered(true)
+    setConsentOpen(false)
+    try {
+      await onSaveUsageStats?.(enabled)
+    } catch (e) {
+      // Leave the setting undefined; the existing-user prompt asks again after unlock.
+      console.error('[Onboarding] Failed to save usage statistics choice:', e)
+    }
+    startCreate()
+  }, [onSaveUsageStats, usageStatsAnswered, startCreate])
+
   const handlePinKeyPress = useCallback((key: string) => {
     const currentStep = stepRef.current
     if (key === 'delete') {
@@ -200,6 +234,11 @@ export function OnboardingScreen({
   if (step === 'welcome') {
     return (
       <div className="fixed inset-0 bg-background text-foreground flex flex-col items-center justify-center p-4 pt-safe overflow-hidden overscroll-none">
+        <UsageStatsSheet
+          isOpen={consentOpen}
+          mode="choose"
+          onChoose={(enabled) => void handleUsageStatsChoice(enabled)}
+        />
         <div className="w-full max-w-sm flex flex-col items-center text-center">
           <img src={zappiImg} alt="Zappi" className="w-40 h-40 object-contain mb-4" />
           <h1 className="text-title font-bold text-brand mb-1">{t('onboarding.appName')}</h1>

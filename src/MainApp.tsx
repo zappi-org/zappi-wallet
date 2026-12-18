@@ -84,6 +84,7 @@ const RelayManagementScreen = lazy(() => import('@/ui/screens/Settings/RelayMana
 import type { ValidatedData } from '@/core/domain/input-types'
 import type { MintInfo } from '@/core/types'
 import { ToastContainer, RiskyUpdateDialog } from '@/ui/components'
+import { UsageStatsSheet } from '@/ui/components/common/UsageStatsSheet'
 import { updateSW } from '@/registerSW'
 import { ReceiveFlow } from '@/ui/screens/Receive/ReceiveFlow'
 import type { ReceiveLaunch } from '@/ui/screens/Receive/ReceiveFlow'
@@ -458,6 +459,8 @@ export default function MainApp() {
   // must run exactly once. Both invocations share this in-flight promise and
   // setInitializing(false) waits on it.
   const initPromiseRef = useRef<Promise<void> | null>(null)
+  // True only once persisted settings reached the store; store defaults must never look like "never asked".
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
 
   // Initialize app — Coco-independent work only (Coco inits after unlock in setupSubscription)
   useEffect(() => {
@@ -465,6 +468,7 @@ export default function MainApp() {
       try {
         const savedSettings = await preUnlock.settingsRepo.getSettings()
         setSettings(savedSettings)
+        setSettingsLoaded(true)
 
         const failedItems = await preUnlock.failedIncomingStore.findAll()
         setFailedIncomingsCount(failedItems.length)
@@ -1514,6 +1518,18 @@ export default function MainApp() {
 
       {/* Toast notifications */}
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
+
+      {/* One-time usage-statistics consent for users who never saw onboarding */}
+      <UsageStatsSheet
+        mode="choose"
+        isOpen={settingsLoaded && settings.usageStats === undefined}
+        onChoose={(usageStats) => {
+          handleSaveSettings({ usageStats }).catch((e) => {
+            // Store already holds the choice for this session; disk keeps undefined, so we ask again next launch.
+            console.error('[UsageStats] Failed to save choice:', e)
+          })
+        }}
+      />
 
       {/* Confirm-before-update for builds flagged risky (unlocked app only) */}
       <RiskyUpdateDialog

@@ -35,6 +35,38 @@ export default {
     biometricFailed: 'Autentikasi biometrik gagal. Silakan masukkan PIN.',
   },
 
+  // Usage statistics consent
+  usageStats: {
+    title: 'Bantu kami meningkatkan pengalaman Anda',
+    body: 'Bagikan statistik anonim tentang di mana Anda terhambat. Tidak pernah jumlah, kunci, atau alamat.',
+    link: 'Apa saja yang dikirim?',
+    detailTitle: 'Apa yang dikirim?',
+    sentTitle: 'Yang dikirim',
+    sent: {
+      step: 'Sampai langkah mana Anda dalam suatu alur',
+      outcome: 'Berhasil, gagal, atau ditinggalkan',
+      errorCode: 'Kode error, jika gagal',
+      appInfo: 'Versi aplikasi, platform, dan tanggal',
+      duration: 'Berapa lama waktunya (perkiraan rentang)',
+    },
+    notSentTitle: 'Yang tidak pernah dikirim',
+    notSent: {
+      amounts: 'Jumlah',
+      mints: 'Alamat mint',
+      keys: 'Kunci atau frasa pemulihan Anda',
+      addresses: 'Alamat dan invoice',
+      balances: 'Saldo dan riwayat',
+      unlock: 'Apakah Anda membuka kunci dompet atau berapa kali Anda mencoba PIN',
+      errorText: 'Isi pesan error',
+      ip: 'Alamat IP Anda tidak disimpan',
+    },
+    accept: 'Setuju',
+    decline: 'Tolak',
+    settingsLabel: 'Bantu tingkatkan Zappi',
+    settingsDescription: 'Statistik anonim tentang di mana Anda terhambat.',
+    footnote: 'Ubah kapan saja di Pengaturan › Privasi.',
+  },
+
   // Onboarding
   onboarding: {
     // Welcome
