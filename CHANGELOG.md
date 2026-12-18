@@ -1,5 +1,13 @@
 # zappi-wallet
 
+## 0.5.1
+
+### Patch Changes
+
+- dd55f87: Swap progress, hints, push alerts and the intro now use plain wording (Lightning payment, on-chain deposit) instead of "provider" and "lockup".
+
+  The swap progress now shows three steps (Preparing, In progress, Done) instead of four.
+
 ## 0.5.0
 
 ### Minor Changes
