@@ -1,7 +1,7 @@
 # Usage statistics (opt-in)
 
 Zappi can optionally share anonymous statistics about where flows fail. It is off
-until the user chooses. **Only nightly builds enable collection so far** (see Collector).
+until the user chooses. **Nightly, staging and production builds enable collection** (see Collector).
 
 ## Setting
 
@@ -41,9 +41,10 @@ The two choice buttons are equal in size and weight, with no preselection.
 
 ## Collector (implemented, inert)
 
-`VITE_USAGE_STATS_ENDPOINT` (`/api/stats`) is set only in the nightly deploy workflow.
-Staging and production leave it unset, so the collector is completely inert there (no
-listeners, no-op API) and users of those builds are never even asked to rely on it.
+`VITE_USAGE_STATS_ENDPOINT` (`/api/stats`) is set in the nightly, staging and production
+deploy workflows. Each channel posts to its own Pages project and Analytics Engine dataset.
+A build without it (local dev, other deploys) is completely inert: no listeners, no-op API,
+and users are never asked.
 
 ### Enable conditions
 

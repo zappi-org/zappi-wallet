@@ -64,7 +64,7 @@
 - c6cbf10: feat(privacy): add an opt-in usage statistics collector (in-memory, no ids, closed allowlists, flushed once when the page hides). It does nothing unless the user opted in and the build sets `VITE_USAGE_STATS_ENDPOINT`, which no deploy does yet
 - 507d944: feat(privacy): ask once whether to share anonymous usage statistics. A bottom sheet asks new users when they tap Create New Wallet, before the wallet is created, and existing users after unlock (Agree / Reject), and Settings > Privacy has a switch with a "what exactly is sent" sheet. Nothing is collected or sent yet; this only adds the choice (`usageStats`, unset until the user answers).
 - 6b4b37a: feat(privacy): add the usage statistics collection endpoint (Cloudflare Pages Function `POST /api/stats`, Analytics Engine dataset per environment, deployed from the three Pages workflows). Nothing in the app sends to it yet.
-- f121d53: feat(privacy): record usage statistics at flow steps (onboarding, send, receive, swap out, add mint); only nightly builds enable collection. Each batch also carries the 7-character commit of the build (shown to users as "App version and build, platform and date")
+- f121d53: feat(privacy): record usage statistics at flow steps (onboarding, send, receive, swap out, add mint); nightly, staging and production builds enable collection. Each batch also carries the 7-character commit of the build (shown to users as "App version and build, platform and date")
 - Updated dependencies [b6938ea]
 - Updated dependencies [b6938ea]
   - kkachi@0.2.0
