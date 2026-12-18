@@ -803,7 +803,7 @@ export default {
     logoutAnyway: 'Tetap keluar',
     next: 'Lanjut',
     entry: 'Kirim on-chain · Swap',
-    entryHint: 'Pilih penyedia untuk mengirim saldo Lightning ke alamat Bitcoin (swap submarine)',
+    entryHint: 'Pilih penyedia untuk mengirim saldo ke alamat Bitcoin (swap submarine)',
     providers: {
       title: 'Pilih penyedia',
       subtitle: 'Penyedia mengirim bitcoin ke alamatmu. Termurah lebih dulu.',

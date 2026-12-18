@@ -115,14 +115,17 @@ export function SwapOutNotifySheet({ isOpen, onDone, saveSettings }: SwapOutNoti
           })}
         </div>
 
-        {choice === 'off' && (
-          <p
-            className="rounded-card bg-foreground/[0.04] px-3 py-2.5 text-label text-foreground leading-relaxed"
-            data-testid="swap-out-notify-off-warning"
-          >
-            {t('swapOut.notify.offWarning')}
-          </p>
-        )}
+        {/* Always rendered so the sheet keeps the same height for every choice; hidden (not removed) unless "none". */}
+        <p
+          className={cn(
+            'rounded-card bg-foreground/[0.04] px-3 py-2.5 text-label text-foreground leading-relaxed',
+            choice !== 'off' && 'invisible',
+          )}
+          aria-hidden={choice !== 'off' ? true : undefined}
+          data-testid="swap-out-notify-off-warning"
+        >
+          {t('swapOut.notify.offWarning')}
+        </p>
 
         <p className="text-caption text-foreground-muted" data-testid="swap-out-notify-hint">
           {t('swapOut.notify.changeLater')}

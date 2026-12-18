@@ -799,7 +799,7 @@ export default {
     logoutAnyway: 'Log out anyway',
     next: 'Next',
     entry: 'Send on-chain · Swap',
-    entryHint: 'Pick a provider to send your Lightning balance to a bitcoin address (submarine swap)',
+    entryHint: 'Pick a provider to send your balance to a bitcoin address (submarine swap)',
     providers: {
       title: 'Choose a provider',
       subtitle: 'A provider sends the bitcoin to your address. Cheapest first.',

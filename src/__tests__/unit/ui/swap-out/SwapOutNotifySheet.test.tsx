@@ -45,13 +45,20 @@ describe('SwapOutNotifySheet', () => {
     expect(screen.getByTestId('swap-out-notify-hint')).toHaveTextContent('swapOut.notify.changeLater')
   })
 
-  it('explains the refund risk only while none is selected', () => {
+  it('explains the refund risk only while none is selected, reserving its space otherwise', () => {
     setup()
-    expect(screen.getByTestId('swap-out-notify-off-warning')).toBeInTheDocument()
-    pick('reminder')
-    expect(screen.queryByTestId('swap-out-notify-off-warning')).toBeNull()
+    const warning = () => screen.getByTestId('swap-out-notify-off-warning')
+    expect(warning()).not.toHaveAttribute('aria-hidden')
+    expect(warning()).not.toHaveClass('invisible')
+    for (const level of ['reminder', 'chain']) {
+      pick(level)
+      // Still in the layout (fixed sheet height) but hidden from sight and assistive tech.
+      expect(warning()).toHaveAttribute('aria-hidden', 'true')
+      expect(warning()).toHaveClass('invisible')
+    }
     pick('off')
-    expect(screen.getByTestId('swap-out-notify-off-warning')).toBeInTheDocument()
+    expect(warning()).not.toHaveAttribute('aria-hidden')
+    expect(warning()).not.toHaveClass('invisible')
   })
 
   it('none asks for a final confirmation and saves nothing until it is confirmed', async () => {
