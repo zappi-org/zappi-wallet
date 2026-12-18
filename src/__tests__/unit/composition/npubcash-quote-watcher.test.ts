@@ -4,6 +4,13 @@ import { lightningReceiptCursorKey } from '@/core/domain/lightning-receipt-curso
 import { Ok, Err, type Result } from '@/core/domain/result'
 import type { BaseError } from '@/core/errors/base'
 import { NpubcashApiError } from '@/core/errors/npubcash'
+import {
+  InvalidProofError,
+  MintConnectionError,
+  MintError,
+  QuoteNotFoundError,
+  TokenSpentError,
+} from '@/core/errors/cashu'
 import type {
   AuthSession,
   AccountInfo,
@@ -236,6 +243,114 @@ describe('NpubcashQuoteWatcher', () => {
       expect(h.mint.mintAndReceive).toHaveBeenCalledTimes(5)
       expect(h.eventBus.emit).not.toHaveBeenCalled()
       expect(h.processedQuotesRepo.markProcessed).not.toHaveBeenCalled()
+      expect(h.pendingQuotesRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ quoteId: 'q1', state: 'retry' }),
+      )
+    })
+
+    it('treats a non-retryable mint rejection as terminal: one attempt, no pending, failure surfaced', async () => {
+      const h = createHarness()
+      h.provider.getPaidQuotes.mockResolvedValue(Ok([quote({ quoteId: 'q1', paidAt: 1_000 })]))
+      h.mint.mintAndReceive.mockRejectedValue(new TokenSpentError('proof already spent'))
+
+      await h.watcher.syncNow()
+
+      // Terminal: no retry loop, and the quote leaves the retry queue for good.
+      expect(h.mint.mintAndReceive).toHaveBeenCalledTimes(1)
+      expect(h.pendingQuotesRepo.save).not.toHaveBeenCalled()
+      expect(h.cursorStore.upsert).toHaveBeenCalledWith(CURSOR_KEY, 1_000)
+      // The user has to know the deposit will never arrive by itself.
+      expect(h.eventBus.emit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'transfer:failed',
+          payload: expect.objectContaining({ transfer: expect.objectContaining({ phase: 'failed' }) }),
+        }),
+      )
+    })
+
+    it('removes an already persisted retry row when the rejection turns permanent', async () => {
+      const h = createHarness()
+      h.provider.getPaidQuotes.mockResolvedValue(Ok([quote({ quoteId: 'q1', paidAt: 1_000 })]))
+      await h.pendingQuotesRepo.save({
+        quoteId: 'q1', mintUrl: MINT_URL, amount: 100, unit: 'sat', paidAt: 1_000,
+        expiry: 0, attemptCount: 2, lastAttemptAt: Date.now(), state: 'retry', // backing off: only the fresh-quote path touches it
+      })
+      h.mint.mintAndReceive.mockRejectedValue(new InvalidProofError('bad proof'))
+
+      await h.watcher.syncNow()
+
+      expect(h.pendingQuotesRepo.delete).toHaveBeenCalledWith('q1')
+      expect(h.eventBus.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'transfer:failed' }))
+    })
+
+    it('drain: a retry row the mint now rejects for good is deleted once and surfaced', async () => {
+      const h = createHarness()
+      h.provider.getPaidQuotes.mockResolvedValue(Ok([]))
+      await h.pendingQuotesRepo.save({
+        quoteId: 'q1', mintUrl: MINT_URL, amount: 100, unit: 'sat', paidAt: 1_000,
+        expiry: 0, attemptCount: 1, lastAttemptAt: Date.now() - 60_000, state: 'retry',
+      })
+      h.mint.mintAndReceive.mockRejectedValue(new QuoteNotFoundError('q1'))
+
+      await h.watcher.syncNow()
+
+      expect(h.mint.mintAndReceive).toHaveBeenCalledTimes(1)
+      expect(h.pendingQuotesRepo.delete).toHaveBeenCalledWith('q1')
+      expect(h.pendingQuotesRepo.update).not.toHaveBeenCalled()
+      expect(h.eventBus.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'transfer:failed' }))
+    })
+
+    it('an already-issued quote is a success even when its error class is non-retryable', async () => {
+      const h = createHarness()
+      h.provider.getPaidQuotes.mockResolvedValue(Ok([quote({ quoteId: 'q1', paidAt: 1_000 })]))
+      h.mint.mintAndReceive.mockRejectedValue(new TokenSpentError('quote already issued'))
+
+      await h.watcher.syncNow()
+
+      expect(h.eventBus.emit).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'transfer:failed' }))
+      expect(h.eventBus.emit).toHaveBeenCalledTimes(1) // the settled event
+    })
+
+    it('surfaces the same permanent failure only once per session', async () => {
+      const h = createHarness()
+      h.provider.getPaidQuotes.mockResolvedValue(Ok([quote({ quoteId: 'q1', paidAt: 1_000 })]))
+      h.mint.mintAndReceive.mockRejectedValue(new TokenSpentError('proof already spent'))
+
+      await h.watcher.syncNow()
+      await h.watcher.syncNow() // the overlap window fetches q1 again
+
+      expect(h.mint.mintAndReceive.mock.calls.length).toBeGreaterThanOrEqual(2)
+      expect(
+        h.eventBus.emit.mock.calls.filter(([e]) => (e as { type: string }).type === 'transfer:failed'),
+      ).toHaveLength(1)
+    })
+
+    it('keeps retrying an unrecognised mint error (generic MintError is not permanent)', async () => {
+      vi.useFakeTimers()
+      const h = createHarness()
+      h.provider.getPaidQuotes.mockResolvedValue(Ok([quote({ quoteId: 'q1', paidAt: 1_000 })]))
+      h.mint.mintAndReceive.mockRejectedValue(new MintError('unknown', '99999', 'something odd'))
+
+      const done = h.watcher.syncNow()
+      await vi.runAllTimersAsync()
+      await done
+
+      expect(h.mint.mintAndReceive).toHaveBeenCalledTimes(5)
+      expect(h.pendingQuotesRepo.save).toHaveBeenCalledWith(expect.objectContaining({ state: 'retry' }))
+      expect(h.eventBus.emit).not.toHaveBeenCalled()
+    })
+
+    it('keeps retrying retryable mint errors (connection down is not terminal)', async () => {
+      vi.useFakeTimers()
+      const h = createHarness()
+      h.provider.getPaidQuotes.mockResolvedValue(Ok([quote({ quoteId: 'q1', paidAt: 1_000 })]))
+      h.mint.mintAndReceive.mockRejectedValue(new MintConnectionError('mint.example'))
+
+      const done = h.watcher.syncNow()
+      await vi.runAllTimersAsync()
+      await done
+
+      expect(h.mint.mintAndReceive).toHaveBeenCalledTimes(5)
       expect(h.pendingQuotesRepo.save).toHaveBeenCalledWith(
         expect.objectContaining({ quoteId: 'q1', state: 'retry' }),
       )
