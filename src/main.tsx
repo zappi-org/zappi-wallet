@@ -7,8 +7,10 @@ import App from './App.tsx'
 import { PWAInstallGuard } from './ui/components/PWAInstallGuard'
 import { ErrorBoundary } from './ui/components/ErrorBoundary'
 import { installKeyboardScrollGuard } from './ui/lib/keyboard-scroll-guard'
+import { installChunkReloadHandler } from './pwa/chunk-reload'
 
 installKeyboardScrollGuard()
+installChunkReloadHandler()
 
 // Check storage availability (localStorage + IndexedDB)
 function checkStorageAvailability(): boolean {

@@ -2,6 +2,7 @@ import type { TranslationKey } from '@/i18n'
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 import i18n from '@/i18n'
+import { isChunkLoadError, reloadOnceForChunkError } from '@/pwa/chunk-reload'
 
 interface Props {
   children: ReactNode
@@ -23,6 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ErrorBoundary] Uncaught error:', error, errorInfo)
+    if (isChunkLoadError(error)) reloadOnceForChunkError()
   }
 
   private handleReload = () => {

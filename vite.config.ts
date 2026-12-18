@@ -291,6 +291,8 @@ export default defineConfig(({ command }) => ({
         // webp is listed too: the logo and card art moved to it, and anything missing here
         // is simply absent offline rather than served stale.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,wasm}'],
+        // assets/404.html only exists for Cloudflare Pages' missing-asset 404.
+        globIgnores: ['assets/404.html'],
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         // Kkachi push/notificationclick handlers live in public/push-sw.js. Appending
