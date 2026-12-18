@@ -1,6 +1,6 @@
 {
   "name": "kkachi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Blind Web Push client SDK for Nostr gift-wrap (kind:1059) notifications",
   "type": "module",
   "license": "MIT",
