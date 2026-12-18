@@ -35,6 +35,38 @@ export default {
     biometricFailed: 'Biometric authentication failed. Please enter your PIN.',
   },
 
+  // Usage statistics consent
+  usageStats: {
+    title: 'Help us improve your experience',
+    body: 'Share anonymous stats about where you get stuck. Never amounts, keys, or addresses.',
+    link: 'What exactly is sent?',
+    detailTitle: 'What is sent?',
+    sentTitle: 'What is sent',
+    sent: {
+      step: 'Which step of a flow you reached',
+      outcome: 'Whether it succeeded, failed or was abandoned',
+      errorCode: 'The error code, if it failed',
+      appInfo: 'App version and build, platform and date',
+      duration: 'How long it took (rough range)',
+    },
+    notSentTitle: 'What is never sent',
+    notSent: {
+      amounts: 'Amounts',
+      mints: 'Mint addresses',
+      keys: 'Keys or your recovery phrase',
+      addresses: 'Addresses and invoices',
+      balances: 'Balances and history',
+      unlock: 'Whether you unlock the wallet, or how many PIN attempts you make',
+      errorText: 'Error message text',
+      ip: 'Your IP address is not stored',
+    },
+    accept: 'Agree',
+    decline: 'Reject',
+    settingsLabel: 'Help improve Zappi',
+    settingsDescription: 'Anonymous stats about where you get stuck.',
+    footnote: 'Change anytime in Settings › Privacy.',
+  },
+
   // Onboarding
   onboarding: {
     // Welcome

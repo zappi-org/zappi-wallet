@@ -4,6 +4,7 @@ import { ArrowLeft, Plus, AlertCircle, TrendingUp, Loader2, Check } from 'lucide
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/ui/lib/utils'
 import { Button } from '@/ui/components/common/Button'
+import { useUsageFlow } from '@/ui/hooks/use-usage-flow'
 import { ProgressStepper } from '@/ui/components/common/ProgressStepper'
 import { ConfirmDialog } from '@/ui/components/common/ConfirmDialog'
 import { useAppStore } from '@/store'
@@ -47,6 +48,10 @@ const PROGRESS_ORDER: Exclude<ProgressStep, null>[] = ['validating', 'adding', '
 export function AddMintScreen({ onBack, onSuccess, onSaveSettings }: AddMintScreenProps) {
   const { t } = useTranslation()
   const registry = useServiceRegistry()
+  // Usage statistics: steps are recorded where progress changes (not via an effect) so a
+  // fast failure still carries the step it happened in. Nothing is recorded until adding starts.
+  const usage = useUsageFlow('add_mint')
+  useEffect(() => { usage.start() }, [usage])
   const [url, setUrl] = useState('')
   const [isAdding, setIsAdding] = useState(false)
   const [progressStep, setProgressStep] = useState<ProgressStep>(null)
@@ -130,6 +135,8 @@ export function AddMintScreen({ onBack, onSuccess, onSaveSettings }: AddMintScre
     setAddingMintUrl(normalizedUrl)
     setIsAdding(true)
     setError(null)
+    usage.resume()
+    usage.step('validating')
     setProgressStep('validating')
 
     try {
@@ -145,6 +152,7 @@ export function AddMintScreen({ onBack, onSuccess, onSaveSettings }: AddMintScre
       }
       setAddingMintIconUrl(info.icon_url)
 
+      usage.step('adding')
       setProgressStep('adding')
 
       const newMints = [...mints, normalizedUrl]
@@ -159,6 +167,7 @@ export function AddMintScreen({ onBack, onSuccess, onSaveSettings }: AddMintScre
         await onSaveSettings({ mints: newMints, mintAliases: newAliases })
       }
 
+      usage.step('restoring')
       setProgressStep('restoring')
 
       try {
@@ -204,6 +213,7 @@ export function AddMintScreen({ onBack, onSuccess, onSaveSettings }: AddMintScre
         console.warn('[AddMint] Failed to restore tokens from new mint:', restoreErr)
       }
 
+      usage.ok()
       setProgressStep(null)
       setSuccess(true)
       setTimeout(() => {
@@ -211,6 +221,7 @@ export function AddMintScreen({ onBack, onSuccess, onSaveSettings }: AddMintScre
         onBack()
       }, 3000)
     } catch (err) {
+      usage.fail(err) // only a typed domain `code` is read; plain Errors fail without one
       if (err instanceof TypeError) {
         setError(t('addMint.addFailed'))
       } else if (err instanceof Error) {
@@ -222,7 +233,7 @@ export function AddMintScreen({ onBack, onSuccess, onSaveSettings }: AddMintScre
       setIsAdding(false)
       setProgressStep(null)
     }
-  }, [url, mints, onSaveSettings, onBack, onSuccess, setBalance, t, settings.mintAliases, registry])
+  }, [url, mints, onSaveSettings, onBack, onSuccess, setBalance, t, settings.mintAliases, registry, usage])
 
   // Request confirmation before adding
   const requestAdd = useCallback((mintUrl: string, mintName: string) => {

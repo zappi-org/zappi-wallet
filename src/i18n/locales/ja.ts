@@ -35,6 +35,38 @@ export default {
     biometricFailed: '生体認証に失敗しました。PINを入力してください。',
   },
 
+  // Usage statistics consent
+  usageStats: {
+    title: '使い心地の改善にご協力ください',
+    body: 'つまずいた場所を匿名で共有します。金額、鍵、アドレスは送信しません。',
+    link: '具体的に何が送信されますか？',
+    detailTitle: '何が送信されますか？',
+    sentTitle: '送信される情報',
+    sent: {
+      step: 'フローのどのステップまで進んだか',
+      outcome: '成功、失敗、中断のいずれか',
+      errorCode: '失敗した場合のエラーコード',
+      appInfo: 'アプリのバージョンとビルド、プラットフォーム、日付',
+      duration: 'かかった時間(おおよその範囲)',
+    },
+    notSentTitle: '送信されない情報',
+    notSent: {
+      amounts: '金額',
+      mints: 'ミントのアドレス',
+      keys: '鍵とリカバリーフレーズ',
+      addresses: 'アドレスとインボイス',
+      balances: '残高と履歴',
+      unlock: 'ウォレットのロック解除の有無やPINの試行回数',
+      errorText: 'エラーメッセージの本文',
+      ip: 'IPアドレスは保存されません',
+    },
+    accept: '同意する',
+    decline: '拒否',
+    settingsLabel: 'Zappiの改善に協力',
+    settingsDescription: 'つまずいた場所を匿名で共有します。',
+    footnote: '設定 › プライバシーでいつでも変更できます。',
+  },
+
   // Onboarding
   onboarding: {
     // Welcome

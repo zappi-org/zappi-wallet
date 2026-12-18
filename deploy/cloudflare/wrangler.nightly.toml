@@ -1,0 +1,17 @@
+# Cloudflare Pages config for the zappi-wallet-nightly project (usage statistics endpoint).
+# Pages does not support --config: CI copies this to ./wrangler.toml before deploy.
+# See docs/usage-stats-server.md before editing: once a deploy uses this file it
+# is the source of truth for the project's bindings and variables.
+name = "zappi-wallet-nightly"
+pages_build_output_dir = "./dist"
+compatibility_date = "2025-09-01"
+
+[[analytics_engine_datasets]]
+binding = "USAGE_STATS"
+dataset = "zappi_usage_nightly"
+
+# Only reached if a non-production branch is ever deployed; keeps those writes
+# out of the real dataset.
+[[env.preview.analytics_engine_datasets]]
+binding = "USAGE_STATS"
+dataset = "zappi_usage_preview"

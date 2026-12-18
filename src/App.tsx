@@ -6,6 +6,7 @@ import { generateMintAliases } from '@/utils/mint-name'
 // Lightweight imports only — no heavy services, hooks, or screens.
 // Adapter/module wiring belongs to composition/onboarding.ts
 import { createOnboardingServices, createOnboardingProfileService, deleteLegacyGraceDatabase } from '@/composition/onboarding'
+import { getUsageStats } from '@/composition/usage-stats'
 import { OnboardingScreen } from '@/ui/screens/Onboarding/OnboardingScreen'
 
 // Lazy-load the main app (heavy: all services, hooks, screens)
@@ -182,6 +183,15 @@ function App() {
     }
   }, [services, setNostrKeyPair, setP2pkPubkey, setSettings])
 
+  // Persist the consent choice; merges into whatever is on disk so wallet settings are untouched.
+  const handleSaveUsageStats = useCallback(async (usageStats: boolean): Promise<void> => {
+    const current = await services.settingsRepo.getSettings()
+    const next = { ...current, usageStats }
+    await services.settingsRepo.saveSettings(next)
+    // Keep the store in step so nothing re-asks before the post-creation reload re-reads settings.
+    setSettings(next)
+  }, [services, setSettings])
+
   // Loading state (checking wallet existence)
   if (isOnboarded === null) {
     return (
@@ -200,6 +210,8 @@ function App() {
       <OnboardingScreen
         onComplete={handleOnboardingComplete}
         onGenerateMnemonic={() => services.security.generateMnemonic()}
+        onSaveUsageStats={handleSaveUsageStats}
+        usageStats={getUsageStats()}
       />
     )
   }

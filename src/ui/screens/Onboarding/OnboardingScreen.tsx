@@ -1,8 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
+import type { UsageStatsUseCase } from '@/core/ports/driving/usage-stats.usecase'
+import { useUsageFlow } from '@/ui/hooks/use-usage-flow'
 
 import { ArrowLeft, Copy, Check, RefreshCw } from 'lucide-react'
 import { NumericKeypad } from '@/ui/components/common/NumericKeypad'
 import { Button } from '@/ui/components/common/Button'
+import { useAppStore } from '@/store'
+import { UsageStatsSheet } from '@/ui/components/common/UsageStatsSheet'
 import { useTranslation } from 'react-i18next'
 import creatingWalletSvg from '@/assets/creating-wallet.svg'
 import zappiImg from '@/assets/zappi.webp'
@@ -15,6 +19,10 @@ export type OnboardingStep = 'welcome' | 'mnemonic' | 'pin' | 'pin-confirm' | 'r
 export interface OnboardingScreenProps {
   onComplete: (data: OnboardingData) => Promise<boolean>
   onGenerateMnemonic: () => string
+  /** Persists the usage-statistics choice. Failures are logged and never block entering the app. */
+  onSaveUsageStats?: (enabled: boolean) => Promise<void>
+  /** The shared collector (this screen renders before any ServiceProvider). */
+  usageStats?: UsageStatsUseCase
 }
 
 export interface OnboardingData {
@@ -25,6 +33,8 @@ export interface OnboardingData {
 export function OnboardingScreen({
   onComplete,
   onGenerateMnemonic,
+  onSaveUsageStats,
+  usageStats,
 }: OnboardingScreenProps) {
   const { t } = useTranslation()
   const [step, setStep] = useState<OnboardingStep>('welcome')
@@ -88,13 +98,38 @@ export function OnboardingScreen({
   const [loadingMessage, _setLoadingMessage] = useState('')
   const [error, setError] = useState('')
   const [mnemonicCopied, setMnemonicCopied] = useState(false)
+  // Consent is asked once, when the user taps Create, before any wallet exists. The store holds the persisted
+  // value (App loads settings before rendering onboarding); `usageStatsAnswered` keeps it from being asked
+  // again even if persisting fails (the value then stays undefined on disk and the post-unlock prompt asks).
+  const storedUsageStats = useAppStore((s) => s.settings.usageStats)
+  const [usageStatsAnswered, setUsageStatsAnswered] = useState(false)
+  const [consentOpen, setConsentOpen] = useState(false)
+
+  // Usage statistics. This screen renders before any ServiceProvider exists (see App.tsx), so
+  // App passes the shared collector. Nothing is recorded until the consent sheet is answered
+  // with Agree; then the hook opens the attempt at the current step.
+  const usage = useUsageFlow('onboarding', { collector: usageStats, enabled: storedUsageStats === true })
+  useEffect(() => { usage.start() }, [usage])
+  useEffect(() => {
+    usage.step(step)
+  }, [usage, step])
 
   // Welcome step - create a new local wallet only.
-  const handleCreate = useCallback(() => {
+  const startCreate = useCallback(() => {
     const newMnemonic = onGenerateMnemonic()
     setMnemonic(newMnemonic)
+    usage.step('mnemonic') // directly, so consent flipping in the same commit never records `welcome`
     setStep('mnemonic')
-  }, [onGenerateMnemonic])
+  }, [onGenerateMnemonic, usage])
+
+  const handleCreate = useCallback(() => {
+    // The consent sheet is modal, so a second tap cannot arrive while it is open.
+    if (storedUsageStats === undefined && !usageStatsAnswered) {
+      setConsentOpen(true)
+      return
+    }
+    startCreate()
+  }, [storedUsageStats, usageStatsAnswered, startCreate])
 
   const handleRegenerate = useCallback(() => {
     const newMnemonic = onGenerateMnemonic()
@@ -126,6 +161,8 @@ export function OnboardingScreen({
       return
     }
 
+    usage.resume() // a retry after a failed creation
+    usage.step('recovering') // directly: a fast result must not beat the step effect
     setStep('recovering')
     setError('')
 
@@ -136,17 +173,34 @@ export function OnboardingScreen({
       })
 
       if (success) {
+        usage.ok()
         window.location.reload()
         return
       } else {
+        usage.fail() // onComplete reports a boolean only: no typed code
         setStep('pin-confirm')
         setError(t('onboarding.walletSetupFailed'))
       }
-    } catch {
+    } catch (err) {
+      usage.fail(err)
       setStep('pin-confirm')
       setError(t('onboarding.walletSetupFailed'))
     }
-  }, [mnemonic, onComplete, t])
+  }, [mnemonic, onComplete, t, usage])
+
+  // Saves the choice, then resumes the Create tap that opened the sheet.
+  const handleUsageStatsChoice = useCallback(async (enabled: boolean) => {
+    if (usageStatsAnswered) return
+    setUsageStatsAnswered(true)
+    setConsentOpen(false)
+    startCreate() // first: the user is leaving welcome, so consent must not record `welcome`
+    try {
+      await onSaveUsageStats?.(enabled)
+    } catch (e) {
+      // Leave the setting undefined; the existing-user prompt asks again after unlock.
+      console.error('[Onboarding] Failed to save usage statistics choice:', e)
+    }
+  }, [onSaveUsageStats, usageStatsAnswered, startCreate])
 
   const handlePinKeyPress = useCallback((key: string) => {
     const currentStep = stepRef.current
@@ -200,6 +254,11 @@ export function OnboardingScreen({
   if (step === 'welcome') {
     return (
       <div className="fixed inset-0 bg-background text-foreground flex flex-col items-center justify-center p-4 pt-safe overflow-hidden overscroll-none">
+        <UsageStatsSheet
+          isOpen={consentOpen}
+          mode="choose"
+          onChoose={(enabled) => void handleUsageStatsChoice(enabled)}
+        />
         <div className="w-full max-w-sm flex flex-col items-center text-center">
           <img src={zappiImg} alt="Zappi" className="w-40 h-40 object-contain mb-4" />
           <h1 className="text-title font-bold text-brand mb-1">{t('onboarding.appName')}</h1>

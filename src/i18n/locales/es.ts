@@ -35,6 +35,38 @@ export default {
     biometricFailed: 'Autenticación biométrica fallida. Ingresa tu PIN.',
   },
 
+  // Usage statistics consent
+  usageStats: {
+    title: 'Ayúdanos a mejorar tu experiencia',
+    body: 'Comparte estadísticas anónimas de dónde te atascas. Nunca importes, claves ni direcciones.',
+    link: '¿Qué se envía exactamente?',
+    detailTitle: '¿Qué se envía?',
+    sentTitle: 'Qué se envía',
+    sent: {
+      step: 'Hasta qué paso de un flujo llegaste',
+      outcome: 'Si tuvo éxito, falló o se abandonó',
+      errorCode: 'El código de error, si falló',
+      appInfo: 'Versión y compilación de la app, plataforma y fecha',
+      duration: 'Cuánto tardó (rango aproximado)',
+    },
+    notSentTitle: 'Qué nunca se envía',
+    notSent: {
+      amounts: 'Importes',
+      mints: 'Direcciones de mints',
+      keys: 'Claves ni tu frase de recuperación',
+      addresses: 'Direcciones ni facturas',
+      balances: 'Saldos ni historial',
+      unlock: 'Si desbloqueas la billetera o cuántos intentos de PIN haces',
+      errorText: 'El texto de los mensajes de error',
+      ip: 'Tu dirección IP no se guarda',
+    },
+    accept: 'Aceptar',
+    decline: 'Rechazar',
+    settingsLabel: 'Ayuda a mejorar Zappi',
+    settingsDescription: 'Estadísticas anónimas de dónde te atascas.',
+    footnote: 'Cámbialo cuando quieras en Ajustes › Privacidad.',
+  },
+
   // Onboarding
   onboarding: {
     // Welcome

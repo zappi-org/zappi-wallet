@@ -8,6 +8,7 @@ import { ProviderMark } from '@/ui/components/payment/ProviderMark'
 import { useFormatSats } from '@/utils/format'
 import { useAppStore } from '@/store'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
+import { useUsageFlow } from '@/ui/hooks/use-usage-flow'
 import { useSwapOut } from '@/ui/hooks/use-swap-out'
 import { translateError } from '@/ui/utils/error-i18n'
 import { spendableByMint } from '@/store/selectors'
@@ -65,6 +66,13 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
   )
 
   const [step, setStep] = useState<FlowStep>('provider')
+  // Usage statistics: one attempt per mounted flow; success = the payout was started ('progress').
+  const usage = useUsageFlow('swap_out')
+  useEffect(() => { usage.start() }, [usage])
+  useEffect(() => {
+    usage.step(step)
+    if (step === 'progress') usage.ok()
+  }, [usage, step])
   const [offers, setOffers] = useState<SwapOutOffer[] | null>(null)
   const [offersLoading, setOffersLoading] = useState(true)
   const [offersError, setOffersError] = useState<BaseError | null>(null)
@@ -103,6 +111,7 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
     setOffersLoading(false)
     if (!result.ok) {
       setOffersError(result.error)
+      usage.fail(result.error)
       return
     }
     const next = result.value
@@ -113,7 +122,7 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
         ? current
         : next[0]?.offerId ?? null,
     )
-  }, [listOffers])
+  }, [listOffers, usage])
 
   useEffect(() => {
     void fetchOffers()
@@ -122,8 +131,9 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
   const handleRetryOffers = useCallback(() => {
     setOffersLoading(true)
     setOffersError(null)
+    usage.resume()
     void fetchOffers()
-  }, [fetchOffers])
+  }, [fetchOffers, usage])
 
   const requestQuote = useCallback(
     async (request: { sendAmount: number; destination: string }) => {
@@ -132,6 +142,7 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
       setQuoteRequest(request)
       setQuoting(true)
       setError(null)
+      usage.resume()
       const result = await quotePayout({
         offerId: selectedOfferId,
         sendAmount: request.sendAmount,
@@ -143,6 +154,7 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
       if (startLockRef.current) return
       if (!result.ok) {
         const cause = result.error
+        usage.fail(cause)
         if ('minAmount' in cause && 'maxAmount' in cause) {
           setError(
             t('swapOut.outOfRange', {
@@ -159,7 +171,7 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
       setQuoteExpired(false)
       setStep('confirm')
     },
-    [mintUrl, selectedOfferId, quotePayout, t, formatSats],
+    [mintUrl, selectedOfferId, quotePayout, t, formatSats, usage],
   )
 
   const handleRequote = useCallback(() => {
@@ -171,9 +183,11 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
     startLockRef.current = true
     setStarting(true)
     setError(null)
+    usage.resume()
     try {
       const result = await startPayout({ quoteId: quote.quoteId, mintUrl })
       if (!result.ok) {
+        usage.fail(result.error)
         setError(translateError(result.error, t))
         return
       }
@@ -183,7 +197,7 @@ export function SwapOutFlow({ address, amountSats, onClose, onSaveSettings }: Sw
       startLockRef.current = false
       setStarting(false)
     }
-  }, [quote, mintUrl, quoteExpired, startPayout, t])
+  }, [quote, mintUrl, quoteExpired, startPayout, t, usage])
 
   const offerNotify = useCallback(() => {
     if (pushSupported && !isSwapOutNotifySeen()) setNotifyOpen(true)

@@ -57,6 +57,7 @@ jobs:
           VITE_KKACHI_VAPID_PUBLIC_KEY: BJJEmrfqC31FE1xflGdKhIoULfd-t-9rt5H9omSAf3wEJ9CCW9Ejj3oNe2Iarl8JZ3MU6jDeu90Q03IURC32iLk
           VITE_SWAP_OUT_ENABLED: 'true'
           VITE_SWAP_OUT_NETWORK: mainnet
+          VITE_USAGE_STATS_ENDPOINT: /api/stats
 
       - run: bun run check:seed-leak
 
@@ -64,6 +65,14 @@ jobs:
           test -f dist/_headers
           test -f dist/_redirects
           grep -q 'Content-Security-Policy' dist/_headers
+
+      # Usage statistics endpoint (functions/api/stats.ts). Pages ignores --config,
+      # so the per-project wrangler config (Analytics Engine dataset binding) is
+      # copied to ./wrangler.toml, where `pages deploy` reads it and ships functions/.
+      - run: |
+          test -f functions/api/stats.ts
+          grep -q 'zappi_usage_nightly' deploy/cloudflare/wrangler.nightly.toml
+          cp deploy/cloudflare/wrangler.nightly.toml wrangler.toml
 
       - run: >-
           bunx wrangler@4 pages deploy dist

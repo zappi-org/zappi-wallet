@@ -35,6 +35,38 @@ export default {
     biometricFailed: '생체인증에 실패했습니다. PIN을 입력해주세요.',
   },
 
+  // Usage statistics consent
+  usageStats: {
+    title: '사용 경험을 개선할 수 있게 도와주세요',
+    body: '앱을 쓰다 막히는 지점의 익명 통계를 공유해주세요. 금액, 키, 주소는 절대 보내지 않아요.',
+    link: '정확히 무엇을 보내나요?',
+    detailTitle: '무엇을 보내나요?',
+    sentTitle: '전송되는 정보',
+    sent: {
+      step: '어떤 흐름의 어느 단계까지 진행했는지',
+      outcome: '성공, 실패, 중단 여부',
+      errorCode: '실패 시 오류 코드',
+      appInfo: '앱 버전과 빌드, 플랫폼, 날짜',
+      duration: '걸린 시간(대략적인 범위)',
+    },
+    notSentTitle: '전송되지 않는 정보',
+    notSent: {
+      amounts: '금액',
+      mints: '민트 주소',
+      keys: '키와 복구문구',
+      addresses: '주소와 인보이스',
+      balances: '잔액과 내역',
+      unlock: '지갑 잠금 해제 여부나 PIN 입력 시도 횟수',
+      errorText: '오류 메시지 내용',
+      ip: 'IP 주소는 저장되지 않습니다',
+    },
+    accept: '동의',
+    decline: '거부',
+    settingsLabel: '사용 경험 개선에 참여',
+    settingsDescription: '막히는 지점을 익명으로 공유해요',
+    footnote: '설정 › 개인정보에서 언제든 바꿀 수 있어요.',
+  },
+
   // Onboarding
   onboarding: {
     // Welcome
