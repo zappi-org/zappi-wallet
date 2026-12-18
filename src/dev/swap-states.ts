@@ -15,15 +15,15 @@ const confirmed = { ...sent, fundingTxId: LOCKUP, fundingConfirmations: 1 }
 
 /** Every state a payout can be seen in, for the dev gallery (?preview=swap-states). */
 export const SWAP_STATES: SwapState[] = [
-  { key: 'paying-preparing', label: '1 결제 · 전송 중', patch: { stage: 'paying', phase: 'preparing' } },
-  { key: 'paying-sent', label: '1 결제 · 보냄, 락업 대기', patch: { stage: 'paying', phase: 'submitted', ...sent } },
-  { key: 'funded-unconfirmed', label: '2 락업 · 미확정 0/1', patch: { stage: 'funded', phase: 'in_transit', ...unconfirmed } },
-  { key: 'funded-confirmed', label: '2 락업 · 확정, 전송 준비', patch: { stage: 'funded', phase: 'in_transit', ...confirmed } },
-  { key: 'funded-fee-high', label: '2 락업 · 수수료 높음', patch: { stage: 'funded', phase: 'in_transit', ...confirmed, failureReason: 'fee_too_high' } },
-  { key: 'funded-near-deadline', label: '2 락업 · 마감 임박', patch: { stage: 'funded', phase: 'in_transit', ...confirmed, failureReason: 'too_close_to_locktime' } },
-  { key: 'sweeping-building', label: '3 전송 · 트랜잭션 만드는 중', patch: { stage: 'sweeping', phase: 'awaiting_confirmation', ...confirmed } },
-  { key: 'sweeping-sent', label: '3 전송 · 보냄, 블록 대기', patch: { stage: 'sweeping', phase: 'awaiting_confirmation', ...confirmed, payoutTxId: SWEEP } },
-  { key: 'completed', label: '4 완료', patch: { stage: 'completed', phase: 'settled', ...confirmed, payoutTxId: SWEEP, hasOpenPayments: false } },
+  { key: 'paying-preparing', label: '준비중 · 결제 전송 중', patch: { stage: 'paying', phase: 'preparing' } },
+  { key: 'paying-sent', label: '준비중 · 결제 보냄, 입금 대기', patch: { stage: 'paying', phase: 'submitted', ...sent } },
+  { key: 'funded-unconfirmed', label: '준비중 · 미확정 0/1', patch: { stage: 'funded', phase: 'in_transit', ...unconfirmed } },
+  { key: 'funded-confirmed', label: '준비중 · 확정, 전송 준비', patch: { stage: 'funded', phase: 'in_transit', ...confirmed } },
+  { key: 'funded-fee-high', label: '준비중 · 수수료 높음', patch: { stage: 'funded', phase: 'in_transit', ...confirmed, failureReason: 'fee_too_high' } },
+  { key: 'funded-near-deadline', label: '준비중 · 마감 임박', patch: { stage: 'funded', phase: 'in_transit', ...confirmed, failureReason: 'too_close_to_locktime' } },
+  { key: 'sweeping-building', label: '진행중 · 트랜잭션 만드는 중', patch: { stage: 'sweeping', phase: 'awaiting_confirmation', ...confirmed } },
+  { key: 'sweeping-sent', label: '진행중 · 보냄, 블록 대기', patch: { stage: 'sweeping', phase: 'awaiting_confirmation', ...confirmed, payoutTxId: SWEEP } },
+  { key: 'completed', label: '완료', patch: { stage: 'completed', phase: 'settled', ...confirmed, payoutTxId: SWEEP, hasOpenPayments: false } },
   { key: 'refunded', label: '종료 · 환불(마감 초과)', patch: { stage: 'refunded', phase: 'failed', dispatchedAt: 1, failureReason: 'expired' } },
   { key: 'aborted', label: '종료 · 결제 실패', patch: { stage: 'aborted', phase: 'failed', dispatchedAt: 1, failureReason: 'payment_failed' } },
 ]

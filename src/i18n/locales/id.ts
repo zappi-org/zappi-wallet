@@ -862,9 +862,8 @@ export default {
       getQuote: 'Dapatkan penawaran',
     },
     step: {
-      paying: 'Pembayaran Lightning',
-      funded: 'Setoran on-chain',
-      sweeping: 'Kirim ke alamat Anda',
+      preparing: 'Menyiapkan',
+      inProgress: 'Berlangsung',
       completed: 'Selesai',
     },
     banner: {

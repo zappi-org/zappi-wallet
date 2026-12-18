@@ -44,15 +44,15 @@ describe('SwapOutProgressModal', () => {
   it('follows the live payout in the store while open', () => {
     useAppStore.getState().setSwapOuts([view()])
     render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
-    expect(screen.getByTestId('swap-out-step-funded')).toHaveAttribute('data-state', 'active')
+    expect(screen.getByTestId('swap-out-step-preparing')).toHaveAttribute('data-state', 'active')
 
     act(() => {
       useAppStore.getState().upsertSwapOut(
         view({ stage: 'sweeping', phase: 'awaiting_confirmation', payoutTxId: 'tx-live' }),
       )
     })
-    expect(screen.getByTestId('swap-out-step-sweeping')).toHaveAttribute('data-state', 'active')
-    expect(screen.getByText('tx-live')).toBeInTheDocument()
+    expect(screen.getByTestId('swap-out-step-inProgress')).toHaveAttribute('data-state', 'active')
+    expect(screen.getAllByText('tx-live').length).toBeGreaterThan(0)
   })
 
   it('shows the provider funding txid and confirmations under the funding step', () => {
@@ -73,7 +73,7 @@ describe('SwapOutProgressModal', () => {
   it('renders nothing when no payout is selected', () => {
     useAppStore.getState().setSwapOuts([view()])
     render(<SwapOutProgressModal payoutId={null} onClose={() => {}} />)
-    expect(screen.queryByTestId('swap-out-step-funded')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('swap-out-step-preparing')).not.toBeInTheDocument()
   })
 
   it('translates known failure codes and falls back for unknown ones', () => {
@@ -119,20 +119,38 @@ describe('SwapOutProgressModal', () => {
 
   describe('stepper', () => {
     const states = () =>
-      ['paying', 'funded', 'sweeping', 'completed'].map((id) =>
+      ['preparing', 'inProgress', 'completed'].map((id) =>
         screen.getByTestId(`swap-out-step-${id}`).getAttribute('data-state'),
       )
 
     it('marks earlier steps done, the current one active, later ones pending', () => {
-      useAppStore.getState().setSwapOuts([view({ stage: 'funded' })])
+      useAppStore.getState().setSwapOuts([view({ stage: 'sweeping' })])
       render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
-      expect(states()).toEqual(['done', 'active', 'pending', 'pending'])
+      expect(states()).toEqual(['done', 'active', 'pending'])
+    })
+
+    it.each(['paying', 'funded'] as const)('keeps %s on the first step', (stage) => {
+      useAppStore.getState().setSwapOuts([view({ stage })])
+      render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
+      expect(states()).toEqual(['active', 'pending', 'pending'])
+    })
+
+    it('shows the payout txid under the in-progress step once it exists', () => {
+      useAppStore.getState().setSwapOuts([view({ stage: 'sweeping', payoutTxId: null })])
+      const first = render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
+      expect(screen.queryByTestId('swap-out-step-payout-tx')).not.toBeInTheDocument()
+      first.unmount()
+
+      const txid = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90'
+      useAppStore.getState().setSwapOuts([view({ stage: 'sweeping', payoutTxId: txid })])
+      render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
+      expect(screen.getByTestId('swap-out-step-payout-tx')).toHaveTextContent('a1b2c3…7e8f90')
     })
 
     it('marks every step done once completed', () => {
       useAppStore.getState().setSwapOuts([view({ stage: 'completed', payoutTxId: 'tx' })])
       render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
-      expect(states()).toEqual(['done', 'done', 'done', 'done'])
+      expect(states()).toEqual(['done', 'done', 'done'])
     })
 
     it('tells the user the latest time to reopen the app, ahead of the lockup deadline', () => {
@@ -181,12 +199,12 @@ describe('SwapOutProgressModal', () => {
     })
 
     it.each([
-      ['aborted', 'prepare_failed', null, ['failed', 'pending', 'pending', 'pending']],
-      ['aborted', 'interrupted_before_payment', null, ['failed', 'pending', 'pending', 'pending']],
-      ['aborted', 'payment_failed', null, ['failed', 'pending', 'pending', 'pending']],
-      ['aborted', 'expired', null, ['done', 'failed', 'pending', 'pending']],
-      ['refunded', 'spent_by_provider', null, ['done', 'failed', 'pending', 'pending']],
-      ['aborted', 'expired', 'tx-1', ['done', 'done', 'failed', 'pending']],
+      ['aborted', 'prepare_failed', null, ['failed', 'pending', 'pending']],
+      ['aborted', 'interrupted_before_payment', null, ['failed', 'pending', 'pending']],
+      ['aborted', 'payment_failed', null, ['failed', 'pending', 'pending']],
+      ['aborted', 'expired', null, ['failed', 'pending', 'pending']],
+      ['refunded', 'spent_by_provider', null, ['failed', 'pending', 'pending']],
+      ['aborted', 'expired', 'tx-1', ['done', 'failed', 'pending']],
     ] as const)('marks the failed step on %s / %s', (stage, failureReason, payoutTxId, expected) => {
       useAppStore.getState().setSwapOuts([view({ stage, failureReason, payoutTxId })])
       render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
@@ -215,7 +233,7 @@ describe('SwapOutProgressModal', () => {
       useAppStore.getState().setSwapOuts([view({ stage: 'funded', failureReason: 'fee_too_high' })])
       render(<SwapOutProgressModal payoutId="payout-1" onClose={() => {}} />)
       expect(screen.queryByTestId('swap-out-refund')).not.toBeInTheDocument()
-      expect(screen.getByTestId('swap-out-step-funded')).toHaveAttribute('data-state', 'active')
+      expect(screen.getByTestId('swap-out-step-preparing')).toHaveAttribute('data-state', 'active')
       expect(screen.getByTestId('swap-out-step-hint')).toHaveTextContent('swapOut.hint.feeHigh.long')
     })
   })

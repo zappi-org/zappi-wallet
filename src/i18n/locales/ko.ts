@@ -864,9 +864,8 @@ export default {
       getQuote: '견적 받기',
     },
     step: {
-      paying: '라이트닝 결제',
-      funded: '온체인 입금',
-      sweeping: '내 주소로 전송',
+      preparing: '준비중',
+      inProgress: '진행중',
       completed: '완료',
     },
     banner: {

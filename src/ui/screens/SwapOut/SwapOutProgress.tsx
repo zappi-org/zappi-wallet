@@ -49,14 +49,29 @@ function StepMark({ state }: { state: SwapOutStepState }) {
   return <span className="w-6 h-6 rounded-full border-2 border-foreground/15" />
 }
 
+function StepTx({ txId, testId }: { txId: string; testId: string }) {
+  return (
+    <span className="flex items-center">
+      <span className="text-caption font-mono text-foreground-muted" data-testid={testId}>
+        {shortTxId(txId)}
+      </span>
+      <span className="-my-2 -ml-1">
+        <TxExplorerLink txid={txId} />
+      </span>
+    </span>
+  )
+}
+
 function SwapOutStepper({
   states,
   hint,
   fundingTxId,
+  payoutTxId,
 }: {
   states: Record<SwapOutStep, SwapOutStepState>
   hint: string | null
   fundingTxId: string | null
+  payoutTxId: string | null
 }) {
   const { t } = useTranslation()
   return (
@@ -100,15 +115,11 @@ function SwapOutStepper({
                   {hint}
                 </span>
               )}
-              {step === 'funded' && fundingTxId && state !== 'pending' && (
-                <span className="flex items-center">
-                  <span className="text-caption font-mono text-foreground-muted" data-testid="swap-out-step-tx">
-                    {shortTxId(fundingTxId)}
-                  </span>
-                  <span className="-my-2 -ml-1">
-                    <TxExplorerLink txid={fundingTxId} />
-                  </span>
-                </span>
+              {step === 'preparing' && fundingTxId && state !== 'pending' && (
+                <StepTx txId={fundingTxId} testId="swap-out-step-tx" />
+              )}
+              {step === 'inProgress' && payoutTxId && state !== 'pending' && (
+                <StepTx txId={payoutTxId} testId="swap-out-step-payout-tx" />
               )}
             </div>
           </li>
@@ -157,7 +168,7 @@ export function SwapOutProgressView({
         <span className="text-label text-foreground-muted break-all">{payout.destination}</span>
       </div>
 
-      {stepStates && <SwapOutStepper states={stepStates} hint={hint?.long ?? null} fundingTxId={payout.fundingTxId} />}
+      {stepStates && <SwapOutStepper states={stepStates} hint={hint?.long ?? null} fundingTxId={payout.fundingTxId} payoutTxId={payout.payoutTxId} />}
 
       {payout.payoutTxId && (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-foreground/[0.04] px-3 py-2.5">

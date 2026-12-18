@@ -858,10 +858,9 @@ export default {
       getQuote: 'Get quote',
     },
     step: {
-      paying: 'Lightning payment',
-      funded: 'On-chain deposit',
-      sweeping: 'Send to your address',
-      completed: 'Completed',
+      preparing: 'Preparing',
+      inProgress: 'In progress',
+      completed: 'Done',
     },
     banner: {
       pillProgress: 'Swap in progress',

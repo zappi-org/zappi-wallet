@@ -862,9 +862,8 @@ export default {
       getQuote: 'Obtener cotización',
     },
     step: {
-      paying: 'Pago por Lightning',
-      funded: 'Depósito on-chain',
-      sweeping: 'Enviar a tu dirección',
+      preparing: 'Preparando',
+      inProgress: 'En curso',
       completed: 'Completado',
     },
     banner: {

@@ -72,23 +72,23 @@ describe('SwapOutIntroSheet', () => {
     expect(screen.queryByText('swapOut.intro.next')).not.toBeInTheDocument()
   })
 
-  it('describes the swap by name on the first page and lists all four steps', () => {
+  it('describes the swap by name on the first page and lists all three steps', () => {
     renderSheet()
     expect(screen.getByRole('heading', { name: 'swapOut.intro.flowTitle' })).toBeInTheDocument()
-    for (const step of ['paying', 'funded', 'sweeping', 'completed']) {
+    for (const step of ['preparing', 'inProgress', 'completed']) {
       expect(screen.getAllByText(`swapOut.step.${step}`).length).toBeGreaterThan(0)
     }
   })
 
-  it('joins the four steps with a connector line between each pair, like the progress stepper', () => {
+  it('joins the three steps with a connector line between each pair, like the progress stepper', () => {
     renderSheet()
-    expect(screen.getAllByTestId('swap-out-intro-line')).toHaveLength(3)
+    expect(screen.getAllByTestId('swap-out-intro-line')).toHaveLength(2)
   })
 
-  it('titles the second page with the third step and says the user can resume from it', () => {
+  it('titles the second page with the second step and says the user can resume from it', () => {
     renderSheet()
     fireEvent.click(screen.getByText('swapOut.intro.next'))
-    expect(screen.getByRole('heading', { name: 'swapOut.step.sweeping' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'swapOut.step.inProgress' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'swapOut.intro.flowTitle' })).not.toBeInTheDocument()
     expect(screen.getByTestId('swap-out-intro-body')).toHaveTextContent('swapOut.intro.appBody')
     expect(screen.getByTestId('swap-out-intro-body')).toHaveTextContent('swapOut.intro.appResume')

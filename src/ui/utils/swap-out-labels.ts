@@ -75,16 +75,32 @@ export function visibleSwapOutFailureReason(
   return null
 }
 
-export const SWAP_OUT_STEPS = ['paying', 'funded', 'sweeping', 'completed'] as const
+/** Three user-facing steps over the four internal stages: paying + funded read as one "preparing". */
+export const SWAP_OUT_STEPS = ['preparing', 'inProgress', 'completed'] as const
 export type SwapOutStep = (typeof SWAP_OUT_STEPS)[number]
 export type SwapOutStepState = 'done' | 'active' | 'pending' | 'failed'
 
 const PAYING_FAILURES = new Set(['prepare_failed', 'interrupted_before_payment', 'payment_failed'])
 
+/** The step a running or finished stage belongs to; null for stopped stages, which depend on why they stopped. */
+export function swapOutStepOfStage(stage: SwapOutStage): SwapOutStep | null {
+  switch (stage) {
+    case 'paying':
+    case 'funded':
+      return 'preparing'
+    case 'sweeping':
+      return 'inProgress'
+    case 'completed':
+      return 'completed'
+    default:
+      return null
+  }
+}
+
 /** Which step a stopped payout got stuck on: the reason says it, a broadcast sweep overrides it. */
 export function swapOutFailedStep(reason: string | null, payoutTxId: string | null): SwapOutStep {
-  if (reason !== null && PAYING_FAILURES.has(reason)) return 'paying'
-  return payoutTxId ? 'sweeping' : 'funded'
+  if (reason !== null && PAYING_FAILURES.has(reason)) return 'preparing'
+  return payoutTxId ? 'inProgress' : 'preparing'
 }
 
 export function swapOutStepStates(
@@ -93,14 +109,13 @@ export function swapOutStepStates(
   payoutTxId: string | null = null,
 ): Record<SwapOutStep, SwapOutStepState> | null {
   const failed = stage === 'refunded' || stage === 'aborted'
-  const current = failed
-    ? SWAP_OUT_STEPS.indexOf(swapOutFailedStep(failureReason, payoutTxId))
-    : SWAP_OUT_STEPS.indexOf(stage as SwapOutStep)
-  if (current === -1) return null
+  const step = failed ? swapOutFailedStep(failureReason, payoutTxId) : swapOutStepOfStage(stage)
+  if (step === null) return null
+  const current = SWAP_OUT_STEPS.indexOf(step)
   const states = {} as Record<SwapOutStep, SwapOutStepState>
-  SWAP_OUT_STEPS.forEach((step, index) => {
-    if (index === current) states[step] = failed ? 'failed' : stage === 'completed' ? 'done' : 'active'
-    else states[step] = stage === 'completed' || index < current ? 'done' : 'pending'
+  SWAP_OUT_STEPS.forEach((name, index) => {
+    if (index === current) states[name] = failed ? 'failed' : stage === 'completed' ? 'done' : 'active'
+    else states[name] = stage === 'completed' || index < current ? 'done' : 'pending'
   })
   return states
 }

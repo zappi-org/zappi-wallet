@@ -860,9 +860,8 @@ export default {
       getQuote: '見積もりを取得',
     },
     step: {
-      paying: 'Lightning決済',
-      funded: 'オンチェーン入金',
-      sweeping: 'あなたのアドレスへ送金',
+      preparing: '準備中',
+      inProgress: '進行中',
       completed: '完了',
     },
     banner: {
