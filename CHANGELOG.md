@@ -1,5 +1,74 @@
 # zappi-wallet
 
+## 0.5.0
+
+### Minor Changes
+
+- d23b561: feat(cashu): upgrade `@cashu/coco-core` and `@cashu/coco-indexeddb` to 2.0.1 (cashu-ts 5.0.0-rc.4). The SDK's `Amount` is flattened to `number` at the `modules/cashu` boundary, mint/melt quotes and operations use the 2.0 `quotes.*`/`ops.*` API, and redeeming a mint quote now joins the SDK's auto-claim instead of racing it.
+
+  fix(storage): `@cashu/coco-indexeddb` 2.0.0 could not upgrade a 1.0.1 database (v28 changes the primary key of `coco_cashu_melt_quotes`, which Dexie rejects), so existing wallets would show a zero balance. 2.0.1 re-keys the table through a legacy copy, so no local patch is needed. This upgrade is one-way: do not roll back to a 1.0.1 build once users have upgraded.
+
+  feat(ui): if wallet storage still fails to open, show a blocking `WalletStorageError` (retry and contact support, no logout or wipe) instead of an empty wallet, and count it as `coco_db_upgrade_failed`.
+
+- c55ace9: Replace ZappiLink/Username with npubcash-based PaymentAlias, add NpubcashQuoteWatcher with WS-first sync and NIP-98 auth, wire up username/payment/receive mint selection, and add ChangeUsernameSheet UI.
+- d17a635: feat(swap-out): pay a Lightning swap-out to a Bitcoin address (reverse swap via an Electrum swap server). It opens from the More tab as its own screen; a scanned or pasted Bitcoin address is not routed into Send for now.
+- ca1075f: Optional push alerts for on-chain swaps while the app is closed, in three levels: off (default), reminders only (the server learns only when to notify), and progress alerts (also funding and payout confirmation, which lets the notification server look up that swap's chain data). Each watch is registered under its own throwaway key, not the wallet's npub.
+
+### Patch Changes
+
+- bce7753: feat(ui): add a test-id contract (`src/ui/lib/test-ids.ts`) plus a dev-only `?seed=1` entry point, so agents can drive the UI without walking onboarding or matching translated copy
+
+  fix(ui): the install screen is what keeps wallet storage out of Safari's 7-day eviction, so `?seed=1`, `?mode=standalone` and `?bypass=true` now work in dev builds only; `check:seed-leak` fails CI and the Docker build if one reaches `dist/`
+
+- ff3b191: feat(ui): add `scripts/agent-ui-smoke.sh`, an Orca browser runbook driven by the test-id contract that injects its own seed and skips screens the branch does not have
+- 668e3a6: fix(deploy): missing `/assets/*` files on Cloudflare Pages now answer 404 (assets/404.html) instead of the SPA index.html cached as immutable, and a failed dynamic import reloads the app once
+- 223c263: fix(cashu): classify coco's "Not enough proofs to send" as InsufficientBalanceError so funding/swap UI can react
+- bf314b3: chore: pin Bun to 1.4.4 in CI and the Docker build, and fix the Dockerfile's `bun install --frozen`, which 1.4.x rejects
+- 49efdeb: Fix the wallet freezing after a restart during an on-chain payout: coco's melt recovery no longer blocks startup while the mint holds a pending payment open.
+- f3e78c3: feat(nostr): add scoped relay subscriptions to session controller
+- 2408420: ui:update onboard mnemonic order to row-major
+- c55ace9: Fix npubcash quote watcher failing to start when no payment alias is registered yet.
+- 730a1e7: feat(nostr): Update default relays
+- 7503535: Bring the kkachi push server and client into the repo as workspaces (`kkachi/`), versioned independently with changesets.
+- 1f4f8c5: Logging out now also resets the payout intro and notification sheets' "seen" flags, so a new account on the same device is offered them again.
+- 5b8329f: feat: restore receipt print crawl with falling claim stamp; auto-lock becomes an on/off toggle and a full app close always requires re-auth (persistent unlock grace removed); settings update button reflects install progress globally
+- d9e84cc: Make the More screen's logout an outlined red button with a white fill instead of a filled red one, so the glass bottom nav bar no longer looks red when it scrolls behind it.
+- 94cc12f: feat(ui): rename the Settings tab to More and add a services section above the settings list (hidden until a service ships). The old `settings` screen and `#/settings` links redirect to `more`, so restored sessions keep working.
+- c151017: fix(ui): stop showing the "no payable mint" error mid-payment and judge username-change funding on real wallet balances
+- 1dff7aa: fix(npubcash): a Lightning-address deposit the mint rejects for good (token or proof spent or invalid, quote gone or expired) is no longer retried forever. The pending row is removed, the cursor moves on, and a failed transfer is reported so the wallet can tell the user. Unrecognised mint errors are still retried.
+- 663eb90: fix(ui): show balance sitting on a mint that was never added to the mint list (npubcash deposits)
+  fix(trust): recognize a listed mint through URL notation variants (`:443`, host case, trailing slash) instead of an exact string match
+- 5164a96: Fix QR scanning (camera and photo upload) in deployed builds: the Content-Security-Policy now allows WebAssembly compilation (`'wasm-unsafe-eval'`), which the QR decoder needs.
+- 685478e: feat(pwa): confirm before applying an update that is flagged risky. Each build publishes `/release-info.json` (from `release-flags.json`); when the waiting build is risky, the update toast and the Settings button open a dialog with a recovery-phrase backup shortcut and an "I have backed up" confirmation before the update is applied. It only takes effect for clients that already include this change, and it cannot stop the automatic activation when the app is closed and reopened
+- eb0bf04: test: run UI suite only on demand (`UI_TESTS=1`), keep CI domain/adapter-only
+- 1f4f8c5: fix(ui): the payout notification sheet keeps the same height whichever option is selected, instead of growing when "none" shows its refund warning
+- d9e84cc: Payout progress now tells apart sending the payment, waiting for the provider's lockup, lockup confirmations (with its txid), preparing the transfer, and waiting for the transfer to be mined.
+- 7855d5f: Enable the on-chain payout (Lightning to on-chain, under More) on mainnet in the staging, nightly and production builds, and document its VITE*SWAP_OUT*\* settings.
+- d17a635: Show where an on-chain payout stopped and whether the funds were restored, and abort a payout whose payment the mint rolled back instead of leaving it waiting.
+- d9e84cc: On-chain payout details now show the service, network and payout transaction fees separately, using the payout transaction fee actually paid once it is known (estimated until then).
+- 1f4f8c5: fix(i18n): drop "Lightning" from the swap-out entry hint in More > Settings
+- d17a635: Payout: a three-page intro explains that the app must stay on until the payout finishes. It opens on first use, can be dismissed for good, and reopens from the help icon.
+- d9e84cc: Rename the on-chain payout to "On-chain swap" across the More entry, screens, history and errors, and let the More entry description wrap to two lines.
+- d17a635: Payout: the confirm screen now shows a boxed notice with the estimated time, and the progress screen tells the user the latest time to reopen the app.
+- d17a635: Home: when a payout finishes, refunds or stops, the status chip reports the outcome until the user confirms it, including after the app was closed meanwhile.
+- d17a635: Home: a payout the app still has work on now shows as a chip beside the profile button. It opens into a floating card with the stage, the keep-open advice and a link to the progress screen, and turns into a warning outline when the reopen-by time is near.
+- d17a635: Show the on-chain payout progress as a step list, and ask to keep the app open only while the wallet still has work to do.
+- 49efdeb: Tell users when the payout provider can't be reached instead of reporting a rejection, bound chain requests with a timeout, and note on the confirm screen that a started payout can't be canceled.
+- d17a635: Payout: the progress screen, the home status card and the home recent row now say what a running payout is waiting for (lockup confirmation, high network fees, deadline near, sending, block confirmation).
+- 3e40997: fix(swap): stop a cross-mint swap from hanging the funding sheet, and keep the receive leg recoverable when the target mint rejects the issuance
+
+  - `onReceiveCompleted` gains an `onFailed` callback, fed by the SDK's terminal mint-op failure, so the service no longer waits out its five-minute arrival timeout for something that already failed.
+  - The send leg follows the melt state instead of the call: `settled` when it finalized, still `pending` while in flight, `failed` when coco reclaimed the proofs.
+  - When the target mint's quote is still `PAID`/`ISSUED`, the receive leg stays `pending` with its `quoteId` in metadata so the recovery sweep can mint it later; the sheet says the balance is still arriving instead of that it failed. An unanswered probe is treated as unknown, not as a loss.
+
+- c6cbf10: feat(privacy): add an opt-in usage statistics collector (in-memory, no ids, closed allowlists, flushed once when the page hides). It does nothing unless the user opted in and the build sets `VITE_USAGE_STATS_ENDPOINT`, which no deploy does yet
+- 507d944: feat(privacy): ask once whether to share anonymous usage statistics. A bottom sheet asks new users when they tap Create New Wallet, before the wallet is created, and existing users after unlock (Agree / Reject), and Settings > Privacy has a switch with a "what exactly is sent" sheet. Nothing is collected or sent yet; this only adds the choice (`usageStats`, unset until the user answers).
+- 6b4b37a: feat(privacy): add the usage statistics collection endpoint (Cloudflare Pages Function `POST /api/stats`, Analytics Engine dataset per environment, deployed from the three Pages workflows). Nothing in the app sends to it yet.
+- f121d53: feat(privacy): record usage statistics at flow steps (onboarding, send, receive, swap out, add mint); only nightly builds enable collection. Each batch also carries the 7-character commit of the build (shown to users as "App version and build, platform and date")
+- Updated dependencies [b6938ea]
+- Updated dependencies [b6938ea]
+  - kkachi@0.2.0
+
 ## 0.4.4
 
 ### Patch Changes

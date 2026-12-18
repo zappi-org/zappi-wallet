@@ -1,5 +1,12 @@
 # kkachi
 
+## 0.2.0
+
+### Minor Changes
+
+- b6938ea: Chain watch protocol: `funding` (script hash) and `payout` (txid) watch kinds with per-stage push messages, plus the pure observation and notification rules (a stage is notified once, never backwards, `confirmed` ends the watch).
+- b6938ea: Watch-only subscriptions (throwaway keys that never poll relays and are removed once they hold no watches) and a `reminder` watch kind: the server pushes one opaque message at `notifyAt` without touching the chain.
+
 ## 0.1.0
 
 ### Minor Changes
