@@ -5,6 +5,7 @@ import {
   normalizeOfferDescription,
   retireReceiveOffer,
 } from '@/core/domain/receive-offer'
+import type { ReceiveOfferUseCase } from '@/core/ports/driving/receive-offer.usecase'
 import type {
   ReceiveOfferIssuer,
   ReceiveOfferRepository,
@@ -14,7 +15,7 @@ import type {
  * Hands out reusable offers. Asking again for the same mint and description
  * returns the same offer instead of minting a duplicate.
  */
-export class ReceiveOfferService {
+export class ReceiveOfferService implements ReceiveOfferUseCase {
   private inflight = new Map<string, Promise<ReceiveOffer>>()
 
   constructor(
