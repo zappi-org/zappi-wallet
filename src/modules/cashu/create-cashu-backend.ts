@@ -39,6 +39,7 @@ export function createCashuBackend(deps: CreateCashuBackendDeps): CashuModuleBac
   return {
     // LightningBackend
     prepareMelt: backend.prepareMelt,
+    prepareMeltBolt12: backend.prepareMeltBolt12,
     executeMelt: backend.executeMelt,
     rollbackMelt: backend.rollbackMelt,
     checkMelt: backend.checkMelt,

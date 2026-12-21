@@ -26,13 +26,17 @@ import {
   type LightningBackend,
 } from './adapters/cashu-bolt11.adapter'
 import {
+  CashuBolt12Adapter,
+  type Bolt12Backend,
+} from './adapters/cashu-bolt12.adapter'
+import {
   CashuEcashAdapter,
   type EcashBackend,
 } from './adapters/cashu-ecash.adapter'
 
 // ─── Module-level backend interface (DI용) ───
 
-export interface CashuModuleBackend extends LightningBackend, EcashBackend {
+export interface CashuModuleBackend extends LightningBackend, Bolt12Backend, EcashBackend {
   getBalances(): Promise<{ [mintUrl: string]: number }>
   heldAmounts(mintUrl: string, operationIds: string[]): Promise<Record<string, number>>
   checkMeltSettlement(operationId: string): Promise<{ state: string }>
@@ -52,6 +56,7 @@ export class CashuModule implements WalletModule {
   readonly displayName = 'Cashu'
 
   private bolt11Adapter!: CashuBolt11Adapter
+  private bolt12Adapter!: CashuBolt12Adapter
   private ecashAdapter!: CashuEcashAdapter
   private adapters: PaymentMethodAdapter[] = []
   private initialized = false
@@ -64,8 +69,9 @@ export class CashuModule implements WalletModule {
 
   async initialize(): Promise<void> {
     this.bolt11Adapter = new CashuBolt11Adapter(this.backend)
+    this.bolt12Adapter = new CashuBolt12Adapter(this.backend)
     this.ecashAdapter = new CashuEcashAdapter(this.backend, undefined, undefined, this.eventBus)
-    this.adapters = [this.bolt11Adapter, this.ecashAdapter]
+    this.adapters = [this.bolt11Adapter, this.bolt12Adapter, this.ecashAdapter]
     this.initialized = true
   }
 
@@ -84,6 +90,7 @@ export class CashuModule implements WalletModule {
   // NUT-18 requests do not route through here: RouteExecutionService owns that
   // flow end to end (mint → deliver → roll back on failure).
   private readonly protocolRoutes = [
+    { test: isBolt12Offer, handler: (p: ModuleSendParams) => this.sendViaBolt12(p) },
     { test: isLightning, handler: (p: ModuleSendParams) => this.sendViaLightning(p) },
   ]
 
@@ -132,6 +139,23 @@ export class CashuModule implements WalletModule {
     }
   }
 
+  private async sendViaBolt12(params: ModuleSendParams): Promise<ModuleSendResult> {
+    const prepared = await this.bolt12Adapter.prepareSend({
+      destination: params.destination,
+      amount: params.amount,
+      accountId: params.accountId,
+      memo: params.memo,
+    })
+    const result = await this.bolt12Adapter.executeSend(prepared.id)
+    return {
+      operationId: prepared.id,
+      method: 'cashu:bolt12',
+      protocol: 'bolt12',
+      state: result.state,
+      data: result.data,
+    }
+  }
+
   // ─── Query ───
 
   getPaymentAdapters(): PaymentMethodAdapter[] {
@@ -141,6 +165,7 @@ export class CashuModule implements WalletModule {
   getCapabilities(): ModuleCapability[] {
     return [
       { id: 'bolt11', protocol: 'bolt11', operations: ['send', 'receive'] },
+      { id: 'bolt12', protocol: 'bolt12', operations: ['send'] },
       { id: 'ecash', protocol: 'ecash', operations: ['send', 'receive'] },
     ]
   }
@@ -190,5 +215,8 @@ export class CashuModule implements WalletModule {
 function isLightning(destination: string): boolean {
   const lower = destination.toLowerCase()
   return lower.startsWith('lnbc') || lower.startsWith('lntb') || lower.startsWith('lnbcrt')
-    || lower.startsWith('lno') // bolt12 offer
+}
+
+function isBolt12Offer(destination: string): boolean {
+  return destination.toLowerCase().startsWith('lno')
 }

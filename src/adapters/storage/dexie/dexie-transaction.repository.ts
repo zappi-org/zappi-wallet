@@ -85,8 +85,8 @@ function toDomain(legacy: LegacyTransaction): Transaction {
   return {
     id: legacy.id,
     direction: legacy.direction,
-    method: TYPE_TO_METHOD[legacy.type] ?? 'cashu:lightning',
-    protocol: TYPE_TO_PROTOCOL[legacy.type] ?? 'bolt11',
+    method: legacy.method ?? TYPE_TO_METHOD[legacy.type] ?? 'cashu:lightning',
+    protocol: legacy.protocol ?? TYPE_TO_PROTOCOL[legacy.type] ?? 'bolt11',
     amount: amountDomain,
     accountId: legacy.mintUrl,
     status,
@@ -136,6 +136,8 @@ function toLegacy(domain: Transaction): LegacyTransaction {
     memo: domain.memo,
     failureReason,
     ...(domain.intent != null && { intent: domain.intent }),
+    protocol: domain.protocol,
+    method: domain.method,
     metadata: {
       ...meta,
       ...(domain.linkedTxId != null && { linkedTxId: domain.linkedTxId }),
@@ -253,8 +255,10 @@ export class DexieTransactionRepository implements TransactionRepository {
     if (patch.method !== undefined || patch.protocol !== undefined) {
       const existingTx = await getExisting()
       if (existingTx) {
-        const protocol = patch.protocol ?? TYPE_TO_PROTOCOL[existingTx.type] ?? 'bolt11'
+        const protocol = patch.protocol ?? existingTx.protocol ?? TYPE_TO_PROTOCOL[existingTx.type] ?? 'bolt11'
         legacyPatch.type = methodToLegacyType(protocol, patch.intent) as LegacyTransaction['type']
+        if (patch.protocol !== undefined) legacyPatch.protocol = patch.protocol
+        if (patch.method !== undefined) legacyPatch.method = patch.method
       }
     }
     if (patch.completedAt !== undefined) legacyPatch.completedAt = patch.completedAt

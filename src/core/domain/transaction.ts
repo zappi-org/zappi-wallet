@@ -57,7 +57,7 @@ export type TransactionType =
 export function getTransactionType(tx: Transaction): TransactionType {
   if (tx.method === 'swap-out') return 'swap-out'
   if (tx.intent === 'swap') return 'swap'
-  if (tx.protocol === 'bolt11') return 'lightning'
+  if (tx.protocol === 'bolt11' || tx.protocol === 'bolt12') return 'lightning'
   if (tx.protocol === 'nut18') return 'ecash'
   if (tx.protocol === 'cashu-token' && tx.intent === 'nutzap') return 'nutzap'
   if (tx.protocol === 'cashu-token') return 'ecash-token'
@@ -70,6 +70,7 @@ export function getTxMeta(tx: Transaction) {
   return {
     token: m.token as string | undefined,
     bolt11: m.bolt11 as string | undefined,
+    bolt12: m.bolt12 as string | undefined,
     preimage: m.preimage as string | undefined,
     operationId: m.operationId as string | undefined,
     tokenState: m.tokenState as string | undefined,
