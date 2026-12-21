@@ -411,6 +411,24 @@ export async function createMintQuote(
   };
 }
 
+/**
+ * Mint a reusable BOLT12 offer (amountless; the payer picks the amount). The
+ * mint quote stays open across payments, so there is no expiry to track.
+ */
+export async function createReusableOffer(
+  mintUrl: string,
+  description?: string,
+): Promise<{ quote: string; request: string }> {
+  const manager = await getCocoManager();
+  await ensureMintTrusted(manager, mintUrl);
+  const quote = await manager.quotes.mint.create({
+    mintUrl: normalizeMintUrl(mintUrl),
+    method: 'bolt12',
+    ...(description ? { description } : {}),
+  });
+  return { quote: quote.quoteId, request: quote.request };
+}
+
 async function latestMintOperation(
   manager: Manager,
   mintUrl: string,

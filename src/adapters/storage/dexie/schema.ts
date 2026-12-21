@@ -3,6 +3,7 @@ import type { Transaction, WalletSettings, MintMetadata, ExchangeRateCache, Cont
 import type { ProcessedRecord, SyncAnchor } from '@/core/types'
 import type { GiftwrapCursorRecord } from '@/core/domain/giftwrap-cursor'
 import type { LightningReceiptCursor } from '@/core/domain/lightning-receipt-cursor'
+import type { ReceiveOffer } from '@/core/domain/receive-offer'
 import type {
   SupportAttachment,
   SupportCategory,
@@ -279,6 +280,7 @@ export class ZappiDatabase extends Dexie {
   pendingSendTokens!: Table<PendingSendTokenRecord, string>
   pendingReceivedTokens!: Table<PendingReceivedTokenRecord, string>
   receiveRequests!: Table<ReceiveRequestRecord, string>
+  receiveOffers!: Table<ReceiveOffer, string>
   mintMetadata!: Table<MintMetadataRecord, string>
   exchangeRates!: Table<ExchangeRateCacheRecord, string>
   contacts!: Table<Contact, string>
@@ -337,6 +339,9 @@ export class ZappiDatabase extends Dexie {
 
       // Receive requests: unified receive request entity (Lightning + NUT-18)
       receiveRequests: 'id, status, fulfillmentStatus, mintUrl, quoteId, ecashRequestId, createdAt',
+
+      // Receive offers: reusable BOLT12 offers (never fulfilled, no expiry)
+      receiveOffers: 'id, status, accountId, ref, createdAt',
 
       // Mint metadata: indexed by url (NUT-06 cached info for offline support)
       mintMetadata: 'url, fetchedAt',
@@ -414,6 +419,7 @@ export async function clearMintData(mintUrl: string): Promise<void> {
     db.pendingSendTokens.where('mintUrl').anyOf(variants).delete(),
     db.pendingReceivedTokens.where('mintUrl').anyOf(variants).delete(),
     db.receiveRequests.where('mintUrl').anyOf(variants).delete(),
+    db.receiveOffers.where('accountId').anyOf(variants).delete(),
     db.mintMetadata.where('url').anyOf(variants).delete(),
   ])
 }

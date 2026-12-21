@@ -19,7 +19,8 @@ import { flattenSdkAmount } from '@/core/domain/amount'
 import type { CashuRuntimeManager } from '@/modules/cashu/cashu-runtime';
 import type { OperationMap } from '@/core/ports/driven/operation-map.port';
 import type { TransactionRepository } from '@/core/ports/driven/transaction.repository.port';
-import { settleAsDelivered } from '@/core/domain/transaction';
+import { createTransaction, settleAsDelivered } from '@/core/domain/transaction'
+import { sat } from '@/core/domain/amount';
 import { useAppStore } from '@/store';
 import { broadcastSync } from '@/utils/cross-tab-sync';
 import { isSwapQuote } from '@/modules/cashu';
@@ -106,6 +107,46 @@ export async function recordLightningReceive(params: {
   return true;
 }
 
+// ─── Reusable offer payments ───
+
+/**
+ * Record one payment that arrived through a reusable (BOLT12) offer.
+ *
+ * The offer's mint quote is shared by every payment, so the quote id cannot key
+ * the transaction (the second payment would be dropped as "already recorded").
+ * Each mint operation is one payment: key on the operation id, and point back
+ * to the offer through `metadata.offerRef` (the backing quote id).
+ */
+export async function recordOfferPayment(params: {
+  operationId: string;
+  quoteId: string;
+  mintUrl: string;
+  amount: number;
+  offer?: string;
+}): Promise<boolean> {
+  if (!injectedTxRepo) return false;
+  const txId = `tx-${params.operationId}`;
+  if (await injectedTxRepo.getById(txId)) return false; // 이미 기록됨
+
+  const tx = settleAsDelivered(createTransaction({
+    id: txId,
+    direction: 'receive',
+    method: 'cashu:lightning',
+    protocol: 'bolt12',
+    amount: sat(params.amount),
+    accountId: params.mintUrl,
+    metadata: {
+      operationId: params.operationId,
+      quoteId: params.quoteId,
+      offerRef: params.quoteId,
+      ...(params.offer ? { bolt12: params.offer } : {}),
+    },
+  }));
+  await injectedTxRepo.save(tx);
+  notifyTxChanged();
+  return true;
+}
+
 // ─── Observer 연결 ───
 
 /**
@@ -126,6 +167,16 @@ export function connectMintQuoteObserver(manager: CashuRuntimeManager): void {
 
     try {
       const amount = flattenSdkAmount(operation.amount);
+      if (operation.method === 'bolt12') {
+        await recordOfferPayment({
+          operationId: operation.id,
+          quoteId: operation.quoteId,
+          mintUrl,
+          amount,
+          offer: operation.request,
+        });
+        return;
+      }
       const recorded = await recordLightningReceive({
         quoteId: operation.quoteId,
         mintUrl,
