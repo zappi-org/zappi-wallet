@@ -111,12 +111,11 @@ export interface Transaction {
   /** Domain intent — persisted as a free-form Dexie field; toDomain reads this first. */
   intent?: TransactionIntent
   /**
-   * Domain protocol / method — persisted as free-form Dexie fields so a protocol
-   * that has no legacy `type` of its own (bolt12) survives a round trip. Older
-   * rows lack them; toDomain then derives both from `type`.
+   * Domain protocol — persisted as a free-form Dexie field so a protocol that has
+   * no legacy `type` of its own (bolt12) survives a round trip. Older rows lack it;
+   * toDomain then derives it from `type`. `method` is always derived from `type`.
    */
   protocol?: string
-  method?: string
   metadata?: Record<string, unknown>
 
   // Token lifecycle

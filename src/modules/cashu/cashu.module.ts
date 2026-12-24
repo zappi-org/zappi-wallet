@@ -149,7 +149,7 @@ export class CashuModule implements WalletModule {
     const result = await this.bolt12Adapter.executeSend(prepared.id)
     return {
       operationId: prepared.id,
-      method: 'cashu:bolt12',
+      method: 'cashu:lightning',
       protocol: 'bolt12',
       state: result.state,
       data: result.data,
