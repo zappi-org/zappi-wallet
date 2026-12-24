@@ -40,6 +40,7 @@ export function createMockRegistry(overrides: ServiceRegistryOverrides = {}): Se
     mintHealth: {},
     crypto: {},
     receiveRequest: {},
+    receiveOffer: {},
     transactionMgmt: stubs('getById'),
     inputParser: {},
     paymentRequest: {},

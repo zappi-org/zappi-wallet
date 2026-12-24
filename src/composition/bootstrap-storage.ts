@@ -16,6 +16,7 @@ import { DexieOperationMap } from "@/adapters/storage/dexie/dexie-operation-map"
 import { FailedIncomingStoreAdapter } from "@/adapters/storage/failed-incoming-store.adapter";
 import { DexieSettingsRepository as SettingsRepository } from "@/adapters/storage/dexie/dexie-settings.repository";
 import { DexieProcessedRepository as ProcessedRepository } from "@/adapters/storage/dexie/dexie-processed.repository";
+import { DexieReceiveOfferRepository } from "@/adapters/storage/dexie/dexie-receive-offer.repository";
 import { DexieReceiveRequestRepository } from "@/adapters/storage/dexie/dexie-receive-request.repository";
 import { LocalStorageBalanceCache } from "@/adapters/cache/local-storage-balance-cache.adapter";
 import { TrustedMintProviderAdapter } from "@/adapters/runtime/trusted-mint-provider.adapter";
@@ -30,6 +31,7 @@ export function assembleStorage() {
   const processedStore = new ProcessedRepository();
   const settingsRepo = new SettingsRepository();
   const receiveRequestRepo = new DexieReceiveRequestRepository();
+  const receiveOfferRepo = new DexieReceiveOfferRepository();
   const balanceCache = new LocalStorageBalanceCache();
   const trustedMintProvider = new TrustedMintProviderAdapter(
     () => useAppStore.getState().settings.mints
@@ -51,6 +53,7 @@ export function assembleStorage() {
     processedStore,
     settingsRepo,
     receiveRequestRepo,
+    receiveOfferRepo,
     balanceCache,
     trustedMintProvider,
     incomingReviewQueue,

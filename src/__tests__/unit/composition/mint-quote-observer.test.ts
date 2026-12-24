@@ -307,3 +307,65 @@ describe('connectMintQuoteObserver', () => {
     expect(unsub).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('recordOfferPayment (reusable BOLT12 offer)', () => {
+  beforeEach(() => {
+    legacyRepoMock.save.mockReset()
+    broadcastSyncMock.mockReset()
+  })
+
+  function makeRepo() {
+    const rows = new Map<string, Record<string, unknown>>()
+    const txRepo = {
+      getById: vi.fn(async (id: string) => rows.get(id) ?? null),
+      save: vi.fn(async (tx: { id: string }) => { rows.set(tx.id, tx as never) }),
+      update: vi.fn(),
+    }
+    return { txRepo: txRepo as unknown as TransactionRepository, txRepoMock: txRepo, rows }
+  }
+
+  it('records every payment of the same offer as its own settled tx', async () => {
+    const { observer } = await load()
+    const { txRepo, txRepoMock } = makeRepo()
+    observer.injectDependencies({ resolve: vi.fn(), register: vi.fn() } as never, txRepo)
+
+    const base = { quoteId: 'offer-q', mintUrl: 'https://mint.example.com', offer: 'lno1x' }
+    expect(await observer.recordOfferPayment({ ...base, operationId: 'op-1', amount: 21 })).toBe(true)
+    expect(await observer.recordOfferPayment({ ...base, operationId: 'op-2', amount: 1000 })).toBe(true)
+
+    expect(txRepoMock.save).toHaveBeenCalledTimes(2)
+    const first = txRepoMock.save.mock.calls[0][0] as unknown as Record<string, unknown> & { metadata: Record<string, unknown> }
+    expect(first).toMatchObject({ id: 'tx-op-1', direction: 'receive', protocol: 'bolt12', status: 'settled' })
+    expect(first.metadata).toMatchObject({ offerRef: 'offer-q', bolt12: 'lno1x' })
+  })
+
+  it('is idempotent per operation', async () => {
+    const { observer } = await load()
+    const { txRepo, txRepoMock } = makeRepo()
+    observer.injectDependencies({ resolve: vi.fn(), register: vi.fn() } as never, txRepo)
+    const p = { operationId: 'op-1', quoteId: 'q', mintUrl: 'm', amount: 5 }
+    expect(await observer.recordOfferPayment(p)).toBe(true)
+    expect(await observer.recordOfferPayment(p)).toBe(false)
+    expect(txRepoMock.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('connected observer records a bolt12 finalize as an offer payment, one tx per operation', async () => {
+    const { observer } = await load()
+    const { txRepo, txRepoMock } = makeRepo()
+    observer.injectDependencies({ resolve: vi.fn(), register: vi.fn() } as never, txRepo)
+    const handlers: Record<string, (e: unknown) => Promise<void>> = {}
+    const manager = {
+      on: vi.fn((name: string, h: (e: unknown) => Promise<void>) => { handlers[name] = h; return vi.fn() }),
+    } as unknown as CashuRuntimeManager
+    observer.connectMintQuoteObserver(manager)
+
+    for (const id of ['op-1', 'op-2']) {
+      await handlers['mint-op:finalized']({
+        operation: { state: 'finalized', method: 'bolt12', id, quoteId: 'offer-q', amount: Amount.from(7), request: 'lno1x' },
+        mintUrl: 'https://mint.example.com',
+      })
+    }
+    expect(txRepoMock.save).toHaveBeenCalledTimes(2)
+    expect(legacyRepoMock.save).not.toHaveBeenCalled()
+  })
+})

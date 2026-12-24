@@ -45,7 +45,7 @@ export function connectCocoEventBridge(
         requestId: operation.quoteId,
         amount: flattenSdkAmount(operation.amount),
         accountId: mintUrl,
-        method: 'bolt11',
+        method: operation.method ?? 'bolt11',
         isSwapStep: isSwapQuote(operation.quoteId),
       },
     })

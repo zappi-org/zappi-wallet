@@ -19,6 +19,7 @@ export {
   rollbackSend,
   prepareMelt,
   prepareMeltBolt12,
+  createReusableOffer,
   executeMelt,
   rollbackMelt,
   createMintQuote,
