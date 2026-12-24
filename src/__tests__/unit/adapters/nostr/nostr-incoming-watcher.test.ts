@@ -5,6 +5,11 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NostrIncomingWatcher } from '@/adapters/nostr/nostr-incoming-watcher'
+import {
+  createIncomingRouter,
+  createIncomingSubscription,
+  type IncomingSubscription,
+} from '@/composition/incoming-subscription'
 import { createEventBus, type EventBus } from '@/core/events/event-bus'
 import { InMemoryPendingTransferStore } from '../../../helpers/transfer-lifecycle.mock-store'
 import type { NostrGateway, UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
@@ -19,6 +24,7 @@ describe('NostrIncomingWatcher', () => {
   let store: InMemoryPendingTransferStore
   let eventBus: EventBus
   let watcher: NostrIncomingWatcher
+  let incoming: IncomingSubscription
   let mockGateway: NostrGateway
   let giftWrapHandler: ((msg: UnwrappedMessage) => void) | null
   let mockProcessedStore: ProcessedStore
@@ -91,7 +97,6 @@ describe('NostrIncomingWatcher', () => {
     } as unknown as NostrGateway
 
     watcher = new NostrIncomingWatcher(
-      mockGateway,
       store,
       eventBus,
       mockProcessedStore,
@@ -100,14 +105,18 @@ describe('NostrIncomingWatcher', () => {
       mockReviewQueue,
       mockTokenCodec,
       () => null,
-      () => ['wss://persistent.test'],
     )
+    incoming = createIncomingSubscription({
+      gateway: mockGateway,
+      route: createIncomingRouter([], (m) => watcher.handleMessage(m)),
+      getPersistentRelays: () => ['wss://persistent.test'],
+    })
   })
 
   // ─── Start / Stop ───
 
   it('start subscribes to subscribeGiftWraps with the cursor spec', () => {
-    watcher.start('test-pubkey')
+    incoming.start('test-pubkey')
     expect(mockGateway.subscribeGiftWraps).toHaveBeenCalledWith(
       {
         recipientPubkey: 'test-pubkey',
@@ -119,15 +128,15 @@ describe('NostrIncomingWatcher', () => {
   })
 
   it('stop unsubscribes', () => {
-    watcher.start('test-pubkey')
-    watcher.stop()
+    incoming.start('test-pubkey')
+    incoming.stop()
     expect(giftWrapHandler).toBeNull()
   })
 
   // ─── Message handling ───
 
   it('valid cashuA token received → creates PendingTransfer + saves to store + emits event', async () => {
-    watcher.start('test-pubkey')
+    incoming.start('test-pubkey')
 
     const msg: UnwrappedMessage = {
       eventId: 'event-123',
@@ -165,7 +174,7 @@ describe('NostrIncomingWatcher', () => {
 
   it('does not create a duplicate for an already-processed eventId', async () => {
     vi.mocked(mockProcessedStore.exists).mockResolvedValue(true)
-    watcher.start('test-pubkey')
+    incoming.start('test-pubkey')
 
     const msg: UnwrappedMessage = {
       eventId: 'event-123',
@@ -180,7 +189,7 @@ describe('NostrIncomingWatcher', () => {
   })
 
   it('does not create a duplicate when already in the TLS store', async () => {
-    watcher.start('test-pubkey')
+    incoming.start('test-pubkey')
 
     const msg: UnwrappedMessage = {
       eventId: 'event-123',
@@ -197,7 +206,7 @@ describe('NostrIncomingWatcher', () => {
 
   it('an untrusted mint is enqueued to the review queue and no transfer is created', async () => {
     vi.mocked(mockTrustedMintProvider.hasTrustedMint).mockResolvedValue(false)
-    watcher.start('test-pubkey')
+    incoming.start('test-pubkey')
 
     const msg: UnwrappedMessage = {
       eventId: 'event-untrusted',
@@ -228,7 +237,7 @@ describe('NostrIncomingWatcher', () => {
   })
 
   it('does not save an invalid payload', async () => {
-    watcher.start('test-pubkey')
+    incoming.start('test-pubkey')
 
     const msg: UnwrappedMessage = {
       eventId: 'event-789',
@@ -243,7 +252,7 @@ describe('NostrIncomingWatcher', () => {
   })
 
   it('also receives a JSON-format token', async () => {
-    watcher.start('test-pubkey')
+    incoming.start('test-pubkey')
 
     const msg: UnwrappedMessage = {
       eventId: 'event-json',

@@ -15,6 +15,7 @@ import { RecoveryStoreAdapter } from "@/adapters/storage/recovery-store.adapter"
 import { NostrIncomingWatcher } from "@/adapters/nostr/nostr-incoming-watcher";
 
 // ─── Composition Roots ───
+import { createIncomingRouter, createIncomingSubscription } from "./incoming-subscription";
 import { createRecoveryService } from "./recovery";
 import { createPendingItemsService } from "./pending-items";
 import { IncomingPaymentService } from "@/core/services/incoming-payment.service";
@@ -72,7 +73,6 @@ export function assembleIncomingPipeline(deps: {
 
   // Nostr Incoming Watcher (Adapter Layer — discovery only; TLS owns management)
   const nostrIncomingWatcher = new NostrIncomingWatcher(
-    nostrGateway,
     pendingTransferStore,
     eventBus,
     processedStore,
@@ -80,10 +80,16 @@ export function assembleIncomingPipeline(deps: {
     trustedMintProvider,
     incomingReviewQueue,
     tokenCodec,
-    () => useAppStore.getState().pendingEcashRequestId,
-    // Persistent relay set for the all-EOSE check (no connection snapshot)
-    () => useAppStore.getState().settings.relays
+    () => useAppStore.getState().pendingEcashRequestId
   );
+
+  // One subscription; handlers for other message kinds register here as they are added.
+  const incomingSubscription = createIncomingSubscription({
+    gateway: nostrGateway,
+    route: createIncomingRouter([], (msg) => nostrIncomingWatcher.handleMessage(msg)),
+    // Persistent relay set for the all-EOSE check (no connection snapshot)
+    getPersistentRelays: () => useAppStore.getState().settings.relays,
+  });
 
   const recovery = createRecoveryService(
     nostrGateway,
@@ -110,5 +116,5 @@ export function assembleIncomingPipeline(deps: {
     modules
   );
 
-  return { nostrIncomingWatcher, recovery, incomingPayment, pendingItems };
+  return { incomingSubscription, recovery, incomingPayment, pendingItems };
 }

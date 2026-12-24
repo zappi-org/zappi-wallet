@@ -51,7 +51,6 @@ import { flushNetCounters, incrementNetCounter, readNetCounters } from "@/adapte
 import type { CashuModule } from "@/modules/cashu/cashu.module";
 import type { OperationMap } from "@/core/ports/driven/operation-map.port";
 import type { ServiceRegistry } from "@/core/ports/driving/service-registry";
-import type { NostrIncomingWatcher } from "@/adapters/nostr/nostr-incoming-watcher";
 
 // ─── Routing types (removed once SendFlow migrates) ───
 export type {
@@ -121,9 +120,6 @@ export interface BootstrapResult extends ServiceRegistry {
     selection: RouteSelection,
     context: RouteContext
   ): Promise<Result<string, BaseError>>;
-
-  // ─── Nostr incoming watcher ───
-  readonly nostrIncomingWatcher: NostrIncomingWatcher;
 
   // ─── P2PK, offline token ───
   readonly p2pkKeyManager: { getCurrentKey(): Promise<{ pubkey: string }> };
@@ -261,7 +257,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
   });
 
   // 8. Lifecycle (activate/onResume/onPause/dispose — definitions only, no side effects).
-  // mintHealth/reclaim/nostrIncomingWatcher are created below in 9~13 — pass the
+  // mintHealth/reclaim/incomingSubscription are created below in 9~13 — pass the
   // original TDZ-safe closure captures explicitly as lazy getter args (same deref
   // at call time).
   const { activate, onResume, onPause, dispose: disposeLifecycle } = createLifecycle({
@@ -275,14 +271,14 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     transferLifecycle,
     getMintHealth: () => mintHealth,
     getReclaim: () => reclaim,
-    getNostrIncomingWatcher: () => nostrIncomingWatcher,
+    getIncomingSubscription: () => incomingSubscription,
     getPushNotifications: () => pushNotifications,
     getNpubcashWatcher: () => npubcashQuoteWatcher,
     getSwapOutWatcher: () => swapOutWatcher,
   });
 
   // 9~11. Shared dedup store + Nostr incoming watcher + receive services
-  const { nostrIncomingWatcher, recovery, incomingPayment, pendingItems } =
+  const { incomingSubscription, recovery, incomingPayment, pendingItems } =
     assembleIncomingPipeline({
       nostrGateway,
       pendingTransferStore,
@@ -477,9 +473,6 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       routeExecution.executeRoute(selection, context),
     resolveRouteInvoice: (selection: RouteSelection, context: RouteContext) =>
       routeExecution.resolveInvoice(selection, context),
-
-    // Nostr incoming watcher
-    nostrIncomingWatcher,
 
     // P2PK + offline token
     p2pkKeyManager,

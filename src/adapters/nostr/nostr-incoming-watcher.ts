@@ -2,13 +2,15 @@
  * NostrIncomingWatcher — adapter layer.
  *
  * NIP-17 gift wrap receive → decrypt/verify → create PendingTransfer → persist to store.
+ * The relay subscription lives in composition/incoming-subscription.ts; this class only
+ * handles the ecash messages routed to it.
  *
  * This watcher only handles discovery; the resulting PendingTransfer is managed by
  * TransferLifecycleService. Decryption happens inside NostrGatewayAdapter, so this watcher
  * receives an UnwrappedMessage (content, sender, eventId).
  */
 
-import type { NostrGateway, UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
+import type { UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
 import type { EventBus } from '@/core/events/event-bus'
 import type { PendingTransferStore } from '@/core/ports/driven/pending-transfer-store.port'
 import type { ProcessedStore } from '@/core/ports/driven/processed-store.port'
@@ -18,7 +20,6 @@ import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-qu
 import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import { createPendingTransfer } from '@/core/domain/pending-transfer'
 import { toNumber } from '@/core/domain/amount'
-import { giftwrapCursorKey } from '@/core/domain/giftwrap-cursor'
 import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
 import {
   parseGiftWrapTokenContent,
@@ -26,10 +27,7 @@ import {
 } from '@/core/domain/gift-wrap-token'
 
 export class NostrIncomingWatcher {
-  private unsubscribe: (() => void) | null = null
-
   constructor(
-    private readonly nostrGateway: NostrGateway,
     private readonly transferStore: PendingTransferStore,
     private readonly eventBus: EventBus,
     private readonly processedStore: ProcessedStore,
@@ -38,51 +36,13 @@ export class NostrIncomingWatcher {
     private readonly incomingReviewQueue: IncomingReviewQueue,
     private readonly tokenCodec: TokenCodec,
     private readonly getPendingRequestId: () => string | null,
-    /**
-     * Persistent relay set used to decide all-EOSE (full-sync). A configured value, not a
-     * connection snapshot — a down relay must keep holding the cursor so nothing is lost.
-     */
-    private readonly getPersistentRelays: () => string[] = () => [],
   ) {}
-
-  start(recipientPubkey: string): void {
-    if (this.unsubscribe) return
-
-    this.unsubscribe = this.nostrGateway.subscribeGiftWraps(
-      // Apply the cursor window — shrinks each (re)subscription's full-history replay to a
-      // lastFullSync − Ω window. Ignored when the gateway has no store injected.
-      {
-        recipientPubkey,
-        cursor: {
-          key: giftwrapCursorKey(recipientPubkey),
-          fullSyncTargets: this.getPersistentRelays(),
-        },
-      },
-      async (msg) => {
-        await this.handleMessage(msg).catch((err) => {
-          console.warn('[NostrIncomingWatcher] Failed to process giftwrap:', err)
-        })
-      },
-    )
-
-    console.log('[NostrIncomingWatcher] Started')
-  }
-
-  stop(): void {
-    if (this.unsubscribe) {
-      this.unsubscribe()
-      this.unsubscribe = null
-      console.log('[NostrIncomingWatcher] Stopped')
-    }
-  }
-
-  // ─── Private ───
 
   // Two relays can deliver the same event concurrently — the async dedup
   // checks below all race, so a same-event message must wait its turn out.
   private readonly inflightEventIds = new Set<string>()
 
-  private async handleMessage(msg: UnwrappedMessage): Promise<void> {
+  async handleMessage(msg: UnwrappedMessage): Promise<void> {
     // Instrumentation: the deduped-to-received ratio measures replay waste — the basis for
     // comparing before and after the cursor rollout.
     incrementNetCounter('giftwrap_events_received')
