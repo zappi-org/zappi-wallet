@@ -15,6 +15,7 @@ import { TokenCodecAdapter } from "@/adapters/codec/token-codec.adapter";
 
 // ─── Cashu Adapters (TransferOperator implementations) ───
 import { CashuBolt11Adapter } from "@/modules/cashu/adapters/cashu-bolt11.adapter";
+import { CashuBolt12Adapter } from "@/modules/cashu/adapters/cashu-bolt12.adapter";
 import { CashuEcashAdapter } from "@/modules/cashu/adapters/cashu-ecash.adapter";
 
 import { TransferLifecycleService } from "@/core/services/transfer-lifecycle.service";
@@ -62,6 +63,7 @@ export function assembleTransferLifecycle(deps: {
   const tokenCodec = new TokenCodecAdapter();
 
   const cashuBolt11Adapter = new CashuBolt11Adapter(cashuBackend);
+  const cashuBolt12Adapter = new CashuBolt12Adapter(cashuBackend);
   const cashuEcashAdapter = new CashuEcashAdapter(
     cashuBackend,
     messageTransport,
@@ -71,6 +73,7 @@ export function assembleTransferLifecycle(deps: {
 
   const operators = new Map<string, TransferOperator>([
     ["bolt11", cashuBolt11Adapter],
+    ["bolt12", cashuBolt12Adapter],
     ["ecash", cashuEcashAdapter],
   ]);
 

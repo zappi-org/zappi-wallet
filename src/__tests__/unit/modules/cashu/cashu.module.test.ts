@@ -9,6 +9,7 @@ function createMockBackend(): CashuModuleBackend {
   return {
     // LightningBackend
     prepareMelt: vi.fn(),
+    prepareMeltBolt12: vi.fn(),
     executeMelt: vi.fn(),
     rollbackMelt: vi.fn(),
     checkMelt: vi.fn(),
@@ -98,14 +99,14 @@ describe('CashuModule', () => {
       await module.initialize()
 
       expect(module.isEnabled()).toBe(true)
-      expect(module.getPaymentAdapters()).toHaveLength(2)
+      expect(module.getPaymentAdapters()).toHaveLength(3)
     })
 
     it('initialize is idempotent — adapters replaced not duplicated', async () => {
       await module.initialize()
       await module.initialize()
 
-      expect(module.getPaymentAdapters()).toHaveLength(2)
+      expect(module.getPaymentAdapters()).toHaveLength(3)
     })
   })
 
@@ -116,9 +117,10 @@ describe('CashuModule', () => {
       await module.initialize()
 
       const adapters = module.getPaymentAdapters()
-      expect(adapters).toHaveLength(2)
+      expect(adapters).toHaveLength(3)
       expect(adapters[0].id).toBe('cashu:bolt11')
-      expect(adapters[1].id).toBe('cashu:ecash')
+      expect(adapters[1].id).toBe('cashu:bolt12')
+      expect(adapters[2].id).toBe('cashu:ecash')
     })
 
     it('adapters have correct moduleId', async () => {
@@ -160,7 +162,7 @@ describe('CashuModule', () => {
       })
 
       await module.initialize()
-      const ecash = module.getPaymentAdapters()[1]
+      const ecash = module.getPaymentAdapters()[2]
 
       await ecash.prepareSend({
         destination: 'cashuA...',
@@ -182,9 +184,10 @@ describe('CashuModule', () => {
     it('returns bolt11 and ecash capabilities', () => {
       const capabilities = module.getCapabilities()
 
-      expect(capabilities).toHaveLength(2)
+      expect(capabilities).toHaveLength(3)
       expect(capabilities[0]).toEqual({ id: 'bolt11', protocol: 'bolt11', operations: ['send', 'receive'] })
-      expect(capabilities[1]).toEqual({ id: 'ecash', protocol: 'ecash', operations: ['send', 'receive'] })
+      expect(capabilities[1]).toEqual({ id: 'bolt12', protocol: 'bolt12', operations: ['send'] })
+      expect(capabilities[2]).toEqual({ id: 'ecash', protocol: 'ecash', operations: ['send', 'receive'] })
     })
   })
 

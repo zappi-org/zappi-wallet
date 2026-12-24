@@ -176,8 +176,8 @@ export function connectTransferTxBridge(
       // Outgoing: submitted/settled 모두 처리
       if (transfer.direction === "outgoing") {
         try {
-          if (protocol === "bolt11") {
-            //bolt11 outgoing send
+          if (protocol === "bolt11" || protocol === "bolt12") {
+            //lightning (bolt11 invoice / bolt12 offer) outgoing send
             const bolt11Ref = transfer.transportRef as
               | {
                   operationId?: string;
@@ -193,7 +193,7 @@ export function connectTransferTxBridge(
               id: transfer.txId,
               direction: "send",
               method: "cashu:lightning",
-              protocol: "bolt11",
+              protocol,
               amount: sat(amount),
               accountId: mint,
               fee:
@@ -208,7 +208,7 @@ export function connectTransferTxBridge(
               ...(bolt11Ref?.memo ? { memo: bolt11Ref.memo } : {}),
               metadata: {
                 operationId: bolt11Ref?.operationId,
-                bolt11: bolt11Ref?.request,
+                [protocol]: bolt11Ref?.request,
                 preimage: bolt11Ref?.preimage,
                 // The human target — the detail's 받는이 row reads this.
                 ...(bolt11Ref?.destination ? { destination: bolt11Ref.destination } : {}),
@@ -312,7 +312,7 @@ export function connectTransferTxBridge(
             tx = settleAsDelivered(tx);
           } else {
             // outgoing이 settled면 = 상대방이 받음 (claimed)]
-            if (tx.protocol === "bolt11") {
+            if (tx.protocol === "bolt11" || tx.protocol === "bolt12") {
               const ref = transfer.transportRef as
                 | { preimage?: string; effectiveFee?: number }
                 | undefined;
@@ -371,10 +371,10 @@ export function connectTransferTxBridge(
           let proto: string;
           let metadata: Record<string, unknown>;
 
-          if (protocol === "bolt11") {
-            //bolt11 fallback
+          if (protocol === "bolt11" || protocol === "bolt12") {
+            //lightning fallback
             method = "cashu:lightning";
-            proto = "bolt11";
+            proto = protocol;
             const ref = transfer.transportRef as
               | { operationId?: string; request?: string; preimage?: string }
               | undefined;
@@ -382,7 +382,7 @@ export function connectTransferTxBridge(
               operationId: ref?.operationId,
               // lightning-address(npubcash) 입금은 인보이스/preimage가 없음 —
               // 없으면 키 자체를 남기지 않는다.
-              ...(ref?.request ? { bolt11: ref.request } : {}),
+              ...(ref?.request ? { [protocol]: ref.request } : {}),
               direction: transfer.direction,
               ...(ref?.preimage && { preimage: ref.preimage }),
             };
@@ -529,13 +529,13 @@ export function connectTransferTxBridge(
           let proto: string;
           let metadata: Record<string, unknown>;
 
-          if (protocol === "bolt11") {
+          if (protocol === "bolt11" || protocol === "bolt12") {
             method = "cashu:lightning";
-            proto = "bolt11";
+            proto = protocol;
             metadata = {
               operationId: (transfer.transportRef as { operationId?: string })
                 ?.operationId,
-              bolt11: (transfer.transportRef as { request?: string })?.request,
+              [protocol]: (transfer.transportRef as { request?: string })?.request,
               direction: transfer.direction,
             };
           } else {
