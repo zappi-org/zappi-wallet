@@ -12,7 +12,7 @@ import { useAppStore } from "@/store";
 import { RecoveryStoreAdapter } from "@/adapters/storage/recovery-store.adapter";
 
 // ─── Nostr Watcher (Adapter Layer) ───
-import { NostrIncomingWatcher } from "@/adapters/nostr/nostr-incoming-watcher";
+import { EcashTokenReceiver } from "@/adapters/nostr/ecash-token-receiver";
 
 // ─── Composition Roots ───
 import { createIncomingRouter, createIncomingSubscription } from "./incoming-subscription";
@@ -72,7 +72,7 @@ export function assembleIncomingPipeline(deps: {
   const recoveryStoreAdapter = new RecoveryStoreAdapter();
 
   // Nostr Incoming Watcher (Adapter Layer — discovery only; TLS owns management)
-  const nostrIncomingWatcher = new NostrIncomingWatcher(
+  const ecashTokenReceiver = new EcashTokenReceiver(
     pendingTransferStore,
     eventBus,
     processedStore,
@@ -86,7 +86,7 @@ export function assembleIncomingPipeline(deps: {
   // One subscription; handlers for other message kinds register here as they are added.
   const incomingSubscription = createIncomingSubscription({
     gateway: nostrGateway,
-    route: createIncomingRouter([], (msg) => nostrIncomingWatcher.handleMessage(msg)),
+    route: createIncomingRouter([], (msg) => ecashTokenReceiver.handleMessage(msg)),
     // Persistent relay set for the all-EOSE check (no connection snapshot)
     getPersistentRelays: () => useAppStore.getState().settings.relays,
   });

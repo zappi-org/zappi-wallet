@@ -1,10 +1,10 @@
 /**
- * NostrIncomingWatcher unit tests — verifies the "discovery" flow with a mock
+ * EcashTokenReceiver unit tests — verifies the "discovery" flow with a mock
  * NostrGateway, mock store, and spy EventBus.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { NostrIncomingWatcher } from '@/adapters/nostr/nostr-incoming-watcher'
+import { EcashTokenReceiver } from '@/adapters/nostr/ecash-token-receiver'
 import {
   createIncomingRouter,
   createIncomingSubscription,
@@ -20,10 +20,10 @@ import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import type { RecoveryStore } from '@/core/ports/driven/recovery-store.port'
 import { sat } from '@/core/domain/amount'
 
-describe('NostrIncomingWatcher', () => {
+describe('EcashTokenReceiver', () => {
   let store: InMemoryPendingTransferStore
   let eventBus: EventBus
-  let watcher: NostrIncomingWatcher
+  let watcher: EcashTokenReceiver
   let incoming: IncomingSubscription
   let mockGateway: NostrGateway
   let giftWrapHandler: ((msg: UnwrappedMessage) => void) | null
@@ -96,7 +96,7 @@ describe('NostrIncomingWatcher', () => {
       }),
     } as unknown as NostrGateway
 
-    watcher = new NostrIncomingWatcher(
+    watcher = new EcashTokenReceiver(
       store,
       eventBus,
       mockProcessedStore,
