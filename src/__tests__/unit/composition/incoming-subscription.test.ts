@@ -41,7 +41,7 @@ describe('createIncomingRouter', () => {
 })
 
 describe('createIncomingSubscription', () => {
-  function setup(route = vi.fn().mockResolvedValue(undefined)) {
+  function setup(route: (m: UnwrappedMessage) => Promise<void> = vi.fn().mockResolvedValue(undefined)) {
     const unsub = vi.fn()
     const gateway = { subscribeGiftWraps: vi.fn().mockReturnValue(unsub) }
     const sub = createIncomingSubscription({ gateway, route, getPersistentRelays: () => ['wss://r'] })
@@ -71,6 +71,20 @@ describe('createIncomingSubscription', () => {
     sub.start('pk')
     const handler = gateway.subscribeGiftWraps.mock.calls[0][1]
     await expect(handler(msg('x'))).resolves.toBeUndefined()
+    warn.mockRestore()
+  })
+
+  it('contains a handler that throws synchronously (no unhandled rejection)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const route = createIncomingRouter(
+      [{ matches: () => { throw new Error('bad json') }, handle: vi.fn() }],
+      vi.fn().mockResolvedValue(undefined),
+    )
+    const { sub, gateway } = setup(route)
+    sub.start('pk')
+    const onMessage = gateway.subscribeGiftWraps.mock.calls[0][1]
+    await expect(onMessage(msg('plain'))).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })
 })

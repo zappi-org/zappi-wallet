@@ -25,7 +25,8 @@ export function createIncomingRouter(
   handlers: readonly IncomingMessageHandler[],
   fallback: (msg: UnwrappedMessage) => Promise<void>,
 ): (msg: UnwrappedMessage) => Promise<void> {
-  return (msg) => {
+  // async: a synchronous throw from matches/handle must become a rejection the subscription catches.
+  return async (msg) => {
     const handler = handlers.find((h) => h.matches(msg))
     return handler ? handler.handle(msg) : fallback(msg)
   }
