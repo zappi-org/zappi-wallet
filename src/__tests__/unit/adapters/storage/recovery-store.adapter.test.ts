@@ -21,3 +21,18 @@ describe('RecoveryStoreAdapter.isProcessed', () => {
     await expect(store.isProcessed('e-unknown')).resolves.toBe(false)
   })
 })
+
+describe('seen then processed', () => {
+  beforeEach(async () => {
+    await resetDatabase()
+  })
+
+  it('a later result overwrites the seen row (one row, now processed)', async () => {
+    const store = new RecoveryStoreAdapter()
+    await store.markProcessed({ externalId: 'e1', processedAt: 1, result: 'seen' })
+    await expect(store.isProcessed('e1')).resolves.toBe(false)
+
+    await store.markProcessed({ externalId: 'e1', processedAt: 2, result: 'success' })
+    await expect(store.isProcessed('e1')).resolves.toBe(true)
+  })
+})
