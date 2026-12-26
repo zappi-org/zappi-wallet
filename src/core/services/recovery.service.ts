@@ -308,7 +308,8 @@ export class RecoveryService implements RecoveryUseCase {
             // No candidate = nobody understood it yet (seen); a candidate that will not
             // materialize is a permanent defect (skipped).
             await this.markProcessed(msg.eventId, candidate ? 'skipped' : 'seen')
-            result.eventsProcessed++
+            // seen events are re-offered every sync; counting them would inflate eventsProcessed.
+            if (candidate) result.eventsProcessed++
             continue
           }
 
