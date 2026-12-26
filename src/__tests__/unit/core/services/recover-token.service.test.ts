@@ -173,17 +173,36 @@ describe('RecoveryService', () => {
       expect(mocks.tokenReceiver.receiveToken).not.toHaveBeenCalled()
     })
 
-    it('skips non-token messages', async () => {
+    it('records non-token messages as seen', async () => {
       vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
         { eventId: 'ev-1', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
       ])
 
       const result = await service.reconstructState(params)
 
-      expect(result.eventsProcessed).toBe(1)
+      expect(result.eventsProcessed).toBe(0)
       expect(result.tokensReceived).toBe(0)
       expect(mocks.recoveryStore.markProcessed).toHaveBeenCalledWith(
-        expect.objectContaining({ externalId: 'ev-1', result: 'skipped' }),
+        expect.objectContaining({ externalId: 'ev-1', result: 'seen' }),
+      )
+    })
+
+    it('marks a token-shaped payload that cannot be materialized as skipped, not seen', async () => {
+      vi.mocked(mocks.tokenCodec.encodeCashuToken).mockImplementation(() => {
+        throw new Error('bad proofs')
+      })
+      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
+        {
+          eventId: 'ev-bad',
+          content: JSON.stringify({ mint: 'https://mint.test', proofs: [{ C: 'c', amount: 1 }] }),
+          sender: 'sender-pubkey',
+        },
+      ])
+
+      await service.reconstructState(params)
+
+      expect(mocks.recoveryStore.markProcessed).toHaveBeenCalledWith(
+        expect.objectContaining({ externalId: 'ev-bad', result: 'skipped' }),
       )
     })
 

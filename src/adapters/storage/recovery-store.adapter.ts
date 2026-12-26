@@ -17,8 +17,8 @@ export class RecoveryStoreAdapter implements RecoveryStore {
   }
 
   async isProcessed(externalId: string): Promise<boolean> {
-    const count = await getDatabase().processedRecords.where('externalId').equals(externalId).count()
-    return count > 0
+    const record = await getDatabase().processedRecords.get(externalId)
+    return !!record && record.result !== 'seen'
   }
 
   async markProcessed(record: ProcessedRecord): Promise<void> {
