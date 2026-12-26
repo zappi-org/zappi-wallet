@@ -305,7 +305,9 @@ export class RecoveryService implements RecoveryUseCase {
           const directToken = candidate ? this.materializeCandidate(candidate) : null
 
           if (!directToken) {
-            await this.markProcessed(msg.eventId, 'skipped')
+            // No candidate = nobody understood it yet (seen); a candidate that will not
+            // materialize is a permanent defect (skipped).
+            await this.markProcessed(msg.eventId, candidate ? 'skipped' : 'seen')
             result.eventsProcessed++
             continue
           }

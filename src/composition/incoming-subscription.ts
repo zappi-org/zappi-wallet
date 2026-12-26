@@ -10,6 +10,10 @@
 import type { NostrGateway, UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
 import { giftwrapCursorKey } from '@/core/domain/giftwrap-cursor'
 
+/**
+ * Handlers must be idempotent: the cursor window and relay overlap redeliver the same event, and
+ * `seen` events (unrecognised) are offered again on every replay.
+ */
 export interface IncomingMessageHandler {
   matches(msg: UnwrappedMessage): boolean
   handle(msg: UnwrappedMessage): Promise<void>

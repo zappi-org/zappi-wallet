@@ -173,7 +173,7 @@ describe('RecoveryService', () => {
       expect(mocks.tokenReceiver.receiveToken).not.toHaveBeenCalled()
     })
 
-    it('skips non-token messages', async () => {
+    it('records non-token messages as seen', async () => {
       vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
         { eventId: 'ev-1', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
       ])
@@ -183,7 +183,7 @@ describe('RecoveryService', () => {
       expect(result.eventsProcessed).toBe(1)
       expect(result.tokensReceived).toBe(0)
       expect(mocks.recoveryStore.markProcessed).toHaveBeenCalledWith(
-        expect.objectContaining({ externalId: 'ev-1', result: 'skipped' }),
+        expect.objectContaining({ externalId: 'ev-1', result: 'seen' }),
       )
     })
 

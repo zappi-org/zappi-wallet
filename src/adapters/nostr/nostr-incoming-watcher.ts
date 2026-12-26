@@ -88,7 +88,7 @@ export class NostrIncomingWatcher {
     // crash between the mark and the enqueue makes replay hit dedup and the token is lost forever.
     // The wider watcher↔recovery concurrency window from deferred marking is accepted — enqueue is
     // PK-idempotent, and the transfer path is kept just as narrow by marking right before the branch.
-    const markProcessed = (result: 'pending' | 'skipped') =>
+    const markProcessed = (result: 'pending' | 'skipped' | 'seen') =>
       this.processedStore.save({
         externalId: msg.eventId,
         processedAt: Date.now(),
@@ -100,8 +100,9 @@ export class NostrIncomingWatcher {
       pendingRequestId: this.getPendingRequestId(),
     })
     if (!candidate) {
-      console.log('[NostrIncomingWatcher] Not a token payload, skipping:', msg.eventId.substring(0, 8))
-      await markProcessed('skipped')
+      // Not ours to understand: record it as seen, not processed, so a future handler can still take it.
+      console.log('[NostrIncomingWatcher] Not a token payload, seen:', msg.eventId.substring(0, 8))
+      await markProcessed('seen')
       return
     }
 
