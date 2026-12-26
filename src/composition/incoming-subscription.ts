@@ -1,10 +1,10 @@
 /**
  * Incoming gift-wrap subscription — one relay subscription, many handlers.
  *
- * The subscription used to live inside NostrIncomingWatcher, which only
+ * The subscription used to live inside EcashTokenReceiver, which only
  * understands ecash tokens and discards (marks skipped) everything else. Owning
  * it here lets other message kinds get their own small handler instead of
- * widening the watcher's nine dependencies.
+ * widening the receiver's dependencies.
  */
 
 import type { NostrGateway, UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
@@ -25,7 +25,7 @@ export interface IncomingSubscription {
   stop(): void
 }
 
-/** First matching handler wins; anything unmatched goes to `fallback` (the ecash watcher). */
+/** First matching handler wins; anything unmatched goes to `fallback` (the ecash receiver). */
 export function createIncomingRouter(
   handlers: readonly IncomingMessageHandler[],
   fallback: (msg: UnwrappedMessage) => Promise<void>,

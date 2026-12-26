@@ -147,7 +147,7 @@ export function createLifecycle(deps: {
   };
 
   // Cross-tab sweep resume wiring: a tab that stopped at pending-0 must not miss a
-  // transfer created in another tab. The watcher path (incoming:received) bypasses
+  // transfer created in another tab. The receiver path (incoming:received) bypasses
   // TLS, so its local ensure is wired here too.
   let transferSweepWiringStop: (() => void) | null = null;
   const wireTransferSweepSignals = () => {
@@ -211,7 +211,7 @@ export function createLifecycle(deps: {
 
     // Hydrate the review queue at boot: restore the previous session's unresolved
     // reviews into the Zustand mirror so the confirmation modal reappears. store
-    // enqueue is idempotent on externalId, so overlap with watcher re-receipt is harmless.
+    // enqueue is idempotent on externalId, so overlap with receiver re-receipt is harmless.
     incomingReviewQueue
       .listAll()
       .then((reviews) => {
@@ -278,7 +278,7 @@ export function createLifecycle(deps: {
     await enableCashuWatchers();
     if (disposed) return;
 
-    // Start the Nostr incoming watcher (once, after app unlock)
+    // Start the incoming subscription (once, after app unlock)
     getIncomingSubscription().start(derivePublicKey(nostrPrivateKeyHex));
 
     // Guard on paused: activate awaits above, so it may already be backgrounded.
@@ -382,7 +382,7 @@ export function createLifecycle(deps: {
       ?.resume()
       .catch((e) => console.warn("[Resume] payout watcher failed:", e));
 
-    // Restart the Nostr incoming watcher (the key may have changed)
+    // Restart the incoming subscription (the key may have changed)
     getIncomingSubscription().stop();
     getIncomingSubscription().start(derivePublicKey(nostrPrivateKeyHex));
   };

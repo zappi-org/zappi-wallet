@@ -9,10 +9,10 @@ export interface GiftWrapSettlementBridgeDeps {
 }
 
 /**
- * GiftWrapSettlementBridge — NostrIncomingWatcher가 발견한 giftwrap을
+ * GiftWrapSettlementBridge — EcashTokenReceiver가 발견한 giftwrap을
  * TransferLifecycleService가 자동 redeem 하도록 연결.
  *
- * Trust check / review queue는 NostrIncomingWatcher에서 처리됨.
+ * Trust check / review queue는 EcashTokenReceiver에서 처리됨.
  * 이 bridge는 redeem 성공 시 POS delivery ACK를 담당.
  */
 export function connectGiftWrapSettlementBridge(
