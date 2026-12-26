@@ -1,7 +1,7 @@
 /**
  * Incoming gift-wrap subscription — one relay subscription, many handlers.
  *
- * The subscription used to live inside NostrIncomingWatcher, which only
+ * The subscription used to live inside EcashTokenReceiver, which only
  * understands ecash tokens and discards (marks skipped) everything else. Owning
  * it here lets other message kinds get their own small handler instead of
  * widening the watcher's nine dependencies.

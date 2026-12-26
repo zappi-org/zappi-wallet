@@ -1,5 +1,5 @@
 /**
- * NostrIncomingWatcher — adapter layer.
+ * EcashTokenReceiver — adapter layer.
  *
  * NIP-17 gift wrap receive → decrypt/verify → create PendingTransfer → persist to store.
  * The relay subscription lives in composition/incoming-subscription.ts; this class only
@@ -26,7 +26,7 @@ import {
   type GiftWrapTokenCandidate,
 } from '@/core/domain/gift-wrap-token'
 
-export class NostrIncomingWatcher {
+export class EcashTokenReceiver {
   constructor(
     private readonly transferStore: PendingTransferStore,
     private readonly eventBus: EventBus,
@@ -63,14 +63,14 @@ export class NostrIncomingWatcher {
 
     // 1. Skip if RecoveryService already processed this eventId (prevents recovery-sync duplicates).
     if (await this.recoveryStore.isProcessed(msg.eventId)) {
-      console.log('[NostrIncomingWatcher] Already recovered:', msg.eventId.substring(0, 8))
+      console.log('[EcashTokenReceiver] Already recovered:', msg.eventId.substring(0, 8))
       incrementNetCounter('giftwrap_events_deduped')
       return
     }
 
     // 2. Skip if GiftWrapWatcher/IncomingPaymentService already processed this eventId.
     if (await this.processedStore.exists(msg.eventId)) {
-      console.log('[NostrIncomingWatcher] Already processed:', msg.eventId.substring(0, 8))
+      console.log('[EcashTokenReceiver] Already processed:', msg.eventId.substring(0, 8))
       incrementNetCounter('giftwrap_events_deduped')
       return
     }
@@ -78,7 +78,7 @@ export class NostrIncomingWatcher {
     // 3. Skip duplicate TLS PendingTransfers.
     const existing = await this.transferStore.listByTxId(msg.eventId)
     if (existing.length > 0) {
-      console.log('[NostrIncomingWatcher] Already in transfers:', msg.eventId.substring(0, 8))
+      console.log('[EcashTokenReceiver] Already in transfers:', msg.eventId.substring(0, 8))
       incrementNetCounter('giftwrap_events_deduped')
       return
     }
@@ -101,7 +101,7 @@ export class NostrIncomingWatcher {
     })
     if (!candidate) {
       // Not ours to understand: record it as seen, not processed, so a future handler can still take it.
-      console.log('[NostrIncomingWatcher] Not a token payload, seen:', msg.eventId.substring(0, 8))
+      console.log('[EcashTokenReceiver] Not a token payload, seen:', msg.eventId.substring(0, 8))
       await markProcessed('seen')
       return
     }
@@ -118,7 +118,7 @@ export class NostrIncomingWatcher {
       info = this.tokenCodec.inspectCashuToken(parsed.token)
     } catch (error) {
       // Undecodable token — a permanent defect, so mark it terminal (retry is pointless).
-      console.warn('[NostrIncomingWatcher] Failed to inspect token:', error)
+      console.warn('[EcashTokenReceiver] Failed to inspect token:', error)
       await markProcessed('skipped')
       return
     }
@@ -211,7 +211,7 @@ export class NostrIncomingWatcher {
         memo: candidate.memo,
       }
     } catch (err) {
-      console.warn('[NostrIncomingWatcher] Failed to encode Cashu JSON token:', err)
+      console.warn('[EcashTokenReceiver] Failed to encode Cashu JSON token:', err)
       return null
     }
   }
