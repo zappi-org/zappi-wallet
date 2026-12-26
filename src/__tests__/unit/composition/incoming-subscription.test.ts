@@ -3,7 +3,11 @@ import type { UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
 import {
   createIncomingRouter,
   createIncomingSubscription,
+  createSeenFallback,
 } from '@/composition/incoming-subscription'
+import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
+
+vi.mock('@/adapters/telemetry/net-counters', () => ({ incrementNetCounter: vi.fn() }))
 
 const msg = (content: string): UnwrappedMessage => ({ eventId: 'e1', content, sender: 's' })
 
@@ -86,5 +90,49 @@ describe('createIncomingSubscription', () => {
     await expect(onMessage(msg('plain'))).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
+  })
+})
+
+describe('createSeenFallback', () => {
+  const store = (existing: { result: string } | null) => ({
+    findById: vi.fn().mockResolvedValue(existing),
+    save: vi.fn().mockResolvedValue(undefined),
+  })
+
+  it('records an unrecognised message as seen', async () => {
+    const s = store(null)
+    await createSeenFallback(s as never)(msg('x'))
+    expect(s.save).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'e1', result: 'seen' }))
+  })
+
+  it('re-records a message that is already seen', async () => {
+    const s = store({ result: 'seen' })
+    await createSeenFallback(s as never)(msg('x'))
+    expect(s.save).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['success', 'skipped', 'pending', 'failed'])('never overwrites an existing %s result', async (result) => {
+    const s = store({ result })
+    await createSeenFallback(s as never)(msg('x'))
+    expect(s.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('router with an ecash handler and the seen fallback', () => {
+  it('counts every live message as received, whichever handler takes it', async () => {
+    vi.mocked(incrementNetCounter).mockClear()
+    const route = createIncomingRouter(
+      [{ matches: (m) => m.content === 'cashuA', handle: vi.fn().mockResolvedValue(undefined) }],
+      vi.fn().mockResolvedValue(undefined),
+    )
+    const gateway = { subscribeGiftWraps: vi.fn().mockReturnValue(vi.fn()) }
+    createIncomingSubscription({ gateway, route, getPersistentRelays: () => [] }).start('pk')
+    const onMessage = gateway.subscribeGiftWraps.mock.calls[0][1]
+
+    await onMessage(msg('cashuA'))
+    await onMessage(msg('anchor'))
+
+    expect(incrementNetCounter).toHaveBeenCalledTimes(2)
+    expect(incrementNetCounter).toHaveBeenCalledWith('giftwrap_events_received')
   })
 })

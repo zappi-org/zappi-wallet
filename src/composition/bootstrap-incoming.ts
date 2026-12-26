@@ -15,7 +15,11 @@ import { RecoveryStoreAdapter } from "@/adapters/storage/recovery-store.adapter"
 import { EcashTokenReceiver } from "@/adapters/nostr/ecash-token-receiver";
 
 // ─── Composition Roots ───
-import { createIncomingRouter, createIncomingSubscription } from "./incoming-subscription";
+import {
+  createIncomingRouter,
+  createIncomingSubscription,
+  createSeenFallback,
+} from "./incoming-subscription";
 import { createRecoveryService } from "./recovery";
 import { createPendingItemsService } from "./pending-items";
 import { IncomingPaymentService } from "@/core/services/incoming-payment.service";
@@ -86,7 +90,15 @@ export function assembleIncomingPipeline(deps: {
   // One subscription; handlers for other message kinds register here as they are added.
   const incomingSubscription = createIncomingSubscription({
     gateway: nostrGateway,
-    route: createIncomingRouter([], (msg) => ecashTokenReceiver.handleMessage(msg)),
+    route: createIncomingRouter(
+      [
+        {
+          matches: (msg) => ecashTokenReceiver.matches(msg),
+          handle: (msg) => ecashTokenReceiver.handleMessage(msg),
+        },
+      ],
+      createSeenFallback(processedStore),
+    ),
     // Persistent relay set for the all-EOSE check (no connection snapshot)
     getPersistentRelays: () => useAppStore.getState().settings.relays,
   });
