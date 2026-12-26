@@ -8,6 +8,7 @@ import { EcashTokenReceiver } from '@/adapters/nostr/ecash-token-receiver'
 import {
   createIncomingRouter,
   createIncomingSubscription,
+  createSeenFallback,
   type IncomingSubscription,
 } from '@/composition/incoming-subscription'
 import { createEventBus, type EventBus } from '@/core/events/event-bus'
@@ -108,7 +109,10 @@ describe('EcashTokenReceiver', () => {
     )
     incoming = createIncomingSubscription({
       gateway: mockGateway,
-      route: createIncomingRouter([], (m) => watcher.handleMessage(m)),
+      route: createIncomingRouter(
+        [{ matches: (m) => watcher.matches(m), handle: (m) => watcher.handleMessage(m) }],
+        createSeenFallback(mockProcessedStore),
+      ),
       getPersistentRelays: () => ['wss://persistent.test'],
     })
   })
@@ -249,6 +253,11 @@ describe('EcashTokenReceiver', () => {
 
     const transfers = await store.listByTxId('event-789')
     expect(transfers).toHaveLength(0)
+  })
+
+  it('matches ecash tokens and nothing else', () => {
+    expect(watcher.matches({ eventId: 'e', content: 'cashuAeyJt...', sender: 's' })).toBe(true)
+    expect(watcher.matches({ eventId: 'e', content: 'just some text', sender: 's' })).toBe(false)
   })
 
   it('records an unrecognised payload as seen, not skipped, so a later handler can take it', async () => {

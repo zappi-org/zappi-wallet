@@ -1,14 +1,15 @@
 /**
  * Incoming gift-wrap subscription — one relay subscription, many handlers.
  *
- * The subscription used to live inside EcashTokenReceiver, which only
- * understands ecash tokens and discards (marks skipped) everything else. Owning
- * it here lets other message kinds get their own small handler instead of
- * widening the watcher's nine dependencies.
+ * The subscription used to live inside EcashTokenReceiver, which only understands ecash tokens.
+ * Owning it here lets other message kinds get their own small handler. The router decides who
+ * handles a message; a message nobody recognises goes to the fallback, which records it as seen.
  */
 
 import type { NostrGateway, UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
+import type { ProcessedStore } from '@/core/ports/driven/processed-store.port'
 import { giftwrapCursorKey } from '@/core/domain/giftwrap-cursor'
+import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
 
 /**
  * Handlers must be idempotent: the cursor window and relay overlap redeliver the same event, and
@@ -37,6 +38,22 @@ export function createIncomingRouter(
   }
 }
 
+/**
+ * Fallback for a message no handler recognised: record it as `seen` (not processed, so a handler
+ * added later can still take it). Never overwrites an existing real result — the store is a
+ * put-by-id table, so a blind write would downgrade success/skipped/pending/failed to seen.
+ */
+export function createSeenFallback(
+  store: Pick<ProcessedStore, 'findById' | 'save'>,
+): (msg: UnwrappedMessage) => Promise<void> {
+  return async (msg) => {
+    const existing = await store.findById(msg.eventId)
+    if (existing && existing.result !== 'seen') return
+    console.log('[IncomingSubscription] Unrecognised message, seen:', msg.eventId.substring(0, 8))
+    await store.save({ externalId: msg.eventId, processedAt: Date.now(), result: 'seen' })
+  }
+}
+
 export function createIncomingSubscription(deps: {
   gateway: Pick<NostrGateway, 'subscribeGiftWraps'>
   route: (msg: UnwrappedMessage) => Promise<void>
@@ -62,6 +79,9 @@ export function createIncomingSubscription(deps: {
           },
         },
         async (msg) => {
+          // Instrumentation: deduped-to-received measures replay waste for every live message,
+          // whichever handler ends up taking it.
+          incrementNetCounter('giftwrap_events_received')
           await deps.route(msg).catch((err) => {
             console.warn('[IncomingSubscription] Failed to process giftwrap:', err)
           })

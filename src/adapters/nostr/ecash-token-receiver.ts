@@ -42,11 +42,12 @@ export class EcashTokenReceiver {
   // checks below all race, so a same-event message must wait its turn out.
   private readonly inflightEventIds = new Set<string>()
 
-  async handleMessage(msg: UnwrappedMessage): Promise<void> {
-    // Instrumentation: the deduped-to-received ratio measures replay waste — the basis for
-    // comparing before and after the cursor rollout.
-    incrementNetCounter('giftwrap_events_received')
+  /** True when the message is an ecash token (any supported format). The router uses this to pick us. */
+  matches(msg: UnwrappedMessage): boolean {
+    return parseGiftWrapTokenContent(msg.content, msg.eventId) !== null
+  }
 
+  async handleMessage(msg: UnwrappedMessage): Promise<void> {
     if (this.inflightEventIds.has(msg.eventId)) {
       incrementNetCounter('giftwrap_events_deduped')
       return
@@ -88,7 +89,7 @@ export class EcashTokenReceiver {
     // crash between the mark and the enqueue makes replay hit dedup and the token is lost forever.
     // The wider watcher↔recovery concurrency window from deferred marking is accepted — enqueue is
     // PK-idempotent, and the transfer path is kept just as narrow by marking right before the branch.
-    const markProcessed = (result: 'pending' | 'skipped' | 'seen') =>
+    const markProcessed = (result: 'pending' | 'skipped') =>
       this.processedStore.save({
         externalId: msg.eventId,
         processedAt: Date.now(),
@@ -99,12 +100,8 @@ export class EcashTokenReceiver {
     const candidate = parseGiftWrapTokenContent(msg.content, msg.eventId, {
       pendingRequestId: this.getPendingRequestId(),
     })
-    if (!candidate) {
-      // Not ours to understand: record it as seen, not processed, so a future handler can still take it.
-      console.log('[EcashTokenReceiver] Not a token payload, seen:', msg.eventId.substring(0, 8))
-      await markProcessed('seen')
-      return
-    }
+    // The router only sends us messages that `matches`; anything else is recorded as seen by its fallback.
+    if (!candidate) return
 
     const parsed = this.materializeCandidate(candidate)
     if (!parsed) {
