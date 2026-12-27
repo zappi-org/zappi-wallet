@@ -486,7 +486,7 @@ export class NostrGatewayAdapter implements NostrGateway {
   private unwrapAll(events: NostrEvent[]): UnwrappedMessage[] {
     const messages: UnwrappedMessage[] = []
     for (const event of events) {
-      // Catch-up path instrumentation — the live subscription path is counted by the receiver
+      // Catch-up path instrumentation — the live subscription path is counted by IncomingSubscription
       incrementNetCounter('giftwrap_events_received')
       try {
         const unwrapped = unwrapEvent(event, this.config.privateKeyHex)
