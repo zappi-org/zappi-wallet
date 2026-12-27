@@ -87,18 +87,20 @@ export function assembleIncomingPipeline(deps: {
     () => useAppStore.getState().pendingEcashRequestId
   );
 
-  // One subscription; handlers for other message kinds register here as they are added.
+  // One router for live and recovery messages; handlers for other message kinds register here.
+  const route = createIncomingRouter(
+    [
+      {
+        matches: (msg) => ecashTokenReceiver.matches(msg),
+        handle: (msg) => ecashTokenReceiver.handleMessage(msg),
+      },
+    ],
+    createSeenFallback(processedStore),
+  );
+
   const incomingSubscription = createIncomingSubscription({
     gateway: nostrGateway,
-    route: createIncomingRouter(
-      [
-        {
-          matches: (msg) => ecashTokenReceiver.matches(msg),
-          handle: (msg) => ecashTokenReceiver.handleMessage(msg),
-        },
-      ],
-      createSeenFallback(processedStore),
-    ),
+    route,
     // Persistent relay set for the all-EOSE check (no connection snapshot)
     getPersistentRelays: () => useAppStore.getState().settings.relays,
   });
@@ -112,7 +114,8 @@ export function assembleIncomingPipeline(deps: {
     recoveryStoreAdapter,
     processedStore,
     txRepo,
-    giftwrapCursorStore
+    giftwrapCursorStore,
+    { route }
   );
   const incomingPayment = new IncomingPaymentService(
     payment,

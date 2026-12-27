@@ -13,8 +13,8 @@ import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
 
 /**
  * Handlers must be idempotent: the cursor window and relay overlap redeliver the same event, and
- * `seen` events (unrecognised) are offered again on every live replay. Recovery sync does not
- * route through here yet, so a handler added later must also be wired into it.
+ * `seen` events (unrecognised) are offered again on every live replay. Recovery sync routes the
+ * messages it cannot parse as a token through here too, and re-reads its window on every sync.
  */
 export interface IncomingMessageHandler {
   matches(msg: UnwrappedMessage): boolean

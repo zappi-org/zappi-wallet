@@ -18,6 +18,7 @@ import type { ReceiveRequestUseCase } from '@/core/ports/driving/receive-request
 import type { TrustedMintProvider } from '@/core/ports/driven/trusted-mint-provider.port'
 import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-queue.port'
 import type { GiftwrapCursorStore } from '@/core/ports/driven/giftwrap-cursor-store.port'
+import type { IncomingMessageSink } from '@/core/ports/driven/incoming-message-sink.port'
 
 export function createRecoveryService(
   nostrGateway: NostrGateway,
@@ -29,6 +30,7 @@ export function createRecoveryService(
   processedStore?: ProcessedStore,
   txRepo?: TransactionRepository,
   cursorStore?: GiftwrapCursorStore,
+  incomingSink?: IncomingMessageSink,
 ): RecoveryUseCase {
   return new RecoveryService(
     nostrGateway,
@@ -43,5 +45,6 @@ export function createRecoveryService(
     processedStore,
     txRepo,
     cursorStore,
+    incomingSink,
   )
 }
