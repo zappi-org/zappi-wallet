@@ -43,6 +43,8 @@ jobs:
       - uses: oven-sh/setup-bun@v1
         with:
           bun-version: 1.4.4
+          # bun.sh downloads were returning 502; the GitHub release asset is the same build.
+          bun-download-url: https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
 
       - run: bun install --frozen-lockfile
       - run: bun run test:run
