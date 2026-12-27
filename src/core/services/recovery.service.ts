@@ -16,6 +16,7 @@ import type { ReceiveRequestUseCase } from '@/core/ports/driving/receive-request
 import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import type { TransactionRepository } from '@/core/ports/driven/transaction.repository.port'
 import type { GiftwrapCursorStore } from '@/core/ports/driven/giftwrap-cursor-store.port'
+import type { IncomingMessageSink } from '@/core/ports/driven/incoming-message-sink.port'
 import {
   giftwrapCursorKey,
   shouldDeepResync,
@@ -77,6 +78,8 @@ export class RecoveryService implements RecoveryUseCase {
     private readonly txRepo?: TransactionRepository,
     /** since-cursor store. When not injected, deep-resync is a no-op. */
     private readonly cursorStore?: GiftwrapCursorStore,
+    /** Receives messages recovery cannot parse as a token. Without it they are recorded as seen. */
+    private readonly incomingSink?: IncomingMessageSink,
   ) {}
 
   // ─── syncAll (orchestration) ───
@@ -303,6 +306,17 @@ export class RecoveryService implements RecoveryUseCase {
           const candidate = parseGiftWrapTokenContent(msg.content, msg.eventId)
           const restoreRequestId = candidate?.requestId
           const directToken = candidate ? this.materializeCandidate(candidate) : null
+
+          if (!candidate && this.incomingSink) {
+            // Not ecash: let the handlers (or the router's seen fallback) decide. A throwing handler
+            // must not mark the event failed — failed counts as processed and it would never return.
+            try {
+              await this.incomingSink.route(msg)
+            } catch (error) {
+              result.errors.push(`Failed to route event ${msg.eventId}: ${error}`)
+            }
+            continue
+          }
 
           if (!directToken) {
             // No candidate = nobody understood it yet (seen); a candidate that will not
