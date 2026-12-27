@@ -1,9 +1,9 @@
 /**
  * Bootstrap fragment — incoming pipeline assembly (verbatim move from bootstrap.ts).
  *
- * Shared dedup store, Nostr incoming watcher, and the recovery/incomingPayment/
+ * Shared dedup store, ecash token receiver, and the recovery/incomingPayment/
  * pendingItems services. recoveryStoreAdapter is created and shared inside this
- * fragment because recovery and the watcher must see the same instance.
+ * fragment because recovery and the receiver must see the same instance.
  */
 
 // ─── Store (composition root only) ───
@@ -11,8 +11,8 @@ import { useAppStore } from "@/store";
 
 import { RecoveryStoreAdapter } from "@/adapters/storage/recovery-store.adapter";
 
-// ─── Nostr Watcher (Adapter Layer) ───
-import { NostrIncomingWatcher } from "@/adapters/nostr/nostr-incoming-watcher";
+// ─── Ecash Token Receiver (Adapter Layer) ───
+import { EcashTokenReceiver } from "@/adapters/nostr/ecash-token-receiver";
 
 // ─── Composition Roots ───
 import { createIncomingRouter, createIncomingSubscription } from "./incoming-subscription";
@@ -68,11 +68,11 @@ export function assembleIncomingPipeline(deps: {
     modules,
   } = deps;
 
-  // Shared dedup store (recovery + watcher watch the same store to avoid double processing)
+  // Shared dedup store (recovery + receiver share the same store to avoid double processing)
   const recoveryStoreAdapter = new RecoveryStoreAdapter();
 
-  // Nostr Incoming Watcher (Adapter Layer — discovery only; TLS owns management)
-  const nostrIncomingWatcher = new NostrIncomingWatcher(
+  // Ecash Token Receiver (Adapter Layer — discovery only; TLS owns management)
+  const ecashTokenReceiver = new EcashTokenReceiver(
     pendingTransferStore,
     eventBus,
     processedStore,
@@ -86,7 +86,7 @@ export function assembleIncomingPipeline(deps: {
   // One subscription; handlers for other message kinds register here as they are added.
   const incomingSubscription = createIncomingSubscription({
     gateway: nostrGateway,
-    route: createIncomingRouter([], (msg) => nostrIncomingWatcher.handleMessage(msg)),
+    route: createIncomingRouter([], (msg) => ecashTokenReceiver.handleMessage(msg)),
     // Persistent relay set for the all-EOSE check (no connection snapshot)
     getPersistentRelays: () => useAppStore.getState().settings.relays,
   });

@@ -4,7 +4,7 @@
  *
  * Owns: persistent/session/scoped registries, sub attach guarantee, reconnect,
  * EOSE catch-up, onWake.
- * Does not own: gift wrap interpretation (watcher), cursor semantics (gateway
+ * Does not own: gift wrap interpretation (receiver), cursor semantics (gateway
  * computes via domain functions), anchor/transaction creation.
  *
  * Faults fixed vs the old path:

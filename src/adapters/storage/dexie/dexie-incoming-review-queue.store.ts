@@ -7,7 +7,7 @@ import { getDatabase, type IncomingReviewRecord } from './schema'
 /**
  * Dexie-backed incoming review queue.
  *
- * The old in-memory (Zustand) queue lost reviews on refresh/crash — if the watcher
+ * The old in-memory (Zustand) queue lost reviews on refresh/crash — if the receiver
  * had already marked 'pending' in processedStore, replay would be deduped and the
  * token lost permanently. This adapter treats IndexedDB as the source of truth and
  * demotes Zustand to a UI mirror (notify callbacks). Durable once enqueue/remove resolves.

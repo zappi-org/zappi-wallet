@@ -20,7 +20,7 @@ describe('createIncomingRouter', () => {
     expect(fallback).not.toHaveBeenCalled()
   })
 
-  it('sends everything unmatched to the fallback (the ecash watcher)', async () => {
+  it('sends everything unmatched to the fallback (the ecash receiver)', async () => {
     const fallback = vi.fn().mockResolvedValue(undefined)
     const route = createIncomingRouter([{ matches: () => false, handle: vi.fn() }], fallback)
     await route(msg('cashuA...'))

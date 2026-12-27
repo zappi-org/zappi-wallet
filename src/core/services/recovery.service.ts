@@ -346,7 +346,7 @@ export class RecoveryService implements RecoveryUseCase {
             continue
           }
 
-          // Shrink the concurrency window with the watcher: mark just before the receive attempt.
+          // Shrink the concurrency window with the receiver: mark just before the receive attempt.
           if (this.processedStore) {
             await this.processedStore.save({
               externalId: msg.eventId,

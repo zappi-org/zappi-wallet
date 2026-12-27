@@ -4,7 +4,7 @@ import type { PendingIncomingReview } from '@/core/types'
  * Review queue for incoming payments from untrusted mints.
  *
  * Persistence contract: enqueue resolves only after durable storage completes — the
- * caller (watcher/recovery) must mark processed **after** enqueue succeeds so no token
+ * caller (receiver/recovery) must mark processed **after** enqueue succeeds so no token
  * is lost across a crash. externalId is the PK, so duplicate enqueues are idempotent.
  */
 export interface IncomingReviewQueue {
