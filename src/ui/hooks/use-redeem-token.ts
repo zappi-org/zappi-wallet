@@ -128,7 +128,7 @@ export function useRedeemToken(
       const submittedTransfer = transitionPhase(pendingTransfer, 'submitted', now)
 
       await serviceRegistry.transferLifecycle.registerTransfer(submittedTransfer)
-      await serviceRegistry.transferLifecycle.processIncomingTransfer(transferId)
+      await serviceRegistry.transferLifecycle.processIncomingTransfer(transferId, { autoRetry: false })
 
       const result = await waitForTransfer(serviceRegistry, transferId)
 

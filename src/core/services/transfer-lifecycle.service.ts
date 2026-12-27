@@ -7,6 +7,9 @@
 
 import type { PendingTransfer, TransferPhase } from '@/core/domain/pending-transfer'
 import { isTerminal, isExpired, canReclaim, canComplete, transitionPhase } from '@/core/domain/pending-transfer'
+import { RETRY } from '@/core/constants'
+import { BaseError } from '@/core/errors/base'
+import { TokenSpentError } from '@/core/errors/cashu'
 import { AdapterNotFoundError } from '@/core/errors/payment.errors'
 import { TransferStateError } from '@/core/errors/transfer'
 import type { EventBus } from '@/core/events/event-bus'
@@ -23,6 +26,9 @@ import type { OperationMap } from '@/core/ports/driven/operation-map.port'
  * second TAB's sweep can still fail this tab's live transfer.
  */
 const liveOutgoingTransferIds = new Set<string>()
+
+/** Incoming redeems running right now, so a sweep retry never overlaps a live try. */
+const redeemingIncomingIds = new Set<string>()
 
 /** Stuck threshold — one remote check once this long has passed since the last transition. */
 const STUCK_THRESHOLD_MS = 120_000
@@ -177,6 +183,29 @@ export class TransferLifecycleService {
     const operator = this.findOperator(transfer)
     if (!operator) return
 
+    // A redeem that failed retryably (or was cut off by a crash) waits in submitted.
+    if (
+      transfer.direction === 'incoming' &&
+      transfer.phase === 'submitted' &&
+      operator.processIncoming &&
+      !isExpired(transfer)
+    ) {
+      // Catch-up runs right after start race Coco's own receive recovery: leave them be.
+      if (!countStuck) return
+      if ((transfer.attempts ?? 0) >= RETRY.MAX_ATTEMPTS) {
+        await this.applyPhaseTransition(transfer, 'failed')
+        return
+      }
+      const backoff = Math.min(
+        RETRY.INITIAL_DELAY * RETRY.BACKOFF_MULTIPLIER ** Math.max((transfer.attempts ?? 1) - 1, 0),
+        RETRY.MAX_DELAY,
+      )
+      if (now - transfer.updatedAt >= backoff) {
+        await this.processIncomingTransfer(transfer.id).catch(() => {}) // logged inside
+      }
+      return
+    }
+
     // Pass 1: local judgment (no network) — reclaims local remnants that missed a
     // push. Locally-visible transitions aren't counted (no remote check needed).
     if (operator.pollLocal) {
@@ -300,7 +329,14 @@ export class TransferLifecycleService {
     return transfer
   }
 
-  async processIncomingTransfer(transferId: string): Promise<void> {
+  /**
+   * `autoRetry: false` is for a redeem the user is watching: it reports the failure
+   * and ends, so nothing keeps retrying behind a screen that already said "failed".
+   */
+  async processIncomingTransfer(
+    transferId: string,
+    opts: { autoRetry?: boolean } = {},
+  ): Promise<void> {
     const transfer = await this.transferStore.get(transferId)
     if (!transfer || transfer.direction !== 'incoming') {
       return
@@ -316,8 +352,15 @@ export class TransferLifecycleService {
       return
     }
 
+    if (redeemingIncomingIds.has(transferId)) return
+    redeemingIncomingIds.add(transferId)
+
+    // Saved before the redeem: a crash mid-redeem leaves attempts >= 1, so a later
+    // TOKEN_SPENT is known to be ambiguous (we may have received it).
+    const attempt = { ...transfer, attempts: (transfer.attempts ?? 0) + 1 }
     try {
-      const processed = await operator.processIncoming(transfer)
+      await this.transferStore.update(attempt.id, attempt)
+      const processed = await operator.processIncoming(attempt)
       await this.transferStore.update(processed.id, processed)
 
       this.eventBus.emit({
@@ -330,15 +373,38 @@ export class TransferLifecycleService {
       }
     } catch (error) {
       console.error('[TLS] processIncomingTransfer error:', error)
-      const failed = transitionPhase(transfer, 'failed', Date.now())
+      // Another tab may have settled it while we were redeeming: never overwrite that.
+      const latest = await this.transferStore.get(attempt.id)
+      if (latest && isTerminal(latest.phase)) throw error
+
+      // Only the stuck sweep retries; in 30s polling mode nothing would pick it up.
+      const retryable =
+        this.sweepActive &&
+        opts.autoRetry !== false &&
+        error instanceof BaseError &&
+        error.isRetryable &&
+        attempt.attempts < RETRY.MAX_ATTEMPTS
+      if (retryable) {
+        // Stays active (submitted) so the stuck sweep retries it with backoff.
+        await this.transferStore.update(attempt.id, transitionPhase(attempt, 'submitted', Date.now()))
+        throw error
+      }
+
+      const failed = transitionPhase(attempt, 'failed', Date.now())
       await this.transferStore.update(failed.id, failed)
 
+      const maybeReceived = error instanceof TokenSpentError && attempt.attempts > 1
       this.eventBus.emit({
         type: 'transfer:failed',
-        payload: { transfer: failed, reason: String(error) },
+        payload: {
+          transfer: failed,
+          reason: maybeReceived ? `maybe-already-received: ${String(error)}` : String(error),
+        },
       })
 
       throw error
+    } finally {
+      redeemingIncomingIds.delete(transferId)
     }
   }
 

@@ -34,6 +34,9 @@ export interface PendingTransfer {
   readonly updatedAt: number
 
   readonly amount?: number
+
+  /** Incoming redeem tries, written before each try so a crash mid-redeem still counts. */
+  readonly attempts?: number
 }
 
 export function createPendingTransfer(params: {
