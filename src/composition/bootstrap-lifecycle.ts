@@ -5,7 +5,7 @@
  * declares internal mutable state (function-scoped, so it's fresh per bootstrap
  * generation).
  *
- * Forward references (mintHealth/reclaim/nostrIncomingWatcher, built later) are
+ * Forward references (mintHealth/reclaim/incomingSubscription, built later) are
  * passed as lazy getters and dereferenced at call time — avoiding TDZ issues and
  * implicit module state.
  */
@@ -35,7 +35,7 @@ import { useAppStore } from "@/store";
 import type { EventBus } from "@/core/events/event-bus";
 import type { KillSwitches } from "@/core/utils/kill-switch";
 import type { NostrGatewayAdapter } from "@/adapters/nostr/nostr-gateway";
-import type { NostrIncomingWatcher } from "@/adapters/nostr/nostr-incoming-watcher";
+import type { IncomingSubscription } from "./incoming-subscription";
 import type { createNpubcashQuoteWatcher } from "./npubcash-quote-watcher";
 import type { DexieOperationMap } from "@/adapters/storage/dexie/dexie-operation-map";
 import type { DexieTransactionRepository } from "@/adapters/storage/dexie/dexie-transaction.repository";
@@ -60,7 +60,7 @@ export function createLifecycle(deps: {
   /** Forward reference — dereferenced at call time */
   getMintHealth: () => MintHealthFacadeService;
   getReclaim: () => ReclaimService;
-  getNostrIncomingWatcher: () => NostrIncomingWatcher;
+  getIncomingSubscription: () => IncomingSubscription;
   getNpubcashWatcher: () => NpubcashQuoteWatcher;
   getPushNotifications: () => WebPushAdapter;
   getSwapOutWatcher: () => SwapOutWatcher | null;
@@ -76,7 +76,7 @@ export function createLifecycle(deps: {
     transferLifecycle,
     getMintHealth,
     getReclaim,
-    getNostrIncomingWatcher,
+    getIncomingSubscription,
     getNpubcashWatcher,
     getPushNotifications,
     getSwapOutWatcher,
@@ -279,7 +279,7 @@ export function createLifecycle(deps: {
     if (disposed) return;
 
     // Start the Nostr incoming watcher (once, after app unlock)
-    getNostrIncomingWatcher().start(derivePublicKey(nostrPrivateKeyHex));
+    getIncomingSubscription().start(derivePublicKey(nostrPrivateKeyHex));
 
     // Guard on paused: activate awaits above, so it may already be backgrounded.
     if (!paused) {
@@ -383,8 +383,8 @@ export function createLifecycle(deps: {
       .catch((e) => console.warn("[Resume] payout watcher failed:", e));
 
     // Restart the Nostr incoming watcher (the key may have changed)
-    getNostrIncomingWatcher().stop();
-    getNostrIncomingWatcher().start(derivePublicKey(nostrPrivateKeyHex));
+    getIncomingSubscription().stop();
+    getIncomingSubscription().start(derivePublicKey(nostrPrivateKeyHex));
   };
 
   const onPause = async () => {
@@ -427,7 +427,7 @@ export function createLifecycle(deps: {
     if (transferSweepWiringStop) {
       transferSweepWiringStop();
     }
-    getNostrIncomingWatcher().stop();
+    getIncomingSubscription().stop();
     getNpubcashWatcher().stop();
     getSwapOutWatcher?.()?.stop();
     void nostrGateway.disconnect();

@@ -23,7 +23,7 @@ function harness() {
   const gateway = { disconnect: vi.fn().mockResolvedValue(undefined) }
   const lifecycle = createLifecycle({
     nostrPrivateKeyHex: '1'.repeat(64), killSwitches: {},
-    getNpubcashWatcher: () => watcher, getNostrIncomingWatcher: () => incoming,
+    getNpubcashWatcher: () => watcher, getIncomingSubscription: () => incoming,
     transferLifecycle: transfers, nostrGateway: gateway,
   } as unknown as Parameters<typeof createLifecycle>[0])
   return { lifecycle, watcher, incoming, transfers }

@@ -52,7 +52,7 @@ function harness() {
     txRepo: {},
     incomingReviewQueue: { listAll: vi.fn().mockResolvedValue([]) },
     getNpubcashWatcher: () => watcher,
-    getNostrIncomingWatcher: () => incoming,
+    getIncomingSubscription: () => incoming,
     getReclaim: () => ({}),
     getMintHealth: () => ({ checkAllMints: vi.fn() }),
     transferLifecycle: transfers,
