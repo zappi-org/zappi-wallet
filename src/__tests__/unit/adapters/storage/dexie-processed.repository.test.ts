@@ -37,4 +37,13 @@ describe('DexieProcessedRepository', () => {
     await expect(repo.exists('event-skipped')).resolves.toBe(true)
     await expect(repo.existsByTxId('tx-skipped')).resolves.toBe(true)
   })
+
+  it('does not treat a seen record as processed, so a later handler can take it', async () => {
+    const repo = new DexieProcessedRepository()
+    await repo.save({ externalId: 'event-seen', txId: 'tx-seen', processedAt: 4_000, result: 'seen' })
+
+    await expect(repo.exists('event-seen')).resolves.toBe(false)
+    await expect(repo.existsByTxId('tx-seen')).resolves.toBe(false)
+    await expect(repo.findById('event-seen')).resolves.toMatchObject({ result: 'seen' })
+  })
 })

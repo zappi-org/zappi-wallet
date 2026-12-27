@@ -251,6 +251,16 @@ describe('NostrIncomingWatcher', () => {
     expect(transfers).toHaveLength(0)
   })
 
+  it('records an unrecognised payload as seen, not skipped, so a later handler can take it', async () => {
+    incoming.start('test-pubkey')
+
+    await giftWrapHandler?.({ eventId: 'event-seen', content: 'just some text', sender: 'sender-pubkey' })
+
+    expect(mockProcessedStore.save).toHaveBeenCalledWith(
+      expect.objectContaining({ externalId: 'event-seen', result: 'seen' }),
+    )
+  })
+
   it('also receives a JSON-format token', async () => {
     incoming.start('test-pubkey')
 

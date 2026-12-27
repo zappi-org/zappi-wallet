@@ -44,7 +44,11 @@ export interface ProcessedRecord {
   externalId: string
   txId?: string
   processedAt: number
-  result: 'success' | 'failed' | 'skipped' | 'pending'
+  /**
+   * `seen` = received but no handler understood it. Unlike `skipped` (permanent defect) it does
+   * NOT count as processed, so a handler added later can still pick the event up on replay.
+   */
+  result: 'success' | 'failed' | 'skipped' | 'pending' | 'seen'
   error?: string
 }
 
