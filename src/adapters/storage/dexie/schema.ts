@@ -232,6 +232,7 @@ export interface PendingTransferRecord {
   onExpiry: string
   expiresAt?: number
   amount?: number
+  attempts?: number
   transportRef: string // JSON-serialized unknown
   createdAt: number
   updatedAt: number

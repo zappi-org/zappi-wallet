@@ -4,11 +4,13 @@
  * Verifies the full state machine with a mock Store, mock Operator, and spy EventBus.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { PendingTransfer, TransferPhase } from '@/core/domain/pending-transfer'
 import { createPendingTransfer, transitionPhase } from '@/core/domain/pending-transfer'
 import { amount } from '@/core/domain/amount'
 import { createEventBus, type EventBus } from '@/core/events/event-bus'
+import { MintConnectionError, MintError, TokenSpentError } from '@/core/errors/cashu'
+import { RETRY } from '@/core/constants'
 import { InMemoryPendingTransferStore } from '../../../helpers/transfer-lifecycle.mock-store'
 import { TransferLifecycleService } from '@/core/services/transfer-lifecycle.service'
 import type { TransferIntent, TransferOperator } from '@/core/ports/driven/transfer-operator.port'
@@ -376,6 +378,160 @@ describe('TransferLifecycleService', () => {
       await service.processIncomingTransfer('t1')
 
       expect(mockOp.processIncoming).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('processIncomingTransfer failures', () => {
+    async function seedIncoming(id: string, extra: Partial<PendingTransfer> = {}) {
+      const base = createPendingTransfer({
+        id,
+        txId: `tx-${id}`,
+        direction: 'incoming',
+        finality: 'deferred',
+        onExpiry: 'expire',
+        transportRef: { protocol: 'mock' },
+        now: Date.now(),
+      })
+      await store.create({ ...base, ...extra })
+    }
+    const failWith = (error: unknown) =>
+      makeMockOperator({ processIncoming: vi.fn().mockRejectedValue(error) })
+
+    afterEach(() => service?.stopStuckSweep())
+    // The retry only happens while the stuck sweep runs (polling mode never retries).
+    const withSweep = () => service.startStuckSweep(60_000_000)
+
+    it('keeps a retryable failure active as submitted and counts the attempt', async () => {
+      createService(new Map([['mock', failWith(new MintConnectionError('unknown'))]]))
+      await seedIncoming('r1')
+
+      withSweep()
+      await expect(service.processIncomingTransfer('r1')).rejects.toThrow()
+
+      const t = await store.get('r1')
+      expect(t?.phase).toBe('submitted')
+      expect(t?.attempts).toBe(1)
+      expect(emittedEvents.some((e) => e.type === 'transfer:failed')).toBe(false)
+    })
+
+    it('fails a temporary error right away when the caller opts out of auto retry', async () => {
+      createService(new Map([['mock', failWith(new MintConnectionError('unknown'))]]))
+      await seedIncoming('r12')
+
+      withSweep()
+      await expect(service.processIncomingTransfer('r12', { autoRetry: false })).rejects.toThrow()
+
+      expect((await store.get('r12'))?.phase).toBe('failed')
+    })
+
+    it('fails a non-retryable error right away', async () => {
+      createService(new Map([['mock', failWith(new MintError('unknown'))]]))
+      await seedIncoming('r2')
+
+      await expect(service.processIncomingTransfer('r2')).rejects.toThrow()
+
+      expect((await store.get('r2'))?.phase).toBe('failed')
+    })
+
+    it('fails once the retry limit is reached', async () => {
+      createService(new Map([['mock', failWith(new MintConnectionError('unknown'))]]))
+      await seedIncoming('r3', { phase: 'submitted', attempts: RETRY.MAX_ATTEMPTS - 1 })
+
+      withSweep()
+      await expect(service.processIncomingTransfer('r3')).rejects.toThrow()
+
+      expect((await store.get('r3'))?.phase).toBe('failed')
+    })
+
+    it('flags TOKEN_SPENT after an earlier attempt as maybe-already-received', async () => {
+      createService(new Map([['mock', failWith(new TokenSpentError('spent'))]]))
+      await seedIncoming('r4', { phase: 'submitted', attempts: 1 })
+
+      await expect(service.processIncomingTransfer('r4')).rejects.toThrow()
+
+      const failed = emittedEvents.find((e) => e.type === 'transfer:failed')
+      expect((failed?.payload as { reason: string }).reason).toContain('maybe-already-received')
+    })
+
+    it('does not flag TOKEN_SPENT on the first attempt', async () => {
+      createService(new Map([['mock', failWith(new TokenSpentError('spent'))]]))
+      await seedIncoming('r5')
+
+      await expect(service.processIncomingTransfer('r5')).rejects.toThrow()
+
+      const failed = emittedEvents.find((e) => e.type === 'transfer:failed')
+      expect((failed?.payload as { reason: string }).reason).not.toContain('maybe-already-received')
+    })
+
+    it('stuck sweep retries a waiting incoming transfer once its backoff passed', async () => {
+      const op = makeMockOperator({
+        processIncoming: vi.fn().mockImplementation((t: PendingTransfer) =>
+          Promise.resolve(transitionPhase(t, 'settled', Date.now())),
+        ),
+      })
+      createService(new Map([['mock', op]]))
+      await seedIncoming('r6', { phase: 'submitted', attempts: 1, updatedAt: Date.now() - RETRY.INITIAL_DELAY - 1000 })
+
+      await service.runStuckSweepOnce()
+
+      expect(op.processIncoming).toHaveBeenCalledTimes(1)
+      expect((await store.get('r6'))?.phase).toBe('settled')
+    })
+
+    it('does not retry in polling mode (sweep off): a temporary error fails right away', async () => {
+      createService(new Map([['mock', failWith(new MintConnectionError('unknown'))]]))
+      await seedIncoming('r8')
+
+      await expect(service.processIncomingTransfer('r8')).rejects.toThrow()
+
+      expect((await store.get('r8'))?.phase).toBe('failed')
+    })
+
+    it('never overwrites a transfer another tab already settled', async () => {
+      const op = makeMockOperator({
+        processIncoming: vi.fn().mockImplementation(async (t: PendingTransfer) => {
+          await store.update(t.id, transitionPhase(t, 'settled', Date.now()))
+          throw new TokenSpentError('spent')
+        }),
+      })
+      createService(new Map([['mock', op]]))
+      await seedIncoming('r9', { phase: 'submitted', attempts: 1 })
+
+      await expect(service.processIncomingTransfer('r9')).rejects.toThrow()
+
+      expect((await store.get('r9'))?.phase).toBe('settled')
+      expect(emittedEvents.some((e) => e.type === 'transfer:failed')).toBe(false)
+    })
+
+    it('stuck sweep fails a waiting transfer that already used all its attempts, without redeeming', async () => {
+      const op = makeMockOperator()
+      createService(new Map([['mock', op]]))
+      await seedIncoming('r10', { phase: 'submitted', attempts: RETRY.MAX_ATTEMPTS, updatedAt: Date.now() - 10 * 60_000 })
+
+      await service.runStuckSweepOnce()
+
+      expect(op.processIncoming).not.toHaveBeenCalled()
+      expect((await store.get('r10'))?.phase).toBe('failed')
+    })
+
+    it('stuck sweep does not retry on the catch-up run right after start', async () => {
+      const op = makeMockOperator()
+      createService(new Map([['mock', op]]))
+      await seedIncoming('r11', { phase: 'submitted', attempts: 1, updatedAt: Date.now() - 10 * 60_000 })
+
+      await service.runStuckSweepOnce({ countStuck: false })
+
+      expect(op.processIncoming).not.toHaveBeenCalled()
+    })
+
+    it('stuck sweep leaves a waiting incoming transfer alone before its backoff', async () => {
+      const op = makeMockOperator()
+      createService(new Map([['mock', op]]))
+      await seedIncoming('r7', { phase: 'submitted', attempts: 1, updatedAt: Date.now() - 1000 })
+
+      await service.runStuckSweepOnce()
+
+      expect(op.processIncoming).not.toHaveBeenCalled()
     })
   })
 
