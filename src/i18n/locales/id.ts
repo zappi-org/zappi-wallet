@@ -1076,7 +1076,6 @@ export default {
     copied: 'Disalin ke clipboard',
     shared: 'Dibagikan',
     copyFailed: 'Gagal menyalin',
-    ecashReceivedFromSync: '{{count}} pembayaran Ecash diterima ({{amount}})',
     lightningReceived: '{{unit}} {{amount}} pembayaran Lightning diterima',
     swapOffline: 'Tidak dapat swap saat offline',
     balanceLoadFailed: 'Gagal memuat saldo',

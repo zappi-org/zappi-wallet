@@ -19,8 +19,6 @@ export interface SyncAnchor {
  */
 export interface SyncResult {
   eventsProcessed: number
-  tokensReceived: number
-  amountReceived: number
   failedIncomings: number
   errors: string[]
   duration: number

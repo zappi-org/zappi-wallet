@@ -21,6 +21,7 @@ import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import { createPendingTransfer } from '@/core/domain/pending-transfer'
 import { toNumber } from '@/core/domain/amount'
 import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
+import type { IncomingContext } from '@/core/ports/driven/incoming-message-sink.port'
 import {
   parseGiftWrapTokenContent,
   type GiftWrapTokenCandidate,
@@ -47,20 +48,20 @@ export class EcashTokenReceiver {
     return parseGiftWrapTokenContent(msg.content, msg.eventId) !== null
   }
 
-  async handleMessage(msg: UnwrappedMessage): Promise<void> {
+  async handleMessage(msg: UnwrappedMessage, ctx: IncomingContext): Promise<void> {
     if (this.inflightEventIds.has(msg.eventId)) {
       incrementNetCounter('giftwrap_events_deduped')
       return
     }
     this.inflightEventIds.add(msg.eventId)
     try {
-      await this.processMessage(msg)
+      await this.processMessage(msg, ctx.source)
     } finally {
       this.inflightEventIds.delete(msg.eventId)
     }
   }
 
-  private async processMessage(msg: UnwrappedMessage): Promise<void> {
+  private async processMessage(msg: UnwrappedMessage, source: IncomingContext['source']): Promise<void> {
 
     // 1. Skip if RecoveryService already processed this eventId (prevents recovery-sync duplicates).
     if (await this.recoveryStore.isProcessed(msg.eventId)) {
@@ -98,7 +99,8 @@ export class EcashTokenReceiver {
 
     // 4. Parse the five message formats.
     const candidate = parseGiftWrapTokenContent(msg.content, msg.eventId, {
-      pendingRequestId: this.getPendingRequestId(),
+      // The open request belongs to what the user is waiting on now; a replayed old token must not attach to it.
+      pendingRequestId: source === 'live' ? this.getPendingRequestId() : null,
     })
     // The router only sends us messages that `matches`; anything else is recorded as seen by its fallback.
     if (!candidate) return

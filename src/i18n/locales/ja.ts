@@ -1074,7 +1074,6 @@ export default {
     copied: 'クリップボードにコピーしました',
     shared: '共有しました',
     copyFailed: 'コピーできませんでした',
-    ecashReceivedFromSync: '{{count}}件のEcash決済を受け取りました（{{amount}}）',
     lightningReceived: '{{unit}} {{amount}} Lightning決済が到着しました',
     swapOffline: 'オフライン時はスワップできません',
     balanceLoadFailed: '残高の読み込みに失敗しました',

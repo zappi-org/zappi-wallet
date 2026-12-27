@@ -13,9 +13,6 @@ import type { AnchorStore } from '@/core/ports/driven/anchor.port'
 import type { RecoveryStore } from '@/core/ports/driven/recovery-store.port'
 import type { FailedIncomingStore } from '@/core/ports/driven/failed-incoming-store.port'
 import type { TokenReceiver } from '@/core/ports/driven/token-receiver.port'
-import type { TrustedMintProvider } from '@/core/ports/driven/trusted-mint-provider.port'
-import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-queue.port'
-import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import type { GiftwrapCursorStore } from '@/core/ports/driven/giftwrap-cursor-store.port'
 import {
   DEEP_RESYNC_INTERVAL_MS,
@@ -72,10 +69,7 @@ function makeDeps() {
     recoveryStore,
     failedIncomingStore,
     { receiveToken: vi.fn() } as unknown as TokenReceiver,
-    { hasTrustedMint: vi.fn().mockResolvedValue(true) } as unknown as TrustedMintProvider,
-    { enqueue: vi.fn() } as unknown as IncomingReviewQueue,
-    { inspectCashuToken: vi.fn(), encodeCashuToken: vi.fn() } as unknown as TokenCodec,
-    undefined,
+    { route: vi.fn().mockResolvedValue(undefined) },
     undefined,
     undefined,
     cursorStore,

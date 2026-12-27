@@ -5,9 +5,6 @@ import type { RecoveryStore } from '@/core/ports/driven/recovery-store.port'
 import type { FailedIncomingStore } from '@/core/ports/driven/failed-incoming-store.port'
 import type { TokenReceiver } from '@/core/ports/driven/token-receiver.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
-import type { TrustedMintProvider } from '@/core/ports/driven/trusted-mint-provider.port'
-import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-queue.port'
-import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 
 function encodeBase64Url(value: string): string {
   return btoa(value)
@@ -89,31 +86,13 @@ function createMocks() {
     }),
   }
 
-  const trustedMintProvider: TrustedMintProvider = {
-    hasTrustedMint: vi.fn().mockResolvedValue(true),
-  }
-
-  const incomingReviewQueue: IncomingReviewQueue = {
-    enqueue: vi.fn().mockResolvedValue(undefined),
-    listAll: vi.fn().mockResolvedValue([]),
-    listByMint: vi.fn().mockResolvedValue([]),
-    remove: vi.fn().mockResolvedValue(undefined),
-  }
+  const incomingSink = { route: vi.fn().mockResolvedValue(undefined) }
 
   const receiveRequest = {
     settleByPaymentRef: vi.fn().mockResolvedValue(null),
   }
 
-  const tokenCodec = {
-    encodeCashuToken: vi.fn().mockReturnValue('cashuBencoded'),
-    inspectCashuToken: vi.fn().mockReturnValue({
-      mint: 'https://mint.test',
-      amount: { value: 100n, unit: 'sat' },
-      memo: undefined,
-    }),
-  } as unknown as TokenCodec
-
-  return { nostr, anchorStore, recoveryStore, failedIncomingStore, tokenReceiver, trustedMintProvider, incomingReviewQueue, tokenCodec, receiveRequest }
+  return { nostr, anchorStore, recoveryStore, failedIncomingStore, tokenReceiver, incomingSink, receiveRequest }
 }
 
 // ─── Tests ───
@@ -131,9 +110,7 @@ describe('RecoveryService', () => {
       mocks.recoveryStore,
       mocks.failedIncomingStore,
       mocks.tokenReceiver,
-      mocks.trustedMintProvider,
-      mocks.incomingReviewQueue,
-      mocks.tokenCodec,
+      mocks.incomingSink,
       mocks.receiveRequest,
     )
   })
@@ -147,18 +124,36 @@ describe('RecoveryService', () => {
       relays: ['wss://relay.test'],
     }
 
-    it('processes direct token and receives ecash', async () => {
+    it('hands every fetched message to the sink as a recovery message and writes nothing itself', async () => {
       vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
         { eventId: 'ev-1', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey' },
+        { eventId: 'ev-2', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
       ])
 
       const result = await service.reconstructState(params)
 
-      expect(result.eventsProcessed).toBe(1)
-      expect(result.tokensReceived).toBe(1)
-      expect(result.amountReceived).toBe(100)
+      expect(mocks.incomingSink.route).toHaveBeenCalledTimes(2)
+      expect(mocks.incomingSink.route).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: 'ev-1' }),
+        { source: 'recovery' },
+      )
+      expect(mocks.tokenReceiver.receiveToken).not.toHaveBeenCalled()
+      expect(mocks.recoveryStore.markProcessed).not.toHaveBeenCalled()
       expect(result.errors).toEqual([])
-      expect(mocks.tokenReceiver.receiveToken).toHaveBeenCalledWith(DIRECT_TOKEN)
+    })
+
+    it('reports a throwing handler without marking the event and keeps going', async () => {
+      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
+        { eventId: 'ev-1', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
+        { eventId: 'ev-2', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
+      ])
+      vi.mocked(mocks.incomingSink.route).mockRejectedValueOnce(new Error('boom'))
+
+      const result = await service.reconstructState(params)
+
+      expect(mocks.incomingSink.route).toHaveBeenCalledTimes(2)
+      expect(result.errors).toEqual([expect.stringContaining('ev-1')])
+      expect(mocks.recoveryStore.markProcessed).not.toHaveBeenCalled()
     })
 
     it('skips already processed events', async () => {
@@ -170,172 +165,7 @@ describe('RecoveryService', () => {
       const result = await service.reconstructState(params)
 
       expect(result.eventsProcessed).toBe(0)
-      expect(mocks.tokenReceiver.receiveToken).not.toHaveBeenCalled()
-    })
-
-    it('records non-token messages as seen', async () => {
-      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        { eventId: 'ev-1', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
-      ])
-
-      const result = await service.reconstructState(params)
-
-      expect(result.eventsProcessed).toBe(0)
-      expect(result.tokensReceived).toBe(0)
-      expect(mocks.recoveryStore.markProcessed).toHaveBeenCalledWith(
-        expect.objectContaining({ externalId: 'ev-1', result: 'seen' }),
-      )
-    })
-
-    it('marks a token-shaped payload that cannot be materialized as skipped, not seen', async () => {
-      vi.mocked(mocks.tokenCodec.encodeCashuToken).mockImplementation(() => {
-        throw new Error('bad proofs')
-      })
-      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        {
-          eventId: 'ev-bad',
-          content: JSON.stringify({ mint: 'https://mint.test', proofs: [{ C: 'c', amount: 1 }] }),
-          sender: 'sender-pubkey',
-        },
-      ])
-
-      await service.reconstructState(params)
-
-      expect(mocks.recoveryStore.markProcessed).toHaveBeenCalledWith(
-        expect.objectContaining({ externalId: 'ev-bad', result: 'skipped' }),
-      )
-    })
-
-    it('queues failed retryable incoming', async () => {
-      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        { eventId: 'ev-1', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey' },
-      ])
-      vi.mocked(mocks.tokenReceiver.receiveToken).mockResolvedValue({
-        ok: false,
-        error: { code: 'MINT_OFFLINE', message: 'Mint offline', isRetryable: true },
-      })
-
-      const result = await service.reconstructState(params)
-
-      expect(result.failedIncomings).toBe(1)
-      expect(mocks.failedIncomingStore.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          payload: DIRECT_TOKEN,
-          isRetryable: true,
-        }),
-      )
-    })
-
-    it('processes NUT-18 JSON proof payloads recovered from relays', async () => {
-      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        {
-          eventId: 'ev-json',
-          sender: 'sender-pubkey',
-          content: JSON.stringify({
-            id: 'request-1',
-            mint: 'https://mint.test',
-            unit: 'sat',
-            proofs: [
-              { id: 'keyset-1', amount: 77, secret: 'secret-1', C: 'C-1' },
-            ],
-          }),
-        },
-      ])
-
-      const result = await service.reconstructState(params)
-
-      expect(result.eventsProcessed).toBe(1)
-      expect(result.tokensReceived).toBe(1)
-      expect(mocks.tokenCodec.encodeCashuToken).toHaveBeenCalledWith({
-        mint: 'https://mint.test',
-        unit: 'sat',
-        proofs: [
-          { id: 'keyset-1', amount: 77, secret: 'secret-1', C: 'C-1' },
-        ],
-        memo: undefined,
-      })
-      expect(mocks.tokenReceiver.receiveToken).toHaveBeenCalledWith('cashuBencoded')
-    })
-
-    it('queues untrusted mint tokens for manual review instead of auto-receiving', async () => {
-      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        { eventId: 'ev-1', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey' },
-      ])
-      vi.mocked(mocks.trustedMintProvider.hasTrustedMint).mockResolvedValue(false)
-
-      const result = await service.reconstructState(params)
-
-      expect(result.eventsProcessed).toBe(1)
-      expect(result.tokensReceived).toBe(0)
-      expect(mocks.tokenReceiver.receiveToken).not.toHaveBeenCalled()
-      expect(mocks.incomingReviewQueue.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          externalId: 'ev-1',
-          source: 'recovery',
-          token: expect.objectContaining({
-            token: DIRECT_TOKEN,
-            mintUrl: 'https://mint.test',
-            amount: { value: 100n, unit: 'sat' },
-          }),
-        }),
-      )
-      expect(mocks.recoveryStore.markProcessed).not.toHaveBeenCalledWith(
-        expect.objectContaining({ externalId: 'ev-1', result: 'success' }),
-      )
-    })
-
-    it('marks processed only AFTER the durable enqueue for untrusted tokens (ordering contract)', async () => {
-      // Ordering contract: durable enqueue → mark processed. The reverse
-      // regresses — a crash between marking and enqueue makes replay hit
-      // dedup and permanently lose the token.
-      const processedStore = {
-        save: vi.fn().mockResolvedValue(undefined),
-        exists: vi.fn().mockResolvedValue(false),
-        existsByTxId: vi.fn().mockResolvedValue(false),
-        findById: vi.fn().mockResolvedValue(null),
-        findByTxId: vi.fn().mockResolvedValue(null),
-      }
-      const serviceWithStore = new RecoveryService(
-        mocks.nostr,
-        mocks.anchorStore,
-        mocks.recoveryStore,
-        mocks.failedIncomingStore,
-        mocks.tokenReceiver,
-        mocks.trustedMintProvider,
-        mocks.incomingReviewQueue,
-        mocks.tokenCodec,
-        mocks.receiveRequest,
-        processedStore,
-      )
-      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        { eventId: 'ev-order', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey' },
-      ])
-      vi.mocked(mocks.trustedMintProvider.hasTrustedMint).mockResolvedValue(false)
-
-      await serviceWithStore.reconstructState(params)
-
-      expect(mocks.incomingReviewQueue.enqueue).toHaveBeenCalledTimes(1)
-      expect(processedStore.save).toHaveBeenCalledWith(
-        expect.objectContaining({ externalId: 'ev-order', result: 'pending' }),
-      )
-      const enqueueOrder = vi.mocked(mocks.incomingReviewQueue.enqueue).mock.invocationCallOrder[0]
-      const markOrder = processedStore.save.mock.invocationCallOrder[0]
-      expect(enqueueOrder).toBeLessThan(markOrder)
-    })
-
-    it('does not queue non-retryable failure', async () => {
-      vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        { eventId: 'ev-1', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey' },
-      ])
-      vi.mocked(mocks.tokenReceiver.receiveToken).mockResolvedValue({
-        ok: false,
-        error: { code: 'TOKEN_SPENT', message: 'Already spent', isRetryable: false },
-      })
-
-      const result = await service.reconstructState(params)
-
-      expect(result.failedIncomings).toBe(0)
-      expect(mocks.failedIncomingStore.save).not.toHaveBeenCalled()
+      expect(mocks.incomingSink.route).not.toHaveBeenCalled()
     })
 
     it('prevents concurrent sync', async () => {

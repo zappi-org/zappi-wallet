@@ -110,7 +110,7 @@ describe('EcashTokenReceiver', () => {
     incoming = createIncomingSubscription({
       gateway: mockGateway,
       route: createIncomingRouter(
-        [{ matches: (m) => receiver.matches(m), handle: (m) => receiver.handleMessage(m) }],
+        [{ matches: (m) => receiver.matches(m), handle: (m, ctx) => receiver.handleMessage(m, ctx) }],
         createSeenFallback(mockProcessedStore),
       ),
       getPersistentRelays: () => ['wss://persistent.test'],
@@ -174,6 +174,23 @@ describe('EcashTokenReceiver', () => {
     expect(ref.token).toBe('cashuAeyJt...')
 
     expect(received).toHaveLength(1)
+  })
+
+  it('attaches the open request id to a live raw token but not to a replayed one', async () => {
+    const withOpenRequest = new EcashTokenReceiver(
+      store, eventBus, mockProcessedStore, mockRecoveryStore,
+      mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
+      () => 'req-open',
+    )
+    const raw = (eventId: string): UnwrappedMessage => ({ eventId, content: 'cashuAeyJt...', sender: 'sender-pubkey' })
+
+    await withOpenRequest.handleMessage(raw('live-1'), { source: 'live' })
+    await withOpenRequest.handleMessage(raw('replay-1'), { source: 'recovery' })
+
+    const requestIdOf = async (eventId: string) =>
+      ((await store.listByTxId(eventId))[0].transportRef as { requestId?: string }).requestId
+    expect(await requestIdOf('live-1')).toBe('req-open')
+    expect(await requestIdOf('replay-1')).toBeUndefined()
   })
 
   it('does not create a duplicate for an already-processed eventId', async () => {
