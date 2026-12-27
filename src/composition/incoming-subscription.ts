@@ -7,6 +7,7 @@
  */
 
 import type { NostrGateway, UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
+import type { IncomingContext } from '@/core/ports/driven/incoming-message-sink.port'
 import type { ProcessedStore } from '@/core/ports/driven/processed-store.port'
 import { giftwrapCursorKey } from '@/core/domain/giftwrap-cursor'
 import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
@@ -18,7 +19,7 @@ import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
  */
 export interface IncomingMessageHandler {
   matches(msg: UnwrappedMessage): boolean
-  handle(msg: UnwrappedMessage): Promise<void>
+  handle(msg: UnwrappedMessage, ctx: IncomingContext): Promise<void>
 }
 
 export interface IncomingSubscription {
@@ -29,12 +30,12 @@ export interface IncomingSubscription {
 /** First matching handler wins; anything unmatched goes to `fallback` (the ecash receiver). */
 export function createIncomingRouter(
   handlers: readonly IncomingMessageHandler[],
-  fallback: (msg: UnwrappedMessage) => Promise<void>,
-): (msg: UnwrappedMessage) => Promise<void> {
+  fallback: (msg: UnwrappedMessage, ctx: IncomingContext) => Promise<void>,
+): (msg: UnwrappedMessage, ctx: IncomingContext) => Promise<void> {
   // async: a synchronous throw from matches/handle must become a rejection the subscription catches.
-  return async (msg) => {
+  return async (msg, ctx) => {
     const handler = handlers.find((h) => h.matches(msg))
-    return handler ? handler.handle(msg) : fallback(msg)
+    return handler ? handler.handle(msg, ctx) : fallback(msg, ctx)
   }
 }
 
@@ -56,7 +57,7 @@ export function createSeenFallback(
 
 export function createIncomingSubscription(deps: {
   gateway: Pick<NostrGateway, 'subscribeGiftWraps'>
-  route: (msg: UnwrappedMessage) => Promise<void>
+  route: (msg: UnwrappedMessage, ctx: IncomingContext) => Promise<void>
   /**
    * Persistent relay set used to decide all-EOSE (full-sync). A configured value, not a
    * connection snapshot — a down relay must keep holding the cursor so nothing is lost.
@@ -82,7 +83,7 @@ export function createIncomingSubscription(deps: {
           // Instrumentation: deduped-to-received measures replay waste for every live message,
           // whichever handler ends up taking it.
           incrementNetCounter('giftwrap_events_received')
-          await deps.route(msg).catch((err) => {
+          await deps.route(msg, { source: 'live' }).catch((err) => {
             console.warn('[IncomingSubscription] Failed to process giftwrap:', err)
           })
         },

@@ -1072,7 +1072,6 @@ export default {
     copied: 'Copied to clipboard',
     shared: 'Shared',
     copyFailed: 'Could not copy',
-    ecashReceivedFromSync: '{{count}} Ecash payment(s) received ({{amount}})',
     lightningReceived: '{{unit}} {{amount}} Lightning payment arrived',
     swapOffline: 'Cannot swap while offline',
     balanceLoadFailed: 'Failed to load balance',

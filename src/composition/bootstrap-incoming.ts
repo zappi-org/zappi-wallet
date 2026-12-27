@@ -92,7 +92,7 @@ export function assembleIncomingPipeline(deps: {
     [
       {
         matches: (msg) => ecashTokenReceiver.matches(msg),
-        handle: (msg) => ecashTokenReceiver.handleMessage(msg),
+        handle: (msg, ctx) => ecashTokenReceiver.handleMessage(msg, ctx),
       },
     ],
     createSeenFallback(processedStore),
@@ -108,14 +108,11 @@ export function assembleIncomingPipeline(deps: {
   const recovery = createRecoveryService(
     nostrGateway,
     payment,
-    trustedMintProvider,
-    incomingReviewQueue,
+    { route },
     receiveRequest,
     recoveryStoreAdapter,
     processedStore,
-    txRepo,
-    giftwrapCursorStore,
-    { route }
+    giftwrapCursorStore
   );
   const incomingPayment = new IncomingPaymentService(
     payment,

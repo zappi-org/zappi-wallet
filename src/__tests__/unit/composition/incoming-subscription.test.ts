@@ -19,15 +19,16 @@ describe('createIncomingRouter', () => {
       [{ matches: (m) => m.content === 'card', handle: handled }],
       fallback,
     )
-    await route(msg('card'))
+    await route(msg('card'), { source: 'recovery' })
     expect(handled).toHaveBeenCalledTimes(1)
+    expect(handled).toHaveBeenCalledWith(expect.anything(), { source: 'recovery' })
     expect(fallback).not.toHaveBeenCalled()
   })
 
   it('sends everything unmatched to the fallback (the ecash receiver)', async () => {
     const fallback = vi.fn().mockResolvedValue(undefined)
     const route = createIncomingRouter([{ matches: () => false, handle: vi.fn() }], fallback)
-    await route(msg('cashuA...'))
+    await route(msg('cashuA...'), { source: 'live' })
     expect(fallback).toHaveBeenCalledTimes(1)
   })
 
@@ -38,14 +39,14 @@ describe('createIncomingRouter', () => {
       [{ matches: () => true, handle: a }, { matches: () => true, handle: b }],
       vi.fn(),
     )
-    await route(msg('x'))
+    await route(msg('x'), { source: 'live' })
     expect(a).toHaveBeenCalledTimes(1)
     expect(b).not.toHaveBeenCalled()
   })
 })
 
 describe('createIncomingSubscription', () => {
-  function setup(route: (m: UnwrappedMessage) => Promise<void> = vi.fn().mockResolvedValue(undefined)) {
+  function setup(route: (m: UnwrappedMessage, ctx: { source: 'live' | 'recovery' }) => Promise<void> = vi.fn().mockResolvedValue(undefined)) {
     const unsub = vi.fn()
     const gateway = { subscribeGiftWraps: vi.fn().mockReturnValue(unsub) }
     const sub = createIncomingSubscription({ gateway, route, getPersistentRelays: () => ['wss://r'] })

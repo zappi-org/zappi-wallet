@@ -118,15 +118,6 @@ export function parseGiftWrapTokenContent(
   return null
 }
 
-export function candidateAmount(candidate: GiftWrapTokenCandidate): number | undefined {
-  if (candidate.kind === 'encoded-token') return candidate.amount
-  return candidate.proofs.reduce((sum, proof) => sum + Number(proof.amount), 0)
-}
-
-export function candidateMintUrl(candidate: GiftWrapTokenCandidate): string | undefined {
-  return candidate.kind === 'encoded-token' ? candidate.mintUrl : candidate.mint
-}
-
 function isRawCashuToken(content: string): boolean {
   return /^cashu[ab]/i.test(content)
 }

@@ -1076,7 +1076,6 @@ export default {
     copied: 'Copiado al portapapeles',
     shared: 'Compartido',
     copyFailed: 'No se pudo copiar',
-    ecashReceivedFromSync: '{{count}} pago(s) Ecash recibido(s) ({{amount}})',
     lightningReceived: '{{unit}} {{amount}} pago Lightning recibido',
     swapOffline: 'No se puede intercambiar sin conexión',
     balanceLoadFailed: 'Error al cargar saldo',

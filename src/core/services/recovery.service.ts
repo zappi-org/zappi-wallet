@@ -10,11 +10,7 @@ import type { RecoveryStore } from '@/core/ports/driven/recovery-store.port'
 import type { FailedIncomingStore } from '@/core/ports/driven/failed-incoming-store.port'
 import type { ProcessedStore } from '@/core/ports/driven/processed-store.port'
 import type { TokenReceiver } from '@/core/ports/driven/token-receiver.port'
-import type { TrustedMintProvider } from '@/core/ports/driven/trusted-mint-provider.port'
-import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-queue.port'
 import type { ReceiveRequestUseCase } from '@/core/ports/driving/receive-request.usecase'
-import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
-import type { TransactionRepository } from '@/core/ports/driven/transaction.repository.port'
 import type { GiftwrapCursorStore } from '@/core/ports/driven/giftwrap-cursor-store.port'
 import type { IncomingMessageSink } from '@/core/ports/driven/incoming-message-sink.port'
 import {
@@ -30,13 +26,6 @@ import type {
 } from '@/core/ports/driving/recovery.usecase'
 import type { FailedIncoming, SyncResult, ProcessedRecord } from '@/core/types'
 import { RETRY } from '@/core/constants'
-import { amount as createAmount } from '@/core/domain/amount'
-import {
-  candidateAmount,
-  candidateMintUrl,
-  parseGiftWrapTokenContent,
-  type GiftWrapTokenCandidate,
-} from '@/core/domain/gift-wrap-token'
 
 // ─── Anchor constants ───
 
@@ -70,16 +59,12 @@ export class RecoveryService implements RecoveryUseCase {
     private readonly recoveryStore: RecoveryStore,
     private readonly failedIncomingStore: FailedIncomingStore,
     private readonly tokenReceiver: TokenReceiver,
-    private readonly trustedMintProvider: TrustedMintProvider,
-    private readonly incomingReviewQueue: IncomingReviewQueue,
-    private readonly tokenCodec: TokenCodec,
+    /** Every fetched gift wrap goes here; the router's handlers decide what it is. */
+    private readonly incomingSink: IncomingMessageSink,
     private readonly receiveRequest?: ReceiveRequestSettlement,
     private readonly processedStore?: ProcessedStore,
-    private readonly txRepo?: TransactionRepository,
     /** since-cursor store. When not injected, deep-resync is a no-op. */
     private readonly cursorStore?: GiftwrapCursorStore,
-    /** Receives messages recovery cannot parse as a token. Without it they are recorded as seen. */
-    private readonly incomingSink?: IncomingMessageSink,
   ) {}
 
   // ─── syncAll (orchestration) ───
@@ -94,8 +79,6 @@ export class RecoveryService implements RecoveryUseCase {
     if (!anchor) {
       return {
         eventsProcessed: 0,
-        tokensReceived: 0,
-        amountReceived: 0,
         failedIncomings: 0,
         errors: [],
         duration: 0,
@@ -114,10 +97,8 @@ export class RecoveryService implements RecoveryUseCase {
     try {
       const deep = await this.maybeDeepResync(params)
       if (deep) {
-        // Fold in deep results so the unlock toast doesn't under-report.
+        // Fold in deep results so the sync result covers both windows.
         result.eventsProcessed += deep.eventsProcessed
-        result.tokensReceived += deep.tokensReceived
-        result.amountReceived += deep.amountReceived
         result.failedIncomings += deep.failedIncomings
         result.errors.push(...deep.errors)
       }
@@ -258,8 +239,6 @@ export class RecoveryService implements RecoveryUseCase {
     const startTime = Date.now()
     const result: SyncResult = {
       eventsProcessed: 0,
-      tokensReceived: 0,
-      amountReceived: 0,
       failedIncomings: 0,
       errors: [],
       duration: 0,
@@ -298,121 +277,13 @@ export class RecoveryService implements RecoveryUseCase {
           continue
         }
 
-        // Ordering contract: mark processedStore only after the branch's durable
-        // action (untrusted: after enqueue) or just before it (trusted: before
-        // receiveToken). The old bulk 'pending' marking before parsing got caught
-        // by replay dedup on a crash and permanently lost tokens.
+        // Fetch only: the handlers (ecash included) decide what the message is and own the result.
+        // A throwing handler must not mark the event failed — failed counts as processed and it
+        // would never return. Replays are harmless: the sink is idempotent.
         try {
-          const candidate = parseGiftWrapTokenContent(msg.content, msg.eventId)
-          const restoreRequestId = candidate?.requestId
-          const directToken = candidate ? this.materializeCandidate(candidate) : null
-
-          if (!candidate && this.incomingSink) {
-            // Not ecash: let the handlers (or the router's seen fallback) decide. A throwing handler
-            // must not mark the event failed — failed counts as processed and it would never return.
-            try {
-              await this.incomingSink.route(msg)
-            } catch (error) {
-              result.errors.push(`Failed to route event ${msg.eventId}: ${error}`)
-            }
-            continue
-          }
-
-          if (!directToken) {
-            // No candidate = nobody understood it yet (seen); a candidate that will not
-            // materialize is a permanent defect (skipped).
-            await this.markProcessed(msg.eventId, candidate ? 'skipped' : 'seen')
-            // seen events are re-offered every sync; counting them would inflate eventsProcessed.
-            if (candidate) result.eventsProcessed++
-            continue
-          }
-
-          const info = directToken.mintUrl && directToken.amount != null
-            ? { mint: directToken.mintUrl, amount: createAmount(directToken.amount, 'sat'), memo: directToken.memo }
-            : this.tokenCodec.inspectCashuToken(directToken.token)
-
-          if (!(await this.trustedMintProvider.hasTrustedMint(info.mint))) {
-            // Mark only after the durable enqueue (PK-idempotent) succeeds — if we
-            // die in between it stays unmarked, so the next sync re-enqueues.
-            // recoveryStore is intentionally left unmarked: this event isn't final
-            // until the review resolves.
-            await this.incomingReviewQueue.enqueue({
-              externalId: msg.eventId,
-              token: {
-                type: 'cashu-token',
-                token: directToken.token,
-                amount: info.amount,
-                mintUrl: info.mint,
-                memo: directToken.memo,
-              },
-              queuedAt: Date.now(),
-              senderPubkey: msg.sender,
-              source: 'recovery',
-            })
-            if (this.processedStore) {
-              await this.processedStore.save({
-                externalId: msg.eventId,
-                processedAt: Date.now(),
-                result: 'pending',
-              })
-            }
-            result.eventsProcessed++
-            continue
-          }
-
-          // Shrink the concurrency window with the receiver: mark just before the receive attempt.
-          if (this.processedStore) {
-            await this.processedStore.save({
-              externalId: msg.eventId,
-              processedAt: Date.now(),
-              result: 'pending',
-            })
-          }
-
-          const receiveResult = await this.tokenReceiver.receiveToken(directToken.token)
-
-          if (receiveResult.ok) {
-            result.tokensReceived++
-            result.amountReceived += receiveResult.value.amount
-            await this.markProcessed(msg.eventId, 'success', receiveResult.value.transactionId)
-
-            if (restoreRequestId) {
-              if (this.receiveRequest) {
-                this.receiveRequest.settleByPaymentRef(restoreRequestId, 'ecash')
-                  .catch((err) => console.error('[Recovery] settleByPaymentRef failed:', err))
-              }
-              if (this.txRepo) {
-                this.txRepo.update(receiveResult.value.transactionId, { intent: 'request-fulfill' })
-                  .catch((err) => console.error('[Recovery] intent update failed:', err))
-              }
-            }
-          } else {
-            const { error } = receiveResult
-
-            if (error.isRetryable) {
-              await this.failedIncomingStore.save({
-                id: `fi-${msg.eventId}`,
-                externalId: msg.eventId,
-                payload: directToken.token,
-                accountId: directToken.mintUrl ?? '',
-                amount: directToken.amount ?? 0,
-                error: error.message,
-                errorCode: error.code,
-                isRetryable: true,
-                attemptCount: 1,
-                lastAttemptAt: Date.now(),
-                createdAt: Date.now(),
-              })
-              result.failedIncomings++
-            }
-
-            await this.markProcessed(msg.eventId, 'failed', undefined, error.message)
-          }
-
-          result.eventsProcessed++
+          await this.incomingSink.route(msg, { source: 'recovery' })
         } catch (error) {
-          result.errors.push(`Failed to process event ${msg.eventId}: ${error}`)
-          await this.markProcessed(msg.eventId, 'failed', undefined, String(error))
+          result.errors.push(`Failed to route event ${msg.eventId}: ${error}`)
         }
       }
 
@@ -424,39 +295,6 @@ export class RecoveryService implements RecoveryUseCase {
     }
 
     return result
-  }
-
-  private materializeCandidate(candidate: GiftWrapTokenCandidate): {
-    token: string
-    memo?: string
-    mintUrl?: string
-    amount?: number
-  } | null {
-    if (candidate.kind === 'encoded-token') {
-      return {
-        token: candidate.token,
-        memo: candidate.memo,
-        mintUrl: candidate.mintUrl,
-        amount: candidate.amount,
-      }
-    }
-
-    try {
-      const token = this.tokenCodec.encodeCashuToken({
-        mint: candidate.mint,
-        unit: candidate.unit,
-        proofs: candidate.proofs,
-        memo: candidate.memo,
-      })
-      return {
-        token,
-        memo: candidate.memo,
-        mintUrl: candidateMintUrl(candidate),
-        amount: candidateAmount(candidate),
-      }
-    } catch {
-      return null
-    }
   }
 
   // ─── Failed swap retry ───

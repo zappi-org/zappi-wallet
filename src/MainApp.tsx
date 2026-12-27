@@ -103,7 +103,6 @@ import type { Transaction } from '@/core/domain/transaction'
 import type { PendingItem } from '@/ui/hooks/usePendingItems'
 import type { PendingIncomingReview } from '@/core/types'
 import { removePasskey } from '@/ui/services/passkey'
-import { formatSats } from '@/utils/format'
 
 
 // Register mint name resolver for error messages
@@ -528,22 +527,11 @@ export default function MainApp() {
       setIsRecovering(true)
 
       try {
-        const result = await serviceRegistry.recovery.syncAll({
+        await serviceRegistry.recovery.syncAll({
           privateKey: nostrPrivkey!,
           publicKey: nostrPubkey!,
           relays: settings.relays,
         })
-
-        if (result.tokensReceived > 0) {
-          console.log(`[App] Received ${result.tokensReceived} tokens from sync (${result.amountReceived} sats)`)
-          await refreshAll()
-
-          addToast({
-            type: 'success',
-            message: t('toast.ecashReceivedFromSync', { count: result.tokensReceived, amount: formatSats(result.amountReceived) }),
-            duration: 5000,
-          })
-        }
       } catch (error) {
         console.error('[App] Recovery error:', error)
       } finally {
@@ -552,7 +540,7 @@ export default function MainApp() {
     }
 
     runRecovery()
-  }, [isLocked, isInitializing, nostrPubkey, nostrPrivkey, serviceRegistry, refreshAll, addToast, t, settings.relays, activationSuccessCount])
+  }, [isLocked, isInitializing, nostrPubkey, nostrPrivkey, serviceRegistry, settings.relays, activationSuccessCount])
 
   const isSendingEcashRef = useRef(false)
 

@@ -1078,7 +1078,6 @@ export default {
     copied: '클립보드에 복사되었습니다',
     shared: '공유했습니다',
     copyFailed: '복사하지 못했습니다',
-    ecashReceivedFromSync: '{{count}}건의 이캐시 결제를 받았습니다 ({{amount}})',
     lightningReceived: '{{unit}} {{amount}} 라이트닝 결제가 도착했습니다',
     swapOffline: '오프라인 상태에서는 스왑할 수 없습니다',
     balanceLoadFailed: '잔액을 불러오는데 실패했습니다',
