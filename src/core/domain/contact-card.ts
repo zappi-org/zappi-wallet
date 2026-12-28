@@ -47,15 +47,20 @@ const HEX64 = /^[0-9a-f]{64}$/
 /**
  * My card from the mints and relays I use. Anything a friend's reader would reject (an http
  * mint, a ws relay) is left out rather than sent, and the lists are cut to the limits.
- * It has no `inboxPub`: nothing here listens on that key yet, so it is not offered.
+
+ * `inboxPub` is offered only when given, and only if it is a key (64 hex).
  */
-export function buildContactCard(source: { mints: string[]; relays: string[] }, now: number): ContactCard {
+export function buildContactCard(
+  source: { mints: string[]; relays: string[]; inboxPub?: string },
+  now: number,
+): ContactCard {
   return {
     version: CARD_VERSION,
     seq: now,
     expiresAt: now + CARD_TTL_MS,
     mints: readLenient(source.mints, readMint, mintUrlKey).slice(0, CARD_LIMITS.mints),
     relays: readLenient(source.relays, readRelay, (r) => r.toLowerCase()).slice(0, CARD_LIMITS.relays),
+    ...(source.inboxPub && HEX64.test(source.inboxPub) ? { inboxPub: source.inboxPub } : {}),
   }
 }
 

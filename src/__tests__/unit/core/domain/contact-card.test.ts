@@ -92,8 +92,26 @@ describe('buildContactCard', () => {
     expect(parseContactCard(serializeContactCard(built), NOW)).toEqual({ ok: true, value: built })
   })
 
-  it('has no inbox key, since nothing listens on one yet', () => {
-    expect(buildContactCard({ mints: [], relays: [] }, NOW)).not.toHaveProperty('inboxPub')
+  describe('the receive key', () => {
+    const KEY = 'ab'.repeat(32)
+
+    it('has none unless one is given', () => {
+      expect(buildContactCard({ mints: [], relays: [] }, NOW)).not.toHaveProperty('inboxPub')
+    })
+
+    it('carries the one given, and a reader gets it back', () => {
+      const built = buildContactCard({ mints: [], relays: [], inboxPub: KEY }, NOW)
+
+      expect(built.inboxPub).toBe(KEY)
+      expect(parseContactCard(serializeContactCard(built), NOW)).toEqual({ ok: true, value: built })
+    })
+
+    it.each([['an npub-shaped text', 'npub1abc'], ['too short', 'ab'.repeat(31)], ['capitals', 'AB'.repeat(32)], ['empty', '']])(
+      'leaves out a key that is %s, since a reader would refuse the whole card',
+      (_name, bad) => {
+        expect(buildContactCard({ mints: [], relays: [], inboxPub: bad }, NOW)).not.toHaveProperty('inboxPub')
+      },
+    )
   })
 
   it('leaves out what a reader would reject and what repeats, instead of failing', () => {

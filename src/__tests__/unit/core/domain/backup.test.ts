@@ -227,3 +227,40 @@ describe('mergeRelation', () => {
   })
 })
 })
+
+describe('the number of my receive key in a backup', () => {
+  const withEpoch = (inboxEpoch?: number): BackupSnapshot => ({ ...snap([]), ...(inboxEpoch === undefined ? {} : { inboxEpoch }) })
+
+  it('is read back, and 0 is a number like any other', () => {
+    expect(parseSnapshot(JSON.parse(JSON.stringify(withEpoch(3))))).toEqual({ ok: true, value: withEpoch(3) })
+    expect(parseSnapshot(JSON.parse(JSON.stringify(withEpoch(0))))).toEqual({ ok: true, value: withEpoch(0) })
+  })
+
+  it('may be absent, as in a backup an older app made', () => {
+    const parsed = parseSnapshot(JSON.parse(JSON.stringify(withEpoch())))
+
+    expect(parsed).toEqual({ ok: true, value: withEpoch() })
+    expect(parsed.ok && 'inboxEpoch' in parsed.value).toBe(false)
+  })
+
+  it.each([['negative', -1], ['fractional', 1.5], ['text', '2'], ['too large', Number.MAX_SAFE_INTEGER + 2], ['null', null]])(
+    'makes the whole file invalid when it is %s',
+    (_name, bad) => {
+      expect(parseSnapshot({ ...JSON.parse(JSON.stringify(snap([]))), inboxEpoch: bad })).toEqual({ ok: false, error: 'invalid' })
+    },
+  )
+
+  it('merges to the higher number, whichever side holds it', () => {
+    expect(mergeSnapshots(withEpoch(1), withEpoch(4)).inboxEpoch).toBe(4)
+    expect(mergeSnapshots(withEpoch(4), withEpoch(1)).inboxEpoch).toBe(4)
+  })
+
+  it('keeps the number that exists when only one side has one', () => {
+    expect(mergeSnapshots(withEpoch(), withEpoch(2)).inboxEpoch).toBe(2)
+    expect(mergeSnapshots(withEpoch(2), withEpoch()).inboxEpoch).toBe(2)
+  })
+
+  it('adds none when neither side has one', () => {
+    expect(mergeSnapshots(withEpoch(), withEpoch())).not.toHaveProperty('inboxEpoch')
+  })
+})

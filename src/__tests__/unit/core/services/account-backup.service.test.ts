@@ -51,6 +51,7 @@ function setup(opts: {
   relations?: Relation[]
   stored?: BackupSnapshot | null
   loadError?: BackupStoreError
+  epoch?: number | null
 } = {}) {
   const c = fakeContacts(opts.contacts)
   const r = fakeRelations(opts.relations)
@@ -61,12 +62,15 @@ function setup(opts: {
   }
   let n = 0
   const emit = vi.fn()
+  let epoch = opts.epoch ?? 0
+  const inboxEpoch = { get: vi.fn(() => epoch), set: vi.fn((v: number) => { epoch = v }) }
   const service = new AccountBackupService(store as unknown as BackupStore, c.repo, r.repo, {
     eventBus: { emit } as never,
     now: () => 1000,
     newGeneration: () => `gen-${++n}`,
+    ...(opts.epoch === null ? {} : { inboxEpoch }),
   })
-  return { service, store, contacts: c, relations: r, emit }
+  return { service, store, contacts: c, relations: r, emit, inboxEpoch }
 }
 
 const saved = (store: { save: ReturnType<typeof vi.fn> }, call = 0) => store.save.mock.calls[call][0] as BackupSnapshot
@@ -496,5 +500,98 @@ describe('AccountBackupService snapshots are always readable', () => {
 
     expect(await service.backupNow()).toEqual({ ok: false, error: 'invalid' })
     expect(store.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('the number of my receive key', () => {
+  const stored = (inboxEpoch?: number): BackupSnapshot => ({ ...remoteSnapshot(), ...(inboxEpoch === undefined ? {} : { inboxEpoch }) })
+  const friendOf = (id: string) => [relation(id, 1, 'a')]
+
+  it('goes into every save', async () => {
+    const { service, store } = setup({ epoch: 2, relations: friendOf('1') })
+
+    await service.backupNow()
+
+    expect(saved(store).inboxEpoch).toBe(2)
+  })
+
+  it('is saved as 0 for a wallet that never replaced its key', async () => {
+    const { service, store } = setup({ epoch: 0, relations: friendOf('1') })
+
+    await service.backupNow()
+
+    expect(saved(store).inboxEpoch).toBe(0)
+  })
+
+  it('is left out of the save when no store keeps it', async () => {
+    const { service, store } = setup({ epoch: null, relations: friendOf('1') })
+
+    await service.backupNow()
+
+    expect(saved(store)).not.toHaveProperty('inboxEpoch')
+  })
+
+  it('is taken from a restored backup when that one is higher, here and in the next save', async () => {
+    const { service, store, inboxEpoch } = setup({ epoch: 0, stored: stored(3), relations: friendOf('1') })
+
+    await service.restore()
+
+    expect(inboxEpoch.set).toHaveBeenCalledExactlyOnceWith(3)
+    await service.backupNow()
+    expect(saved(store).inboxEpoch).toBe(3)
+  })
+
+  it('is taken when a save reads the backup first, since that is where a second device meets it', async () => {
+    const { service, inboxEpoch } = setup({ epoch: 0, stored: stored(2), relations: friendOf('1') })
+
+    await service.backupNow()
+
+    expect(inboxEpoch.set).toHaveBeenCalledWith(2)
+  })
+
+  it('never goes down: an older backup does not bring back a key that was replaced', async () => {
+    const { service, inboxEpoch, store } = setup({ epoch: 5, stored: stored(1), relations: friendOf('1') })
+
+    await service.restore()
+    await service.backupNow()
+
+    expect(inboxEpoch.set).not.toHaveBeenCalled()
+    expect(saved(store).inboxEpoch).toBe(5)
+  })
+
+  it('is not lowered in a save when the store could not keep the number it was given', async () => {
+    const { service, store, inboxEpoch } = setup({ epoch: 0, stored: stored(3), relations: friendOf('1') })
+    inboxEpoch.set.mockImplementation(() => {}) // a storage that refuses to write: get() stays 0
+
+    await service.backupNow()
+
+    expect(saved(store).inboxEpoch).toBe(3)
+  })
+
+  it('does not put another wallet’s number into a later save', async () => {
+    const { service, store } = setup({ epoch: 1, relations: friendOf('1') })
+    // The other wallet's backup holds 9; this wallet's own holds nothing.
+    store.load.mockImplementation(async (from?: { mnemonic: string }) => Ok(from ? stored(9) : null))
+
+    await service.restoreFrom('some words')
+    await service.backupNow()
+
+    expect(saved(store).inboxEpoch).toBe(1)
+  })
+
+  it('is untouched by a backup that has none', async () => {
+    const { service, inboxEpoch } = setup({ epoch: 2, stored: stored(), relations: friendOf('1') })
+
+    await service.restore()
+
+    expect(inboxEpoch.set).not.toHaveBeenCalled()
+  })
+
+  it('is not taken from another wallet’s backup, which says nothing about this wallet’s key', async () => {
+    const { service, inboxEpoch } = setup({ epoch: 0, stored: stored(9) })
+
+    await service.restoreFrom('some words')
+
+    expect(inboxEpoch.set).not.toHaveBeenCalled()
   })
 })

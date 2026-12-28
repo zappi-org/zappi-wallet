@@ -433,7 +433,7 @@ export class NostrGatewayAdapter implements NostrGateway {
       { maxWait: params.maxWaitMs ?? this.defaultTimeout },
     )
 
-    return this.unwrapAll(events as unknown as NostrEvent[])
+    return this.unwrapAll(events as unknown as NostrEvent[], params.recipientSecret)
   }
 
   /**
@@ -483,16 +483,16 @@ export class NostrGatewayAdapter implements NostrGateway {
       eoseGuardMs: CURSOR_EOSE_TIMEOUT_MS,
     })
 
-    return this.unwrapAll(events)
+    return this.unwrapAll(events, params.recipientSecret)
   }
 
-  private unwrapAll(events: NostrEvent[]): UnwrappedMessage[] {
+  private unwrapAll(events: NostrEvent[], secret?: string): UnwrappedMessage[] {
     const messages: UnwrappedMessage[] = []
     for (const event of events) {
       // Catch-up path instrumentation — the live subscription path is counted by IncomingSubscription
       incrementNetCounter('giftwrap_events_received')
       try {
-        const unwrapped = unwrapEvent(event, this.config.privateKeyHex)
+        const unwrapped = unwrapEvent(event, secret ?? this.config.privateKeyHex)
         messages.push({
           eventId: event.id,
           content: unwrapped.content,
@@ -525,6 +525,7 @@ export class NostrGatewayAdapter implements NostrGateway {
     cursor: GiftwrapCursorSpec,
     store: GiftwrapCursorStore,
     handler: (msg: UnwrappedMessage) => void | Promise<void>,
+    secret?: string,
   ): () => void {
     let closed = false
     let inner: (() => void) | null = null
@@ -573,7 +574,7 @@ export class NostrGatewayAdapter implements NostrGateway {
         [filter],
         (event: NostrEvent) => {
           try {
-            const unwrapped = unwrapEvent(event, this.config.privateKeyHex)
+            const unwrapped = unwrapEvent(event, secret ?? this.config.privateKeyHex)
             const result = handler({
               eventId: event.id,
               content: unwrapped.content,
@@ -630,12 +631,12 @@ export class NostrGatewayAdapter implements NostrGateway {
     const store = this.config.cursorStore
     const cursor = params.cursor
     if (store && cursor) {
-      return this.subscribeGiftWrapsWithCursor(baseFilter, cursor, store, handler)
+      return this.subscribeGiftWrapsWithCursor(baseFilter, cursor, store, handler, params.recipientSecret)
     }
 
     return this.subscribe([baseFilter], (event: NostrEvent) => {
       try {
-        const unwrapped = unwrapEvent(event, this.config.privateKeyHex)
+        const unwrapped = unwrapEvent(event, params.recipientSecret ?? this.config.privateKeyHex)
         handler({
           eventId: event.id,
           content: unwrapped.content,

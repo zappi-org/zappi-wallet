@@ -21,6 +21,7 @@ import type { Relation } from '@/core/domain/relation'
 import { Err, Ok, type Result } from '@/core/domain/result'
 import type { BackupStore, BackupStoreError } from '@/core/ports/driven/backup-store.port'
 import type { ContactRepository } from '@/core/ports/driven/contact.repository.port'
+import type { InboxEpochStore } from '@/core/ports/driven/inbox-epoch.store.port'
 import type { RelationRepository } from '@/core/ports/driven/relation.repository.port'
 import type { AccountBackupUseCase, RestoreReport } from '@/core/ports/driving/account-backup.usecase'
 import { randomChangeId } from './change-id'
@@ -30,6 +31,8 @@ export interface AccountBackupServiceOptions {
   eventBus?: EventBus
   now?: () => number
   newGeneration?: () => string
+  /** Where my receive key's number is kept; it goes into the backup and comes back from it. */
+  inboxEpoch?: InboxEpochStore
 }
 
 export class AccountBackupService implements AccountBackupUseCase {
@@ -38,6 +41,9 @@ export class AccountBackupService implements AccountBackupUseCase {
   private readonly now: () => number
   private readonly newGeneration: () => string
   private readonly eventBus?: EventBus
+  private readonly inboxEpoch?: InboxEpochStore
+  /** The highest number this wallet has seen, so a store that could not keep it does not lower what is saved. */
+  private seenEpoch = 0
 
   constructor(
     private readonly store: BackupStore,
@@ -48,6 +54,7 @@ export class AccountBackupService implements AccountBackupUseCase {
     this.now = options.now ?? Date.now
     this.newGeneration = options.newGeneration ?? randomChangeId
     this.eventBus = options.eventBus
+    this.inboxEpoch = options.inboxEpoch
   }
 
   backupNow(): Promise<Result<void, BackupStoreError>> {
@@ -108,6 +115,12 @@ export class AccountBackupService implements AccountBackupUseCase {
       ? { ...loaded.value, relations: loaded.value.relations.filter((r) => r.state === 'blocked') }
       : loaded.value
     const merged = mergeSnapshots(local, remote)
+    // The number of my own receive key belongs to this wallet: another wallet's backup says nothing about it.
+    // shortcut: a number that rises after the app started is listened on from the next start.
+    if (!from && this.inboxEpoch && merged.inboxEpoch !== undefined) {
+      this.seenEpoch = Math.max(this.seenEpoch, merged.inboxEpoch)
+      if (merged.inboxEpoch > this.inboxEpoch.get()) this.inboxEpoch.set(merged.inboxEpoch)
+    }
 
     const heldContacts = new Map(local.contacts.map((c) => [c.id, c]))
     const newContacts = merged.contacts.filter((c) => !sameStamp(c, heldContacts.get(c.id)))
@@ -147,6 +160,7 @@ export class AccountBackupService implements AccountBackupUseCase {
       createdAt: latest,
       contacts: contacts.map(toBackupContact),
       relations: relations.map(toBackupRelation),
+      ...(this.inboxEpoch ? { inboxEpoch: Math.max(this.inboxEpoch.get(), this.seenEpoch) } : {}),
     }
   }
 }

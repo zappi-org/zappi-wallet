@@ -13,12 +13,13 @@ export const CARD_REFRESH_DELAY_MS = SETTINGS_SYNC_DELAY_MS
 interface CardSource {
   mints: string[]
   relays: string[]
+  inboxPub?: string
 }
 
-/** The mint order may signal a preference, so it counts; the relay order does not. */
+/** The mint order may signal a preference, so it counts; the relay order does not. A new receive key is a change friends must be told. */
 const fingerprint = (source: CardSource): string => {
-  const card = buildContactCard({ mints: source.mints ?? [], relays: source.relays ?? [] }, 0)
-  return JSON.stringify([card.mints, [...card.relays].sort()])
+  const card = buildContactCard({ mints: source.mints ?? [], relays: source.relays ?? [], inboxPub: source.inboxPub }, 0)
+  return JSON.stringify([card.mints, [...card.relays].sort(), card.inboxPub ?? null])
 }
 
 export class CardRefresher extends SettingsSync {
