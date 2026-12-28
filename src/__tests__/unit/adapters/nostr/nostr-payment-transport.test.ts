@@ -123,4 +123,43 @@ describe('NostrPaymentTransport', () => {
       relays: ['wss://dm.test'],
     }))
   })
+
+  describe('a friend’s card', () => {
+    const NOW = 1_700_000_000_000
+    const card = (over: Record<string, unknown> = {}) => ({
+      pubkey: RECIPIENT_HEX, receivedAt: 1,
+      card: { version: 1, seq: 1, expiresAt: NOW + 1000, mints: [], relays: ['wss://card.test'], ...over },
+    })
+    const sendWith = async (stored: unknown, events: Array<{ kind: number; tags: string[][] }> = [{ kind: 10050, tags: [['relay', 'wss://dm1.test']] }]) => {
+      const gateway = makeGateway(events)
+      const friendCards = { get: vi.fn().mockResolvedValue(stored) }
+      const result = await new NostrPaymentTransport(gateway, decodeToken, friendCards as never, () => NOW)
+        .send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuAinvalid-test-token' })
+      return { gateway, result }
+    }
+
+    it('sends to the relays in the card, without looking up their 10050', async () => {
+      const { gateway, result } = await sendWith(card())
+
+      expect(result.success).toBe(true)
+      expect(gateway.queryEvents).not.toHaveBeenCalled()
+      expect(gateway.sendGiftWrap).toHaveBeenCalledWith(expect.objectContaining({ relays: ['wss://card.test'] }))
+    })
+
+    it('sends even when the friend no longer publishes a 10050', async () => {
+      const { result } = await sendWith(card(), [])
+
+      expect(result.success).toBe(true)
+    })
+
+    it.each([
+      ['an expired card', card({ expiresAt: NOW })],
+      ['a card with no relays', card({ relays: [] })],
+      ['no card', null],
+    ])('looks the 10050 up for %s', async (_name, stored) => {
+      const { gateway } = await sendWith(stored)
+
+      expect(gateway.sendGiftWrap).toHaveBeenCalledWith(expect.objectContaining({ relays: ['wss://dm1.test'] }))
+    })
+  })
 })

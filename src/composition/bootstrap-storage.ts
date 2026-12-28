@@ -11,6 +11,7 @@ import { useAppStore } from "@/store";
 // ─── Adapters ───
 import { DexieTransactionRepository } from "@/adapters/storage/dexie/dexie-transaction.repository";
 import { DexieContactRepository } from "@/adapters/storage/dexie/dexie-contact.repository";
+import { DexieFriendCardRepository } from "@/adapters/storage/dexie/dexie-friend-card.repository";
 import { DexiePendingOperationRepository } from "@/adapters/storage/dexie/dexie-pending-operation.repository";
 import { DexieOperationMap } from "@/adapters/storage/dexie/dexie-operation-map";
 import { FailedIncomingStoreAdapter } from "@/adapters/storage/failed-incoming-store.adapter";
@@ -24,6 +25,7 @@ import { DexieIncomingReviewQueue } from "@/adapters/storage/dexie/dexie-incomin
 export function assembleStorage() {
   const txRepo = new DexieTransactionRepository();
   const contactRepo = new DexieContactRepository();
+  const friendCards = new DexieFriendCardRepository();
   const pendingOpRepo = new DexiePendingOperationRepository();
   const operationMap = new DexieOperationMap();
   const failedIncomingStore = new FailedIncomingStoreAdapter();
@@ -45,6 +47,7 @@ export function assembleStorage() {
   return {
     txRepo,
     contactRepo,
+    friendCards,
     pendingOpRepo,
     operationMap,
     failedIncomingStore,

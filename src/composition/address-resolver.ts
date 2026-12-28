@@ -7,11 +7,13 @@ import type { AddressResolverUseCase } from '@/core/ports/driving/address-resolv
 import type { Nip05Resolver } from '@/core/ports/driven/nip05-resolver.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import type { LnurlGateway } from '@/core/ports/driven/lnurl-gateway.port'
+import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 
 export function createAddressResolver(
   nip05: Nip05Resolver,
   nostr: Pick<NostrGateway, 'queryEvents'>,
   lnurl: Pick<LnurlGateway, 'resolvePay'>,
+  friendCards?: Pick<FriendCardRepository, 'get'>,
 ): AddressResolverUseCase {
-  return new AddressResolverService(nip05, nostr, lnurl)
+  return new AddressResolverService(nip05, nostr, lnurl, friendCards)
 }

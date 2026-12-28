@@ -11,6 +11,7 @@ import type { NostrFilter } from '@/core/domain/nostr'
 import type { LnurlPayParams } from '@/core/ports/driven/lnurl-gateway.port'
 import type { Nip05Resolver } from '@/core/ports/driven/nip05-resolver.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
+import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 import type { LnurlGateway } from '@/core/ports/driven/lnurl-gateway.port'
 import type { AddressResolverUseCase, PaymentCapabilities, DirectTokenInfo } from '@/core/ports/driving/address-resolver.usecase'
 import { npubDecode, nprofileDecode } from '@/core/domain/nostr-address'
@@ -26,6 +27,9 @@ export class AddressResolverService implements AddressResolverUseCase {
     private readonly nip05: Nip05Resolver,
     private readonly nostr: Pick<NostrGateway, 'queryEvents'>,
     private readonly lnurl: Pick<LnurlGateway, 'resolvePay'>,
+    /** Cards friends gave me; only a friend has one. */
+    private readonly friendCards?: Pick<FriendCardRepository, 'get'>,
+    private readonly now: () => number = Date.now,
   ) {}
 
   async resolve(address: string): Promise<PaymentCapabilities> {
@@ -94,17 +98,25 @@ export class AddressResolverService implements AddressResolverUseCase {
     }
   }
 
+  /**
+   * Where and how to send to a pubkey. A friend's card says it, with no lookup. Anyone else is
+   * found by their inbox relays (10050), which are enough to send to; their mints (10019) are
+   * a hint when they still publish it, and an empty list when they do not.
+   * shortcut: the 10019 read stays for recipients on an older app, remove it with the 10019 publish.
+   */
   private async fetchDirectTokenInfo(pubkey: string): Promise<DirectTokenInfo | undefined> {
+    const card = (await this.friendCards?.get(pubkey))?.card
+    if (card && card.expiresAt > this.now()) return { mints: card.mints, dmRelays: card.relays }
+
     const filter: NostrFilter = { kinds: [10019], authors: [pubkey], limit: 1 }
     const [events, dmRelays] = await Promise.all([
       this.nostr.queryEvents([filter]),
       this.fetchDmRelays(pubkey),
     ])
-    if (events.length === 0) return undefined
-
-    const info = parseNutZapInfo(events[0])
-    if (info.mints.length === 0) return undefined
-    return { mints: info.mints, p2pkPubkey: info.p2pkPubkey, dmRelays }
+    const info = events.length > 0 ? parseNutZapInfo(events[0]) : undefined
+    const mints = info?.mints ?? []
+    if (mints.length === 0 && !dmRelays) return undefined
+    return { mints, p2pkPubkey: info?.p2pkPubkey, dmRelays }
   }
 
   private async fetchDmRelays(pubkey: string): Promise<string[] | undefined> {

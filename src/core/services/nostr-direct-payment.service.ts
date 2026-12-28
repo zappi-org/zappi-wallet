@@ -19,9 +19,7 @@ export class NostrDirectPaymentService implements NostrDirectPaymentUseCase {
     const result = await this.addressResolver.resolve(address)
     const directToken = result.capabilities.directToken
 
-    if (!directToken || directToken.mints.length === 0) {
-      return { status: 'no-info' }
-    }
+    if (!directToken) return { status: 'no-info' }
 
     return this.evaluate({
       address,
@@ -39,9 +37,6 @@ export class NostrDirectPaymentService implements NostrDirectPaymentUseCase {
     ownMintUrls: string[]
     selectedMintUrl?: string | null
   }): NostrDirectPaymentResolution {
-    if (params.directToken.mints.length === 0) {
-      return { status: 'no-info' }
-    }
     return this.evaluate(params)
   }
 
@@ -58,10 +53,12 @@ export class NostrDirectPaymentService implements NostrDirectPaymentUseCase {
       return { status: 'no-relay' }
     }
 
-    const commonMintUrls = findCommonMints(params.ownMintUrls, directToken.mints)
-    if (commonMintUrls.length === 0) {
-      return { status: 'no-common-mint' }
-    }
+    // A mint the recipient is known to take is preferred. With none (a stranger who publishes no
+    // mints, or mints I do not use) I send from one of my own mints and they check the token on arrival.
+    const sharedMintUrls = findCommonMints(params.ownMintUrls, directToken.mints)
+    const knownShared = sharedMintUrls.length > 0
+    const commonMintUrls = knownShared ? sharedMintUrls : params.ownMintUrls
+    if (commonMintUrls.length === 0) return { status: 'no-info' }
 
     const validatedData: ValidatedCashuRequest = {
       type: 'cashu-request',
@@ -69,12 +66,14 @@ export class NostrDirectPaymentService implements NostrDirectPaymentUseCase {
       parsed: {
         id: `direct-${crypto.randomUUID()}`,
         unit: 'sat',
-        mints: directToken.mints,
+        mints: knownShared ? directToken.mints : [],
         transports: [{ type: 'nostr', target: pubkey }],
         hasNostrTransport: true,
         nostrTarget: pubkey,
         hasPostTransport: false,
         p2pkPubkey: directToken.p2pkPubkey,
+        // Always true: the send screens recognise a direct recipient by it. With no mints listed the
+        // route is the own-mint token whatever its value.
         sameMintOnly: true,
       },
     }

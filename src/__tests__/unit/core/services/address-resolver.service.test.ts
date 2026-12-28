@@ -177,6 +177,74 @@ describe('AddressResolverService', () => {
     })
   })
 
+  describe('without a 10019 (a stranger who publishes no mints)', () => {
+    it('is still sendable to when their inbox relays are published: no mints, only relays', async () => {
+      mockEventsByKind(nostr, { 10050: [makeK10050(PUBKEY)] })
+
+      const result = await service.resolve(NPUB)
+
+      expect(result.capabilities.directToken).toEqual({ mints: [], p2pkPubkey: undefined, dmRelays: ['wss://dm1.test', 'wss://dm2.test'] })
+    })
+
+    it('is not sendable to when neither a mint list nor inbox relays exist', async () => {
+      expect((await service.resolve(NPUB)).capabilities.directToken).toBeUndefined()
+    })
+
+    it('treats a 10019 with no mints like no 10019', async () => {
+      mockEventsByKind(nostr, { 10019: [{ ...makeK10019(PUBKEY), tags: [['pubkey', '02abc123']] }], 10050: [makeK10050(PUBKEY)] })
+
+      const result = await service.resolve(NPUB)
+
+      expect(result.capabilities.directToken?.mints).toEqual([])
+      expect(result.capabilities.directToken?.dmRelays).toHaveLength(2)
+    })
+  })
+
+  describe('a friend’s card', () => {
+    const NOW = 1_700_000_000_000
+    const card = (over: Record<string, unknown> = {}) => ({
+      pubkey: PUBKEY, receivedAt: 1,
+      card: { version: 1, seq: 1, expiresAt: NOW + 1000, mints: ['https://friend-mint.test'], relays: ['wss://friend-relay.test'], ...over },
+    })
+    const withCard = (stored: unknown) => {
+      const friendCards = { get: vi.fn().mockResolvedValue(stored) }
+      return { friendCards, service: new AddressResolverService(nip05, nostr, lnurl, friendCards as never, () => NOW) }
+    }
+
+    it('gives the mints and relays in the card, with no lookup', async () => {
+      const { service } = withCard(card())
+
+      const result = await service.resolve(NPUB)
+
+      expect(result.capabilities.directToken).toEqual({ mints: ['https://friend-mint.test'], dmRelays: ['wss://friend-relay.test'] })
+      expect(nostr.queryEvents).not.toHaveBeenCalled()
+    })
+
+    it('is used for an nprofile and a nip05 address too, since both end at the pubkey', async () => {
+      const { service } = withCard(card())
+      vi.mocked(nip05.resolve).mockResolvedValue({ pubkey: PUBKEY, relays: [] })
+
+      expect((await service.resolve(NPROFILE)).capabilities.directToken?.mints).toEqual(['https://friend-mint.test'])
+      expect((await service.resolve('alice@domain.test')).capabilities.directToken?.mints).toEqual(['https://friend-mint.test'])
+    })
+
+    it('is ignored once it has expired, and the lookup is used instead', async () => {
+      const { service } = withCard(card({ expiresAt: NOW }))
+      mockEventsByKind(nostr, { 10019: [makeK10019(PUBKEY)], 10050: [makeK10050(PUBKEY)] })
+
+      const result = await service.resolve(NPUB)
+
+      expect(result.capabilities.directToken?.mints).toEqual(['https://mint-a.test', 'https://mint-b.test'])
+    })
+
+    it('is not there for someone who is not a friend, so the lookup runs', async () => {
+      const { service } = withCard(null)
+      mockEventsByKind(nostr, { 10050: [makeK10050(PUBKEY)] })
+
+      expect((await service.resolve(NPUB)).capabilities.directToken?.dmRelays).toHaveLength(2)
+    })
+  })
+
   // ─── nprofile ───
 
   describe('nprofile', () => {

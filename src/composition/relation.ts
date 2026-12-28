@@ -4,10 +4,10 @@
  */
 
 import { NostrRelationMessenger } from '@/adapters/nostr/nostr-relation-messenger'
-import { DexieFriendCardRepository } from '@/adapters/storage/dexie/dexie-friend-card.repository'
 import { DexieRelationRepository } from '@/adapters/storage/dexie/dexie-relation.repository'
 import { buildContactCard } from '@/core/domain/contact-card'
 import type { EventBus } from '@/core/events/event-bus'
+import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import type { RelationUseCase } from '@/core/ports/driving/relation.usecase'
 import { RelationService } from '@/core/services/relation.service'
@@ -17,8 +17,9 @@ export function createRelation(deps: {
   eventBus: EventBus
   /** The mints and relays I use now; the card I send is made from them each time. */
   getSettings: () => { mints: string[]; relays: string[] }
-}): { relation: RelationUseCase; friendCards: DexieFriendCardRepository; messenger: NostrRelationMessenger } {
-  const friendCards = new DexieFriendCardRepository()
+  friendCards: FriendCardRepository
+}): { relation: RelationUseCase; messenger: NostrRelationMessenger } {
+  const { friendCards } = deps
   const messenger = new NostrRelationMessenger(deps.nostrGateway, friendCards, () =>
     buildContactCard(deps.getSettings(), Date.now()),
   )
@@ -26,5 +27,5 @@ export function createRelation(deps: {
     eventBus: deps.eventBus,
     cards: friendCards,
   })
-  return { relation, friendCards, messenger }
+  return { relation, messenger }
 }

@@ -23,6 +23,7 @@ import {
 import { DEFAULT_RELAYS } from "@/core/constants";
 
 import type { NostrGatewayAdapter } from "@/adapters/nostr/nostr-gateway";
+import type { FriendCardRepository } from "@/core/ports/driven/friend-card.repository.port";
 
 /** Relays to look on when finding what another wallet's recovery phrase left behind. */
 export const discoveryRelays = (): string[] => [
@@ -32,14 +33,16 @@ export const discoveryRelays = (): string[] => [
 
 export function assembleEdgeAdapters(deps: {
   nostrGateway: NostrGatewayAdapter;
+  friendCards: FriendCardRepository;
 }) {
-  const { nostrGateway } = deps;
+  const { nostrGateway, friendCards } = deps;
 
   const lnurlAdapter = new DirectLnurlAdapter();
   const nip05Adapter = new Nip05ResolverAdapter();
   const outgoingTransport = new NostrPaymentTransport(
     nostrGateway,
     decodeTokenForPaymentPayload,
+    friendCards,
   );
   const externalMnemonicRecovery = createExternalMnemonicRecovery();
   const externalMnemonicMintDiscovery =

@@ -5,6 +5,7 @@
  * nostr-dm.ts의 모든 기능을 흡수하여 대체한다.
  */
 
+import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import { normalizePubkey, extractRelaysFromNprofile } from './internal/nostr-crypto'
 import type {
@@ -29,6 +30,9 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
   constructor(
     private readonly nostrGateway: NostrGateway,
     private readonly decodeToken: PaymentTokenDecoder,
+    /** Cards friends gave me: the relays in one are where that friend wants to be reached. */
+    private readonly friendCards?: Pick<FriendCardRepository, 'get'>,
+    private readonly now: () => number = Date.now,
   ) {}
 
   async send(params: OutgoingPaymentParams): Promise<OutgoingPaymentResult> {
@@ -66,10 +70,14 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
   }
 
   /**
-   * Discover recipient relay
-   * kind:10050 DM Relay List
+   * Discover recipient relay: the card a friend gave me, else their kind:10050 DM Relay List.
+   * It is the same order the address resolver judged the recipient by, so a send it let through
+   * is not refused here for want of relays.
+   * shortcut: no second try on the 10050 list when the card's relays all fail, add it if friends' cards go stale in practice.
    */
   private async resolveRelays(recipientHex: string): Promise<string[]> {
+    const card = (await this.friendCards?.get(recipientHex))?.card
+    if (card && card.expiresAt > this.now() && card.relays.length > 0) return card.relays
 
       try {
         const events = await this.nostrGateway.queryEvents([
