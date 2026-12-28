@@ -99,4 +99,6 @@ export interface UnwrappedMessage {
   sender: string
   /** Rumor kind of the unwrapped message — handlers use it to tell message types apart. */
   kind: number
+  /** The rumor's own time in ms (the sender's clock, not authenticated by the seal). */
+  createdAt: number
 }

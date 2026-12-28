@@ -9,7 +9,7 @@ import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
 
 vi.mock('@/adapters/telemetry/net-counters', () => ({ incrementNetCounter: vi.fn() }))
 
-const msg = (content: string): UnwrappedMessage => ({ eventId: 'e1', content, sender: 's', kind: 14 })
+const msg = (content: string): UnwrappedMessage => ({ eventId: 'e1', content, sender: 's', kind: 14, createdAt: 0 })
 
 describe('createIncomingRouter', () => {
   it('sends a matching message to its handler only', async () => {

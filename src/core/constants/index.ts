@@ -35,6 +35,11 @@ export const NOSTR_KINDS = {
   NUTZAP_INFO: 10019,
   GIFT_WRAP: 1059,
   PRIVATE_DM: 14,
+  // Rumor kinds inside a gift wrap, one per friend message.
+  FRIEND_REQUEST: 14470,
+  CONTACT_CARD: 14471,
+  PUSH_TRIGGER: 14472,
+  CARD_REQUEST: 14473,
 } as const
 
 /**
