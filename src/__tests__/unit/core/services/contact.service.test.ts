@@ -9,6 +9,7 @@ function createMockRepo(): ContactRepository {
     getById: vi.fn().mockResolvedValue(null),
     list: vi.fn().mockResolvedValue([]),
     listAll: vi.fn().mockResolvedValue([]),
+    saveAll: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
     deleteAll: vi.fn(),

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   BACKUP_FORMAT_VERSION,
+  mergeRelation,
   mergeSnapshots,
   parseSnapshot,
   type BackupContact,
@@ -199,4 +200,15 @@ describe('parseSnapshot', () => {
   it.each(broken)('refuses %s', (_name, make) => {
     expect(parseSnapshot(make(full as unknown as Record<string, unknown>))).toEqual({ ok: false, error: 'invalid' })
   })
+
+describe('mergeRelation', () => {
+  it('gives the same answer as merging two snapshots that hold one relation each', () => {
+    const a = relation('1', 2, 'a', { closedAt: 100 })
+    const b = relation('1', 1, 'b', { closedAt: 900, state: 'blocked' })
+
+    expect(mergeRelation(a, b)).toEqual(mergeSnapshots(snap([], [a]), snap([], [b])).relations[0])
+    expect(mergeRelation(a, b)).toEqual(mergeRelation(b, a))
+    expect(mergeRelation(a, b)).toMatchObject({ version: 2, closedAt: 900 })
+  })
+})
 })

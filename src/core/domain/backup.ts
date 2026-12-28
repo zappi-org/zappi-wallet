@@ -117,12 +117,16 @@ export function mergeSnapshots(local: BackupSnapshot, remote: BackupSnapshot): B
   return {
     ...local,
     contacts: mergeItems([...local.contacts, ...remote.contacts], (c) => c.id),
-    relations: mergeItems(
-      [...local.relations, ...remote.relations],
-      (r) => r.pubkey,
-      (winner, loser) => (loser.closedAt > winner.closedAt ? { ...winner, closedAt: loser.closedAt } : winner),
-    ),
+    relations: mergeItems([...local.relations, ...remote.relations], (r) => r.pubkey, keepLaterClosedAt),
   }
+}
+
+const keepLaterClosedAt = (winner: BackupRelation, loser: BackupRelation): BackupRelation =>
+  loser.closedAt > winner.closedAt ? { ...winner, closedAt: loser.closedAt } : winner
+
+/** The same rule as `mergeSnapshots`, for two copies of one relation. */
+export function mergeRelation(a: BackupRelation, b: BackupRelation): BackupRelation {
+  return mergeItems([a, b], (r) => r.pubkey, keepLaterClosedAt)[0]
 }
 
 const ADDRESS_TYPES: ContactAddressType[] = ['npub', 'nprofile', 'nip05', 'bolt12', 'custom']

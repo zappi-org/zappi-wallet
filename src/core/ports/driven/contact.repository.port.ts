@@ -8,6 +8,8 @@ export interface ContactRepository {
   list(): Promise<Contact[]>
   /** Every contact including the marks of deleted ones; for building a backup. Not for screens. */
   listAll(): Promise<(Contact | ContactTombstone)[]>
+  /** Writes contacts and deletion marks exactly as given, with no version change. For applying a restored backup. */
+  saveAll(items: (Contact | ContactTombstone)[]): Promise<void>
   /**
    * Reads the contact, lets `change` make the new copy, and saves it, all in one transaction,
    * so two tabs cannot both build on the same version. `change` must be synchronous and must

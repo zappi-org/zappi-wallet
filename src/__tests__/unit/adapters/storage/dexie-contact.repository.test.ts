@@ -241,4 +241,19 @@ describe('DexieContactRepository', () => {
     expect(all.find((c) => c.id === 'keep')).toMatchObject({ name: live.name })
     expect((await repo.list()).map((c) => c.id)).toEqual(['keep'])
   })
+
+  it('saveAll writes contacts and deletion marks as given, without touching their version', async () => {
+    const repo = new DexieContactRepository()
+    await repo.save({ id: 'old', name: 'Old', addresses: [], createdAt: 1, updatedAt: 1, version: 1, changeId: 'a' })
+
+    await repo.saveAll([
+      { id: 'old', version: 4, changeId: 'z', deleted: true },
+      { id: 'fresh', name: 'Fresh', addresses: [{ id: '1', value: 'npub1f', type: 'npub' }], createdAt: 2, updatedAt: 3, version: 7, changeId: 'q' },
+    ])
+
+    expect(await repo.getById('old')).toBeNull()
+    expect(await getDatabase().contacts.get('old')).toMatchObject({ deleted: true, version: 4, changeId: 'z', name: '' })
+    expect(await repo.getById('fresh')).toMatchObject({ version: 7, changeId: 'q', name: 'Fresh' })
+    expect((await repo.findByAddress('npub1f'))?.id).toBe('fresh')
+  })
 })
