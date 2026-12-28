@@ -135,8 +135,13 @@ export function assembleIncomingPipeline(deps: {
     getPersistentRelays: () => useAppStore.getState().settings.relays,
     getExtraRecipients: () => {
       const key = inboxKeys.current();
-      return key ? [{ pubkey: key.publicKeyHex, secret: key.privateKeyHex }] : [];
+      return [
+        ...(key ? [{ pubkey: key.publicKeyHex, secret: key.privateKeyHex }] : []),
+        // Keys friends may still write to until they have heard of the new one; open to all but the blocked.
+        ...inboxKeys.retired().map((k) => ({ pubkey: k.publicKeyHex, secret: k.privateKeyHex, unlessBlocked: true })),
+      ];
     },
+    isBlocked: async (pubkey) => (await relation.get(pubkey))?.state === "blocked",
   });
 
   const recovery = createRecoveryService(

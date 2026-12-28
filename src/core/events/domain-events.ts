@@ -28,6 +28,7 @@ export type DomainEvent =
   | SwapOutUpdatedEvent
   | ContactsChangedEvent
   | RelationsChangedEvent
+  | FriendEndedEvent
   | PaymentRequestReceivedEvent
 
 export interface PaymentCompletedEvent {
@@ -232,6 +233,12 @@ export interface ContactsChangedEvent {
 export interface RelationsChangedEvent {
   type: 'relations:changed'
   payload: Record<string, never>
+}
+
+/** Someone who was my friend no longer is (blocked or removed). They still hold my card. */
+export interface FriendEndedEvent {
+  type: 'relation:friend-ended'
+  payload: { pubkey: string }
 }
 
 /** A friend asked me to pay. */

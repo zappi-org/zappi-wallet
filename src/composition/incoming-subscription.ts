@@ -25,6 +25,8 @@ export interface IncomingMessageHandler {
 export interface IncomingSubscription {
   start(recipientPubkey: string): void
   stop(): void
+  /** Opens the subscriptions again with the keys as they are now. Nothing happens while stopped. */
+  refresh(): void
 }
 
 /** First matching handler wins; anything unmatched goes to `fallback` (the ecash receiver). */
@@ -67,12 +69,15 @@ export function createIncomingSubscription(deps: {
    * Keys to listen on besides the wallet's own: the receive key friends were told. Each has its own
    * relay subscription and cursor, and its messages go through the same router.
    */
-  getExtraRecipients?: () => { pubkey: string; secret: string }[]
+  getExtraRecipients?: () => { pubkey: string; secret: string; unlessBlocked?: boolean }[]
+  /** For keys marked `unlessBlocked`. Without it, or when it fails, nothing on such a key is accepted. */
+  isBlocked?: (pubkey: string) => Promise<boolean>
 }): IncomingSubscription {
   let unsubscribes: (() => void)[] = []
   let started = false
+  let wallet = ''
 
-  const listen = (recipientPubkey: string, recipientSecret?: string): (() => void) =>
+  const listen = (recipientPubkey: string, recipientSecret?: string, unlessBlocked = false): (() => void) =>
     deps.gateway.subscribeGiftWraps(
       // Cursor window — shrinks each (re)subscription's full-history replay to a
       // lastFullSync − Ω window. Ignored when the gateway has no store injected.
@@ -88,6 +93,9 @@ export function createIncomingSubscription(deps: {
         // Instrumentation: deduped-to-received measures replay waste for every live message,
         // whichever handler ends up taking it.
         incrementNetCounter('giftwrap_events_received')
+        // A key I stopped telling friends about: nobody I blocked may write to it. Anyone else is let through
+        // as on my npub, since a friend I removed or one who has not heard of the new key still writes here.
+        if (unlessBlocked && (!deps.isBlocked || (await deps.isBlocked(msg.sender).catch(() => true)))) return
         await deps.route(msg, { source: 'live' }).catch((err) => {
           console.warn('[IncomingSubscription] Failed to process giftwrap:', err)
         })
@@ -98,11 +106,17 @@ export function createIncomingSubscription(deps: {
     start(recipientPubkey) {
       if (started) return
       started = true
+      wallet = recipientPubkey
       unsubscribes = [
         listen(recipientPubkey),
-        ...(deps.getExtraRecipients?.() ?? []).map((r) => listen(r.pubkey, r.secret)),
+        ...(deps.getExtraRecipients?.() ?? []).map((r) => listen(r.pubkey, r.secret, r.unlessBlocked)),
       ]
       console.log('[IncomingSubscription] Started')
+    },
+    refresh() {
+      if (!started) return
+      this.stop()
+      this.start(wallet)
     },
     stop() {
       if (!started) return

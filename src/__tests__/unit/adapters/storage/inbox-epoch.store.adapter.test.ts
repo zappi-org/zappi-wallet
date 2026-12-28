@@ -49,12 +49,30 @@ describe('LocalInboxEpochStore', () => {
     expect(store.get()).toBe(0)
   })
 
-  it('does not throw, and reads 0, when storage cannot be used', () => {
+  it('does not throw when storage cannot be used, and still gives back what this run was given', () => {
     vi.stubGlobal('localStorage', closed)
     const store = new LocalInboxEpochStore()
 
-    expect(() => store.set(2)).not.toThrow()
     expect(store.get()).toBe(0)
+    expect(() => store.set(2)).not.toThrow()
+    expect(store.get()).toBe(2)
     expect(() => store.clear()).not.toThrow()
+    expect(store.get()).toBe(0)
+  })
+
+  it('does not go down when storage was written to by another run with a lower number', () => {
+    const store = new LocalInboxEpochStore()
+    store.set(5)
+    localStorage.setItem(INBOX_EPOCH_KEY, '2')
+
+    expect(store.get()).toBe(5)
+  })
+
+  it('reads a higher number that storage holds than the one set in this run', () => {
+    const store = new LocalInboxEpochStore()
+    store.set(1)
+    localStorage.setItem(INBOX_EPOCH_KEY, '7')
+
+    expect(store.get()).toBe(7)
   })
 })
