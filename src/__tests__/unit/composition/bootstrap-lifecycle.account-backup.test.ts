@@ -38,6 +38,7 @@ function harness(
   withScheduler = true,
   relation?: { expireStaleRequests: () => Promise<number> },
   paymentRequests?: { expireStale: () => Promise<number> },
+  refresher?: { start: () => void; stop: () => void },
 ) {
   const scheduler = { start: vi.fn(), flush: vi.fn().mockResolvedValue(undefined), stop: vi.fn().mockResolvedValue(undefined) }
   const watcher = { start: vi.fn().mockResolvedValue(undefined), stop: vi.fn(), waitForIdle: vi.fn().mockResolvedValue(undefined) }
@@ -63,6 +64,7 @@ function harness(
     getAccountBackupScheduler: withScheduler ? () => scheduler : undefined,
     getRelation: relation ? () => relation : undefined,
     getFriendPaymentRequests: paymentRequests ? () => paymentRequests : undefined,
+    getCardRefresher: refresher ? () => refresher : undefined,
   } as unknown as Parameters<typeof createLifecycle>[0])
   return { lifecycle, scheduler }
 }
@@ -163,5 +165,33 @@ describe('lifecycle and the account backup scheduler', () => {
 
     expect(paymentRequests.expireStale).toHaveBeenCalledTimes(1)
     expect(scheduler.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts watching my settings for card changes when the wallet activates, and stops when it is disposed', async () => {
+    const refresher = { start: vi.fn(), stop: vi.fn() }
+    const { lifecycle } = harness(true, undefined, undefined, refresher)
+
+    await lifecycle.activate()
+    expect(refresher.start).toHaveBeenCalledTimes(1)
+    expect(refresher.stop).not.toHaveBeenCalled()
+
+    await lifecycle.dispose()
+    expect(refresher.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('dispose waits for a card send that already started, so the data is not erased under it', async () => {
+    let finish!: () => void
+    const refresher = { start: vi.fn(), stop: vi.fn().mockReturnValue(new Promise<void>((r) => { finish = r })) }
+    const { lifecycle } = harness(true, undefined, undefined, refresher as unknown as { start: () => void; stop: () => void })
+    await lifecycle.activate()
+    let disposed = false
+
+    const disposing = Promise.resolve(lifecycle.dispose()).then(() => { disposed = true })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(disposed).toBe(false)
+    finish()
+    await disposing
+
+    expect(disposed).toBe(true)
   })
 })

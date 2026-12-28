@@ -32,4 +32,10 @@ export interface RelationUseCase {
    * has its friends from the backup but none of their cards. Returns how many were asked.
    */
   requestMissingCards(): Promise<number>
+  /**
+   * Sends my current card to each friend, for when my mints or relays changed and what they hold
+   * is out of date. A friend who cannot be reached keeps the old card until the next change.
+   * Returns how many were sent and how many could not be.
+   */
+  sendCardToFriends(): Promise<{ sent: number; failed: number }>
 }
