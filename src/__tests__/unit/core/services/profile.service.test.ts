@@ -26,9 +26,10 @@ const DEFAULT_SETTINGS: WalletSettings = {
 // ─── Mocks ───
 
 function createMocks() {
-  const nostr: Pick<NostrGateway, 'publish' | 'queryEvents'> = {
+  const nostr: Pick<NostrGateway, 'publish' | 'queryEvents' | 'getRelayStatus'> = {
     publish: vi.fn().mockResolvedValue({ id: 'e1', pubkey: PUBKEY, created_at: 1000, kind: 0, tags: [], content: '', sig: 'sig' }),
     queryEvents: vi.fn().mockResolvedValue([]),
+    getRelayStatus: vi.fn().mockReturnValue([{ url: 'wss://r.test', connected: true }]),
   }
 
   const settings: Pick<SettingsRepository, 'getSettings' | 'saveSettings'> = {
@@ -47,7 +48,7 @@ function createMocks() {
 
 describe('ProfileService', () => {
   let service: ProfileService
-  let nostr: Pick<NostrGateway, 'publish' | 'queryEvents'>
+  let nostr: Pick<NostrGateway, 'publish' | 'queryEvents' | 'getRelayStatus'>
   let settings: Pick<SettingsRepository, 'getSettings' | 'saveSettings'>
   let nip05: Nip05Resolver
 
@@ -61,16 +62,60 @@ describe('ProfileService', () => {
 
   // ─── 발행 ───
 
-  describe('publishNutZapInfo', () => {
-    it('builds and publishes kind:10019', async () => {
-      await service.publishNutZapInfo(PUBKEY, ['https://mint.test'], '02abc', ['wss://relay.test'])
+  describe('deleteNutZapInfo', () => {
+    it('asks for the deletion of the 10019 address and of each copy found', async () => {
+      vi.mocked(nostr.queryEvents).mockResolvedValue([
+        { ...makeEvent(10019, []), id: 'old1' },
+        { ...makeEvent(10019, []), id: 'old2' },
+      ])
 
-      expect(nostr.publish).toHaveBeenCalledWith(
+      await service.deleteNutZapInfo(PUBKEY)
+
+      expect(nostr.queryEvents).toHaveBeenCalledWith([expect.objectContaining({ kinds: [10019], authors: [PUBKEY] })])
+      expect(nostr.publish).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          kind: 10019,
+          kind: 5,
           pubkey: PUBKEY,
+          tags: [['a', `10019:${PUBKEY}:`], ['e', 'old1'], ['e', 'old2'], ['k', '10019']],
         }),
       )
+    })
+
+    it('still asks for the address when no copy is found', async () => {
+      await service.deleteNutZapInfo(PUBKEY)
+
+      expect(nostr.publish).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ kind: 5, tags: [['a', `10019:${PUBKEY}:`], ['k', '10019']] }),
+      )
+    })
+
+    it('does not name an event of another author or another kind', async () => {
+      vi.mocked(nostr.queryEvents).mockResolvedValue([
+        { ...makeEvent(10019, []), id: 'mine' },
+        { ...makeEvent(10019, []), id: 'theirs', pubkey: 'other' },
+        { ...makeEvent(10002, []), id: 'relays' },
+      ])
+
+      await service.deleteNutZapInfo(PUBKEY)
+
+      expect(nostr.publish).toHaveBeenCalledWith(
+        expect.objectContaining({ tags: [['a', `10019:${PUBKEY}:`], ['e', 'mine'], ['k', '10019']] }),
+      )
+    })
+
+    it('throws when no relay is connected, since a query then answers with nothing, and publishes nothing', async () => {
+      vi.mocked(nostr.getRelayStatus).mockReturnValue([{ url: 'wss://r.test', connected: false }])
+
+      await expect(service.deleteNutZapInfo(PUBKEY)).rejects.toThrow('No connected relays')
+      expect(nostr.queryEvents).not.toHaveBeenCalled()
+      expect(nostr.publish).not.toHaveBeenCalled()
+    })
+
+    it('throws when the relays cannot be asked, so the caller can try again, and publishes nothing', async () => {
+      vi.mocked(nostr.queryEvents).mockRejectedValue(new Error('offline'))
+
+      await expect(service.deleteNutZapInfo(PUBKEY)).rejects.toThrow('offline')
+      expect(nostr.publish).not.toHaveBeenCalled()
     })
   })
 
@@ -88,10 +133,11 @@ describe('ProfileService', () => {
   })
 
   describe('publishAll', () => {
-    it('publishes 10019 + 10002 + 10050 in parallel', async () => {
+    it('publishes the relay lists 10002 and 10050, and no 10019, so the mint list is not public', async () => {
       await service.publishAll(PUBKEY, ['https://mint.test'], ['wss://r.test'], '02abc')
 
-      expect(nostr.publish).toHaveBeenCalledTimes(3)
+      const kinds = vi.mocked(nostr.publish).mock.calls.map(([event]) => event.kind).sort()
+      expect(kinds).toEqual([10002, 10050])
     })
   })
 
