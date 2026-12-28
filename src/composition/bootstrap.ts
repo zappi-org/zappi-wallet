@@ -24,6 +24,7 @@ import { connectStoreBridges } from "./bootstrap-store-bridges";
 import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { createRelation } from "./relation";
+import { createFriendPaymentRequests } from "./friend-payment-request";
 import { useAppStore } from "@/store";
 import { assembleFacadeServices } from "./bootstrap-facades";
 import { createAccountBackup } from "./account-backup";
@@ -285,6 +286,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     getSwapOutWatcher: () => swapOutWatcher,
     getAccountBackupScheduler: () => accountBackupScheduler,
     getRelation: () => relation,
+    getFriendPaymentRequests: () => friendPaymentRequest,
   });
 
   // The friend relations, before the incoming pipeline: its router sends friend messages to them.
@@ -294,6 +296,8 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     eventBus,
     getSettings: () => useAppStore.getState().settings,
   });
+
+  const friendPaymentRequest = createFriendPaymentRequests({ tokenCodec, eventBus });
 
   // 9~11. Shared dedup store + Nostr incoming watcher + receive services
   const { incomingSubscription, recovery, incomingPayment, pendingItems } =
@@ -315,6 +319,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       relation,
       friendCards,
       relationMessenger,
+      friendPaymentRequest,
     });
 
   // The one account backup service: the restore from a phrase and the automatic saves share its queue.
@@ -421,6 +426,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     swap,
     contact,
     relation,
+    friendPaymentRequest,
     profile,
     inputRouter,
     addressResolver,

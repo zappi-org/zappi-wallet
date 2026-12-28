@@ -1,0 +1,100 @@
+/**
+ * FriendPaymentRequestService — requests to pay that friends sent me.
+ *
+ * The message is only a creq in a gift wrap; paying it is the ordinary send flow. This keeps
+ * the list, so a request does not vanish with the message and I can pay, decline or let it lapse.
+ * The sender must already be a friend: the handler checks that before it gets here.
+ */
+
+import { PAYMENT_REQUEST } from '@/core/constants'
+import { readPaymentRequest, type IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
+import { Err, Ok, type Result } from '@/core/domain/result'
+import { RELATION_FUTURE_TOLERANCE_MS } from '@/core/domain/relation'
+import type { EventBus } from '@/core/events/event-bus'
+import type { FriendPaymentRequestRepository } from '@/core/ports/driven/friend-payment-request.repository.port'
+import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
+import type {
+  FriendPaymentRequestUseCase,
+  ReceivePaymentRequestError,
+} from '@/core/ports/driving/friend-payment-request.usecase'
+
+export interface FriendPaymentRequestServiceOptions {
+  now?: () => number
+  eventBus?: Pick<EventBus, 'emit'>
+}
+
+export class FriendPaymentRequestService implements FriendPaymentRequestUseCase {
+  private readonly now: () => number
+  private readonly eventBus?: Pick<EventBus, 'emit'>
+
+  constructor(
+    private readonly repo: FriendPaymentRequestRepository,
+    private readonly codec: Pick<TokenCodec, 'decodePaymentRequest'>,
+    options: FriendPaymentRequestServiceOptions = {},
+  ) {
+    this.now = options.now ?? Date.now
+    this.eventBus = options.eventBus
+  }
+
+  async receive(
+    from: string,
+    content: unknown,
+    sentAt: number,
+  ): Promise<Result<IncomingPaymentRequest, ReceivePaymentRequestError>> {
+    const now = this.now()
+    // A date far ahead would keep the request alive for ever.
+    if (sentAt > now + RELATION_FUTURE_TOLERANCE_MS) return Err('not-yet')
+    const expiresAt = sentAt + PAYMENT_REQUEST.TTL_MS
+    if (expiresAt <= now) return Err('expired')
+
+    const read = readPaymentRequest(content, from, (creq) => this.codec.decodePaymentRequest(creq))
+    if (!read.ok) return read
+
+    const id = `${from}:${read.value.requestId}`
+    // A request I already hold is a repeat even when the inbox is full.
+    if (await this.repo.get(id)) return Err('duplicate')
+    const waiting = (await this.repo.listByStatus('pending')).filter((r) => r.from === from)
+    // shortcut: two messages handled at once can both pass this count, so a friend may exceed the limit by a few; upgrade if that matters.
+    if (waiting.length >= PAYMENT_REQUEST.PENDING_PER_FRIEND) return Err('full')
+
+    const request: IncomingPaymentRequest = {
+      ...read.value,
+      id,
+      from,
+      sentAt,
+      receivedAt: now,
+      expiresAt,
+      status: 'pending',
+    }
+    if (!(await this.repo.addIfNew(request))) return Err('duplicate')
+    this.eventBus?.emit({ type: 'payment-request:received', payload: { id: request.id, from } })
+    return Ok(request)
+  }
+
+  async listPending(): Promise<IncomingPaymentRequest[]> {
+    const now = this.now()
+    return (await this.repo.listByStatus('pending')).filter((r) => r.expiresAt > now)
+  }
+
+  get(id: string): Promise<IncomingPaymentRequest | null> {
+    return this.repo.get(id)
+  }
+
+  markPaid(id: string): Promise<boolean> {
+    return this.repo.settle(id, 'paid')
+  }
+
+  decline(id: string): Promise<boolean> {
+    return this.repo.settle(id, 'declined')
+  }
+
+  async expireStale(): Promise<number> {
+    const now = this.now()
+    let ended = 0
+    for (const request of await this.repo.listByStatus('pending')) {
+      if (request.expiresAt > now) continue
+      if (await this.repo.settle(request.id, 'expired')) ended++
+    }
+    return ended
+  }
+}

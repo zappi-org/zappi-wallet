@@ -34,6 +34,7 @@ import { useAppStore } from "@/store";
 
 import type { AccountBackupScheduler } from "./account-backup.scheduler";
 import type { RelationUseCase } from "@/core/ports/driving/relation.usecase";
+import type { FriendPaymentRequestUseCase } from "@/core/ports/driving/friend-payment-request.usecase";
 import type { EventBus } from "@/core/events/event-bus";
 import type { KillSwitches } from "@/core/utils/kill-switch";
 import type { NostrGatewayAdapter } from "@/adapters/nostr/nostr-gateway";
@@ -69,6 +70,7 @@ export function createLifecycle(deps: {
   /** Absent or null when the `account-backup` kill switch is on. */
   getAccountBackupScheduler?: () => AccountBackupScheduler | null;
   getRelation?: () => RelationUseCase;
+  getFriendPaymentRequests?: () => FriendPaymentRequestUseCase;
 }) {
   const {
     nostrPrivateKeyHex,
@@ -87,6 +89,7 @@ export function createLifecycle(deps: {
     getSwapOutWatcher,
     getAccountBackupScheduler,
     getRelation,
+    getFriendPaymentRequests,
   } = deps;
 
   let netCounterFlusherStop: (() => void) | null = null;
@@ -257,6 +260,9 @@ export function createLifecycle(deps: {
     void getRelation?.()
       .expireStaleRequests()
       .catch((error) => console.warn("[Relation] expiring requests failed:", error instanceof Error ? error.message : "unknown"));
+    void getFriendPaymentRequests?.()
+      .expireStale()
+      .catch((error) => console.warn("[PaymentRequest] expiring requests failed:", error instanceof Error ? error.message : "unknown"));
 
     if (!observersAttachedManagers.has(manager)) {
       // Mint quote observer (mint-op:finalized → Transaction DB record)

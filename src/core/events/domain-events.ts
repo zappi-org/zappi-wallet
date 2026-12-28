@@ -28,6 +28,7 @@ export type DomainEvent =
   | SwapOutUpdatedEvent
   | ContactsChangedEvent
   | RelationsChangedEvent
+  | PaymentRequestReceivedEvent
 
 export interface PaymentCompletedEvent {
   type: 'payment:completed'
@@ -231,4 +232,10 @@ export interface ContactsChangedEvent {
 export interface RelationsChangedEvent {
   type: 'relations:changed'
   payload: Record<string, never>
+}
+
+/** A friend asked me to pay. */
+export interface PaymentRequestReceivedEvent {
+  type: 'payment-request:received'
+  payload: { id: string; from: string }
 }

@@ -120,6 +120,8 @@ export function nprofileDecode(nprofile: string): { pubkey: string; relays?: str
 
     if (type === 0x00) {
       if (value.length !== 32) throw new Error('Invalid TLV: pubkey must be 32 bytes')
+      // Decoders disagree on which of two keys wins; an address naming two has no single owner.
+      if (pubkey) throw new Error('Invalid nprofile: more than one pubkey')
       pubkey = bytesToHex(value)
     } else if (type === 0x01) {
       relays.push(new TextDecoder().decode(new Uint8Array(value)))

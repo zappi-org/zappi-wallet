@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { bech32 } from '@scure/base'
 import { npubDecode, nprofileDecode } from '@/core/domain/nostr-address'
 
 describe('npubDecode', () => {
@@ -37,5 +38,12 @@ describe('nprofileDecode', () => {
 
   it('throws on wrong prefix', () => {
     expect(() => nprofileDecode('npub1abc')).toThrow()
+  })
+
+  it('refuses an address that names two keys', () => {
+    const hex = (h: string) => Array.from({ length: 32 }, (_, k) => parseInt(h.slice(k * 2, k * 2 + 2), 16))
+    const raw = new Uint8Array([0, 32, ...hex('b'.repeat(64)), 0, 32, ...hex('a'.repeat(64))])
+
+    expect(() => nprofileDecode(bech32.encode('nprofile', bech32.toWords(raw), 5000))).toThrow('more than one pubkey')
   })
 })
