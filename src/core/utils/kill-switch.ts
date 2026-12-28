@@ -15,6 +15,7 @@ export const KILL_SWITCH_NAMES = [
   'mint-info-facade', // old health/metadata path instead of MintInfoService
   'recovery-split', // old recoverAll implementation
   'nostr-controller', // old gateway path instead of NostrSessionController
+  'account-backup', // no automatic save of the account backup (restoring from a phrase still works)
 ] as const
 
 export type KillSwitchName = (typeof KILL_SWITCH_NAMES)[number]

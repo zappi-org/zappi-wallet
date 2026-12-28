@@ -16,6 +16,7 @@ import {
   type BackupSnapshot,
 } from '@/core/domain/backup'
 import type { Contact, ContactTombstone } from '@/core/domain/contact'
+import type { EventBus } from '@/core/events/event-bus'
 import type { Relation } from '@/core/domain/relation'
 import { Err, Ok, type Result } from '@/core/domain/result'
 import type { BackupStore, BackupStoreError } from '@/core/ports/driven/backup-store.port'
@@ -25,21 +26,18 @@ import type { AccountBackupUseCase, RestoreReport } from '@/core/ports/driving/a
 import { randomChangeId } from './change-id'
 
 export interface AccountBackupServiceOptions {
+  /** Told when a restore wrote contacts or relations, so the merged result gets saved. */
+  eventBus?: EventBus
   now?: () => number
   newGeneration?: () => string
 }
 
 export class AccountBackupService implements AccountBackupUseCase {
-  /**
-   * True once the stored backup has been read and applied (or there was none). Until then a
-   * save could overwrite a backup nobody looked at, so it stays false when the read or the
-   * apply fails and the next save reads again.
-   */
-  private synced = false
   /** Runs one call at a time: a save that starts while a restore is still writing would save the half-restored stores. */
   private queue: Promise<unknown> = Promise.resolve()
   private readonly now: () => number
   private readonly newGeneration: () => string
+  private readonly eventBus?: EventBus
 
   constructor(
     private readonly store: BackupStore,
@@ -49,27 +47,43 @@ export class AccountBackupService implements AccountBackupUseCase {
   ) {
     this.now = options.now ?? Date.now
     this.newGeneration = options.newGeneration ?? randomChangeId
+    this.eventBus = options.eventBus
   }
 
   backupNow(): Promise<Result<void, BackupStoreError>> {
     return this.inTurn(async () => {
-      if (!this.synced) {
-        const restored = await this.apply()
-        if (!restored.ok) return restored
-      }
+      // Read and merge what is stored before every save: another device may have saved since, and
+      // a save that skipped the read would drop what that device added.
+      const restored = await this.apply()
+      if (!restored.ok) return restored
       const snapshot = await this.snapshot()
+      // Nothing stored and nothing here: a read that came back empty by mistake would let an empty
+      // snapshot replace a real backup, and there is nothing worth saving.
+      if (!restored.value.found && snapshot.contacts.length === 0 && snapshot.relations.length === 0) {
+        return Ok(undefined)
+      }
       // A snapshot the reader would refuse must not be saved: it would block every later read.
       if (!parseSnapshot(snapshot).ok) return Err('invalid')
       return this.store.save(snapshot)
     })
   }
 
+  // `backupNow` applies the stored backup itself and saves right after, so only the two public
+  // restores tell the listeners: nobody saves the merged result for them.
   restore(): Promise<Result<RestoreReport, BackupStoreError>> {
-    return this.inTurn(() => this.apply())
+    return this.inTurn(() => this.apply()).then((result) => this.announce(result))
   }
 
   restoreFrom(mnemonic: string): Promise<Result<RestoreReport, BackupStoreError>> {
-    return this.inTurn(() => this.apply({ mnemonic }))
+    return this.inTurn(() => this.apply({ mnemonic })).then((result) => this.announce(result))
+  }
+
+  private announce(result: Result<RestoreReport, BackupStoreError>): Result<RestoreReport, BackupStoreError> {
+    if (result.ok) {
+      if (result.value.contacts > 0) this.eventBus?.emit({ type: 'contacts:changed', payload: {} })
+      if (result.value.relations > 0) this.eventBus?.emit({ type: 'relations:changed', payload: {} })
+    }
+    return result
   }
 
   private inTurn<T>(task: () => Promise<T>): Promise<T> {
@@ -78,12 +92,11 @@ export class AccountBackupService implements AccountBackupUseCase {
     return run
   }
 
-  /** With `from`, merges the contacts and blocks of another wallet's backup. That says nothing about this wallet's own backup, so `synced` stays as it is. */
+  /** With `from`, merges the contacts and blocks of another wallet's backup instead of this wallet's own. */
   private async apply(from?: { mnemonic: string }): Promise<Result<RestoreReport, BackupStoreError>> {
     const loaded = await this.store.load(from)
     if (!loaded.ok) return loaded
     if (!loaded.value) {
-      if (!from) this.synced = true
       return Ok({ found: false, contacts: 0, relations: 0 })
     }
 
@@ -117,7 +130,6 @@ export class AccountBackupService implements AccountBackupUseCase {
       if (written) relationsWritten++
     }
 
-    if (!from) this.synced = true
     return Ok({ found: true, contacts: newContacts.filter((c) => !c.deleted).length, relations: relationsWritten })
   }
 

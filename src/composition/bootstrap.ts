@@ -25,6 +25,7 @@ import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { assembleFacadeServices } from "./bootstrap-facades";
 import { createAccountBackup } from "./account-backup";
+import { AccountBackupScheduler } from "./account-backup.scheduler";
 import { discoveryRelays } from "./bootstrap-adapters";
 import { readSwapOutConfig } from "./swap-out-config";
 import { createSwapOut, type SwapOutBundle } from "./swap-out";
@@ -142,6 +143,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
   const swapOutConfig = readSwapOutConfig();
   let swapOut: SwapOutBundle | null = null;
   let swapOutWatcher: SwapOutWatcher | null = null;
+  let accountBackupScheduler: AccountBackupScheduler | null = null;
   const excludeMeltOperations = async (): Promise<Set<string>> => {
     const excluded = new Set<string>();
     if (!swapOut) return excluded;
@@ -277,6 +279,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     getPushNotifications: () => pushNotifications,
     getNpubcashWatcher: () => npubcashQuoteWatcher,
     getSwapOutWatcher: () => swapOutWatcher,
+    getAccountBackupScheduler: () => accountBackupScheduler,
   });
 
   // 9~11. Shared dedup store + Nostr incoming watcher + receive services
@@ -297,6 +300,18 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       giftwrapCursorStore,
       modules,
     });
+
+  // The one account backup service: the restore from a phrase and the automatic saves share its queue.
+  const accountBackup = createAccountBackup({
+    nostrGateway,
+    contactRepo,
+    bip39Seed: deps.bip39Seed,
+    eventBus,
+    getDiscoveryRelays: discoveryRelays,
+  });
+  if (!killSwitches["account-backup"]) {
+    accountBackupScheduler = new AccountBackupScheduler(accountBackup, eventBus);
+  }
 
   // 13. New services
   const {
@@ -335,12 +350,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     addressResolver,
     externalMnemonicMintDiscovery,
     externalMnemonicRecovery,
-    accountBackup: createAccountBackup({
-      nostrGateway,
-      contactRepo,
-      bip39Seed: deps.bip39Seed,
-      getDiscoveryRelays: discoveryRelays,
-    }),
+    accountBackup,
     bip39Seed: deps.bip39Seed,
     nostrPrivateKeyHex: deps.nostrPrivateKeyHex,
   });

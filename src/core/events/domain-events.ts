@@ -26,6 +26,8 @@ export type DomainEvent =
   | IncomingTransferReceivedEvent
   | TransferNeedsPollingEvent
   | SwapOutUpdatedEvent
+  | ContactsChangedEvent
+  | RelationsChangedEvent
 
 export interface PaymentCompletedEvent {
   type: 'payment:completed'
@@ -217,4 +219,16 @@ export interface TransferNeedsPollingEvent {
 export interface SwapOutUpdatedEvent {
   type: 'swap-out:updated'
   payload: SwapOutView
+}
+
+/** A contact was created, edited, deleted or restored. The account backup listens. */
+export interface ContactsChangedEvent {
+  type: 'contacts:changed'
+  payload: Record<string, never>
+}
+
+/** A relation (friend, request, block) changed or was restored. The account backup listens. */
+export interface RelationsChangedEvent {
+  type: 'relations:changed'
+  payload: Record<string, never>
 }

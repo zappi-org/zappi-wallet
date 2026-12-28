@@ -32,6 +32,7 @@ import { DEFAULT_RELAYS, STORAGE_KEYS } from "@/core/constants";
 // ─── Store (composition-root access only) ───
 import { useAppStore } from "@/store";
 
+import type { AccountBackupScheduler } from "./account-backup.scheduler";
 import type { EventBus } from "@/core/events/event-bus";
 import type { KillSwitches } from "@/core/utils/kill-switch";
 import type { NostrGatewayAdapter } from "@/adapters/nostr/nostr-gateway";
@@ -64,6 +65,8 @@ export function createLifecycle(deps: {
   getNpubcashWatcher: () => NpubcashQuoteWatcher;
   getPushNotifications: () => WebPushAdapter;
   getSwapOutWatcher: () => SwapOutWatcher | null;
+  /** Absent or null when the `account-backup` kill switch is on. */
+  getAccountBackupScheduler?: () => AccountBackupScheduler | null;
 }) {
   const {
     nostrPrivateKeyHex,
@@ -80,6 +83,7 @@ export function createLifecycle(deps: {
     getNpubcashWatcher,
     getPushNotifications,
     getSwapOutWatcher,
+    getAccountBackupScheduler,
   } = deps;
 
   let netCounterFlusherStop: (() => void) | null = null;
@@ -245,6 +249,7 @@ export function createLifecycle(deps: {
     injectDependencies(operationMap, txRepo);
 
     getSwapOutWatcher?.()?.start();
+    getAccountBackupScheduler?.()?.start();
 
     if (!observersAttachedManagers.has(manager)) {
       // Mint quote observer (mint-op:finalized → Transaction DB record)
@@ -396,6 +401,8 @@ export function createLifecycle(deps: {
     // the ensuing absence becomes exactly the gap from lastAliveAt.
     markAlive();
     stopAliveHeartbeat();
+    // Before the cashu await: a pause that waits there must not leave a change unsaved.
+    void getAccountBackupScheduler?.()?.flush();
     try {
       await pauseCashuSubscriptions();
     } catch {
@@ -430,8 +437,10 @@ export function createLifecycle(deps: {
     getIncomingSubscription().stop();
     getNpubcashWatcher().stop();
     getSwapOutWatcher?.()?.stop();
+    const backupStopped = getAccountBackupScheduler?.()?.stop();
     void nostrGateway.disconnect();
-    return getNpubcashWatcher().waitForIdle();
+    // A save that already started finishes before the caller erases the data under it.
+    return Promise.all([getNpubcashWatcher().waitForIdle(), backupStopped]).then(() => undefined);
   };
 
   return { activate, onResume, onPause, dispose };

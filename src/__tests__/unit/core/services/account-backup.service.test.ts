@@ -60,11 +60,13 @@ function setup(opts: {
     save: vi.fn(async (): Promise<Result<void, BackupStoreError>> => Ok(undefined)),
   }
   let n = 0
+  const emit = vi.fn()
   const service = new AccountBackupService(store as unknown as BackupStore, c.repo, r.repo, {
+    eventBus: { emit } as never,
     now: () => 1000,
     newGeneration: () => `gen-${++n}`,
   })
-  return { service, store, contacts: c, relations: r }
+  return { service, store, contacts: c, relations: r, emit }
 }
 
 const saved = (store: { save: ReturnType<typeof vi.fn> }, call = 0) => store.save.mock.calls[call][0] as BackupSnapshot
@@ -108,17 +110,39 @@ describe('AccountBackupService.backupNow', () => {
     expect(store.save).not.toHaveBeenCalled()
   })
 
-  it('reads only once: later saves do not read again', async () => {
+  it('reads the stored backup before every save, so a save keeps what another device added since', async () => {
+    const { service, store } = setup({ contacts: [contact('mine', 1, 'a')] })
+
+    await service.backupNow()
+    store.load.mockResolvedValueOnce(Ok(remoteSnapshot([contact('theirs', 1, 'b')])))
+    await service.backupNow()
+
+    expect(store.load).toHaveBeenCalledTimes(2)
+    expect(saved(store, 1).contacts.map((c) => c.id)).toEqual(['mine', 'theirs'])
+  })
+
+  it('saves nothing when no backup is stored and nothing is local: an empty read must not replace a real backup', async () => {
     const { service, store } = setup()
 
-    await service.backupNow()
-    await service.backupNow()
+    expect(await service.backupNow()).toEqual({ ok: true, value: undefined })
 
-    expect(store.load).toHaveBeenCalledTimes(1)
+    expect(store.save).not.toHaveBeenCalled()
+  })
+
+  it('saves a first contact, or a first relation, when no backup is stored yet', async () => {
+    const withContact = setup({ contacts: [contact('mine', 1, 'a')] })
+    await withContact.service.backupNow()
+    expect(withContact.store.save).toHaveBeenCalledTimes(1)
+
+    const withRelation = setup({
+      relations: [{ pubkey: PUB('1'), state: 'blocked', version: 1, changeId: 'z', closedAt: 0, source: 'local' } as Relation],
+    })
+    await withRelation.service.backupNow()
+    expect(withRelation.store.save).toHaveBeenCalledTimes(1)
   })
 
   it('tries the read again after one that failed', async () => {
-    const { service, store } = setup()
+    const { service, store } = setup({ contacts: [contact('mine', 1, 'a')] })
     store.load.mockResolvedValueOnce(Err('unavailable'))
 
     expect((await service.backupNow()).ok).toBe(false)
@@ -335,7 +359,7 @@ describe('AccountBackupService.restoreFrom', () => {
     expect(contacts.repo.saveAll).not.toHaveBeenCalled()
   })
 
-  it('does not count as reading this wallet\'s own backup: the first save still reads it', async () => {
+  it('reads the other wallet with the phrase, and a later save reads this wallet\'s own backup', async () => {
     const { service, store } = setup({ stored: null })
 
     await service.restoreFrom('old phrase')
@@ -344,6 +368,50 @@ describe('AccountBackupService.restoreFrom', () => {
     expect(store.load).toHaveBeenCalledTimes(2)
     expect(store.load).toHaveBeenNthCalledWith(1, { mnemonic: 'old phrase' })
     expect(store.load).toHaveBeenNthCalledWith(2, undefined)
+  })
+})
+
+describe('AccountBackupService tells the listeners what a restore wrote', () => {
+  it('says contacts and relations changed after a phrase restore that wrote them', async () => {
+    const { service, emit } = setup({
+      stored: remoteSnapshot([contact('a', 1, 'x')], [{ pubkey: PUB('1'), state: 'blocked', version: 1, changeId: 'z', closedAt: 0 }]),
+    })
+
+    await service.restoreFrom('old phrase')
+
+    expect(emit).toHaveBeenCalledWith({ type: 'contacts:changed', payload: {} })
+    expect(emit).toHaveBeenCalledWith({ type: 'relations:changed', payload: {} })
+  })
+
+  it('says only what changed, and nothing when nothing was written', async () => {
+    const onlyContacts = setup({ stored: remoteSnapshot([contact('a', 1, 'x')]) })
+    await onlyContacts.service.restoreFrom('old phrase')
+    expect(onlyContacts.emit).toHaveBeenCalledTimes(1)
+    expect(onlyContacts.emit).toHaveBeenCalledWith({ type: 'contacts:changed', payload: {} })
+
+    const nothing = setup({ stored: null })
+    await nothing.service.restoreFrom('old phrase')
+    await nothing.service.restore()
+    expect(nothing.emit).not.toHaveBeenCalled()
+  })
+
+  it('says it after an own restore too, but not for the read inside the first save, which saves right after', async () => {
+    const own = setup({ stored: remoteSnapshot([contact('a', 1, 'x')]) })
+    await own.service.restore()
+    expect(own.emit).toHaveBeenCalledWith({ type: 'contacts:changed', payload: {} })
+
+    const first = setup({ stored: remoteSnapshot([contact('a', 1, 'x')]) })
+    await first.service.backupNow()
+    expect(first.emit).not.toHaveBeenCalled()
+    expect(first.store.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing when the restore failed', async () => {
+    const { service, emit } = setup({ loadError: 'unavailable' })
+
+    await service.restoreFrom('old phrase')
+
+    expect(emit).not.toHaveBeenCalled()
   })
 })
 
@@ -382,7 +450,7 @@ describe('AccountBackupService when something goes wrong', () => {
   })
 
   it('passes a failed save through', async () => {
-    const { service, store } = setup()
+    const { service, store } = setup({ contacts: [contact('mine', 1, 'a')] })
     store.save.mockResolvedValueOnce(Err('unavailable'))
 
     expect(await service.backupNow()).toEqual({ ok: false, error: 'unavailable' })

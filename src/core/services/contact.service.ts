@@ -11,10 +11,18 @@ import type {
 } from '@/core/ports/driving/contact.usecase'
 import type { Contact, ContactAddress } from '@/core/domain/contact'
 import type { ContactRepository } from '@/core/ports/driven/contact.repository.port'
+import type { EventBus } from '@/core/events/event-bus'
 import { randomChangeId } from './change-id'
 
 export class ContactService implements ContactUseCase {
-  constructor(private repo: ContactRepository) {}
+  constructor(
+    private repo: ContactRepository,
+    private eventBus?: EventBus,
+  ) {}
+
+  private changed(): void {
+    this.eventBus?.emit({ type: 'contacts:changed', payload: {} })
+  }
 
   async list(): Promise<Contact[]> {
     return this.repo.list()
@@ -40,6 +48,7 @@ export class ContactService implements ContactUseCase {
       changeId: randomChangeId(),
     }
     await this.repo.save(contact)
+    this.changed()
     return contact
   }
 
@@ -59,9 +68,11 @@ export class ContactService implements ContactUseCase {
       version: current.version + 1,
       changeId: randomChangeId(),
     }))
+    this.changed()
   }
 
   async delete(id: string): Promise<void> {
     await this.repo.delete(id, (current) => ({ version: current.version + 1, changeId: randomChangeId() }))
+    this.changed()
   }
 }
