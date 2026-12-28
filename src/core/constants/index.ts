@@ -133,7 +133,18 @@ export const DATABASE = {
   // v25: added lightningReceiptCursors table (npubcash paid-quote cursor)
   // v26: added paymentAliasPendingQuotes table (npubcash paid-quote retry persistence)
   // v27: contacts rows hold addresses[] (was one address + addressType); migrated one row to one contact
-  VERSION: 27,
+  // v28: added relations table (friend state per Nostr identity)
+  VERSION: 28,
+} as const
+
+/**
+ * Friend relations
+ */
+export const RELATION = {
+  /** A friend request nobody answered ends after this long (30 days). */
+  OUTGOING_TTL_MS: 30 * 24 * 60 * 60 * 1000,
+  /** Most requests waiting in the inbox; past it new ones are not kept. */
+  INBOX_LIMIT: 200,
 } as const
 
 /**

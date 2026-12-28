@@ -1,0 +1,140 @@
+/**
+ * RelationService — RelationUseCase implementation.
+ *
+ * The decisions come from `applyRelationInput`; this class loads and saves each change
+ * atomically through the repository, then sends the messages the change calls for.
+ * Messages go out after the save, so a slow relay never holds up the next change.
+ */
+
+import { RELATION } from '@/core/constants'
+import {
+  applyRelationInput,
+  emptyRelation,
+  isRequestExpired,
+  type InvalidTransition,
+  type Relation,
+  type RelationAction,
+  type RelationEffect,
+  type RelationInput,
+  type RelationMessage,
+  type RelationTransition,
+} from '@/core/domain/relation'
+import { Err, Ok, type Result } from '@/core/domain/result'
+import type { RelationRepository } from '@/core/ports/driven/relation.repository.port'
+import type { RelationMessenger } from '@/core/ports/driven/relation-messenger.port'
+import type { RelationApplied, RelationUseCase } from '@/core/ports/driving/relation.usecase'
+
+export interface RelationServiceOptions {
+  now?: () => number
+  newChangeId?: () => string
+}
+
+function randomChangeId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+export class RelationService implements RelationUseCase {
+  private readonly now: () => number
+  private readonly newChangeId: () => string
+
+  constructor(
+    private readonly repo: RelationRepository,
+    private readonly messenger: RelationMessenger,
+    options: RelationServiceOptions = {},
+  ) {
+    this.now = options.now ?? Date.now
+    this.newChangeId = options.newChangeId ?? randomChangeId
+  }
+
+  get(pubkey: string): Promise<Relation | null> {
+    return this.repo.get(pubkey)
+  }
+
+  list(): Promise<Relation[]> {
+    return this.repo.list()
+  }
+
+  async listIncoming(): Promise<Relation[]> {
+    const incoming = await this.repo.listByState('incoming')
+    return incoming.sort((a, b) => (a.receivedAt ?? 0) - (b.receivedAt ?? 0))
+  }
+
+  act(
+    pubkey: string,
+    action: Exclude<RelationAction, 'expire'>,
+  ): Promise<Result<RelationApplied, InvalidTransition>> {
+    return this.apply(pubkey, { kind: 'local', action })
+  }
+
+  async receive(pubkey: string, message: RelationMessage, createdAt: number): Promise<RelationApplied> {
+    if (message === 'request' && (await this.inboxIsFull())) {
+      // Keep what is already waiting; a request from someone with no history is not stored.
+      const current = await this.repo.get(pubkey)
+      if (!current || current.state === 'none') {
+        return { relation: current ?? emptyRelation(pubkey), delivered: true }
+      }
+    }
+    const result = await this.apply(pubkey, { kind: 'remote', message, createdAt })
+    // A message never fails to apply, so there is always a value here.
+    return (result as { ok: true; value: RelationApplied }).value
+  }
+
+  async expireStaleRequests(): Promise<number> {
+    const now = this.now()
+    let ended = 0
+    for (const relation of await this.repo.listByState('outgoing')) {
+      if (!isRequestExpired(relation, now, RELATION.OUTGOING_TTL_MS)) continue
+      const ctx = { now, changeId: this.newChangeId() }
+      // Checked again inside the transaction: the request may have been answered meanwhile.
+      const done = await this.repo.update(relation.pubkey, (current) => {
+        if (!current || !isRequestExpired(current, now, RELATION.OUTGOING_TTL_MS)) return { result: false }
+        const result = applyRelationInput(current, relation.pubkey, { kind: 'local', action: 'expire' }, ctx)
+        return result.ok ? { save: result.value.relation, result: true } : { result: false }
+      })
+      if (done) ended++
+    }
+    return ended
+  }
+
+  private async inboxIsFull(): Promise<boolean> {
+    return (await this.repo.listByState('incoming')).length >= RELATION.INBOX_LIMIT
+  }
+
+  private async apply(pubkey: string, input: RelationInput): Promise<Result<RelationApplied, InvalidTransition>> {
+    const ctx = { now: this.now(), changeId: this.newChangeId() }
+    const outcome: Result<RelationTransition, InvalidTransition> = await this.repo.update(pubkey, (current) => {
+      const result = applyRelationInput(current, pubkey, input, ctx)
+      return { save: result.ok && result.value.changed ? result.value.relation : undefined, result }
+    })
+    if (!outcome.ok) return Err(outcome.error)
+
+    const { relation, effects } = outcome.value
+    return Ok({ relation, delivered: await this.send(pubkey, effects) })
+  }
+
+  private async send(pubkey: string, effects: RelationEffect[]): Promise<boolean> {
+    try {
+      for (const effect of effects) {
+        switch (effect) {
+          case 'send-request':
+            await this.messenger.sendRequest(pubkey)
+            break
+          case 'send-accept':
+            await this.messenger.sendAccept(pubkey)
+            break
+          case 'send-card':
+            await this.messenger.sendCard(pubkey)
+            break
+          default: {
+            // A new effect without a branch here is a compile error, not a wrong message.
+            const unhandled: never = effect
+            throw new Error(`unhandled relation effect: ${unhandled as string}`)
+          }
+        }
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+}

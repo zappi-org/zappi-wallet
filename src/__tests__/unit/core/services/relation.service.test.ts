@@ -1,0 +1,201 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { RelationService } from '@/core/services/relation.service'
+import { RELATION } from '@/core/constants'
+import type { Relation, RelationState } from '@/core/domain/relation'
+import type { RelationRepository } from '@/core/ports/driven/relation.repository.port'
+import type { RelationMessenger } from '@/core/ports/driven/relation-messenger.port'
+
+const key = (n: number) => n.toString(16).padStart(64, '0')
+
+function memoryRepo(): RelationRepository & { rows: Map<string, Relation> } {
+  const rows = new Map<string, Relation>()
+  return {
+    rows,
+    get: async (p) => rows.get(p) ?? null,
+    list: async () => [...rows.values()],
+    listByState: async (s: RelationState) => [...rows.values()].filter((r) => r.state === s),
+    update: async (p, change) => {
+      const { save, result } = change(rows.get(p) ?? null)
+      if (save) rows.set(p, { ...save })
+      return result
+    },
+  }
+}
+
+describe('RelationService', () => {
+  let repo: ReturnType<typeof memoryRepo>
+  let messenger: {
+    sendRequest: ReturnType<typeof vi.fn>
+    sendAccept: ReturnType<typeof vi.fn>
+    sendCard: ReturnType<typeof vi.fn>
+  }
+  let clock: number
+  let ids: number
+  let service: RelationService
+
+  beforeEach(() => {
+    repo = memoryRepo()
+    messenger = {
+      sendRequest: vi.fn().mockResolvedValue(undefined),
+      sendAccept: vi.fn().mockResolvedValue(undefined),
+      sendCard: vi.fn().mockResolvedValue(undefined),
+    }
+    clock = 10_000_000
+    ids = 0
+    service = new RelationService(repo, messenger as RelationMessenger, {
+      now: () => clock,
+      newChangeId: () => `id-${++ids}`,
+    })
+  })
+
+  it('sends a request and keeps it as outgoing', async () => {
+    const result = await service.act(key(1), 'request')
+
+    expect(result).toMatchObject({ ok: true, value: { delivered: true, relation: { state: 'outgoing' } } })
+    expect(messenger.sendRequest).toHaveBeenCalledWith(key(1))
+    expect((await service.get(key(1)))?.state).toBe('outgoing')
+  })
+
+  it('keeps the change when sending fails, and the same action sends it again', async () => {
+    messenger.sendRequest.mockRejectedValueOnce(new Error('relay down'))
+
+    const result = await service.act(key(1), 'request')
+
+    expect(result).toMatchObject({ ok: true, value: { delivered: false } })
+    expect((await service.get(key(1)))?.state).toBe('outgoing')
+    await service.act(key(1), 'request')
+    expect(messenger.sendRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a friendship when the accept fails to send, and accepting again sends it', async () => {
+    await service.receive(key(2), 'request', clock)
+    messenger.sendAccept.mockRejectedValueOnce(new Error('relay down'))
+
+    const first = await service.act(key(2), 'accept')
+    expect(first).toMatchObject({ ok: true, value: { delivered: false, relation: { state: 'friend' } } })
+
+    const again = await service.act(key(2), 'accept')
+    expect(again).toMatchObject({ ok: true, value: { delivered: true } })
+    expect(messenger.sendAccept).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends my card when their accept makes us friends', async () => {
+    await service.act(key(3), 'request')
+    clock += 5_000
+
+    await service.receive(key(3), 'accept', clock)
+
+    expect(messenger.sendCard).toHaveBeenCalledExactlyOnceWith(key(3))
+  })
+
+  it('keeps the friendship when my card fails to send, and sends it again on their next accept', async () => {
+    await service.act(key(3), 'request')
+    clock += 5_000
+    messenger.sendCard.mockRejectedValueOnce(new Error('relay down'))
+
+    const first = await service.receive(key(3), 'accept', clock)
+    expect(first).toMatchObject({ delivered: false, relation: { state: 'friend' } })
+
+    const again = await service.receive(key(3), 'accept', clock)
+    expect(again.delivered).toBe(true)
+    expect(messenger.sendCard).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects an action that does not fit and saves nothing', async () => {
+    expect(await service.act(key(1), 'unfriend')).toEqual({ ok: false, error: 'invalid-transition' })
+    expect(repo.rows.size).toBe(0)
+  })
+
+  it('turns a request from a stranger into a waiting request, then a friend on accept', async () => {
+    await service.receive(key(2), 'request', clock)
+    expect((await service.listIncoming()).map((r) => r.pubkey)).toEqual([key(2)])
+
+    await service.act(key(2), 'accept')
+
+    expect(messenger.sendAccept).toHaveBeenCalledWith(key(2))
+    expect((await service.get(key(2)))?.state).toBe('friend')
+    expect(await service.listIncoming()).toEqual([])
+  })
+
+  it('does not save or notify when a message changes nothing', async () => {
+    const result = await service.receive(key(3), 'accept', clock)
+
+    expect(result.relation.state).toBe('none')
+    expect(repo.rows.size).toBe(0)
+    expect(messenger.sendAccept).not.toHaveBeenCalled()
+    expect(messenger.sendCard).not.toHaveBeenCalled()
+  })
+
+  it('answers a friend who asks again', async () => {
+    await service.receive(key(4), 'request', clock)
+    await service.act(key(4), 'accept')
+    messenger.sendAccept.mockClear()
+
+    await service.receive(key(4), 'request', clock + 1000)
+
+    expect(messenger.sendAccept).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a replayed request after a decline', async () => {
+    await service.receive(key(5), 'request', clock - 2000)
+    clock += 5000
+    await service.act(key(5), 'decline')
+    clock += 5000
+
+    await service.receive(key(5), 'request', clock - 12_000)
+
+    expect((await service.get(key(5)))?.state).toBe('none')
+  })
+
+  it.each(['asking first', 'their request first'])(
+    'ends as a friendship when both ask at once (%s)',
+    async (order) => {
+      const mine = () => service.act(key(6), 'request')
+      const theirs = () => service.receive(key(6), 'request', clock)
+
+      await Promise.all(order === 'asking first' ? [mine(), theirs()] : [theirs(), mine()])
+
+      expect((await service.get(key(6)))?.state).toBe('friend')
+      expect(messenger.sendAccept).toHaveBeenCalledWith(key(6))
+    },
+  )
+
+  it('keeps the requests already waiting when the inbox is full, and drops the new one', async () => {
+    for (let i = 0; i < RELATION.INBOX_LIMIT; i++) await service.receive(key(100 + i), 'request', clock)
+
+    await service.receive(key(999), 'request', clock)
+
+    expect(await service.listIncoming()).toHaveLength(RELATION.INBOX_LIMIT)
+    expect(await service.get(key(999))).toBeNull()
+  })
+
+  it('still takes an answer from someone I asked when the inbox is full', async () => {
+    await service.act(key(7), 'request')
+    for (let i = 0; i < RELATION.INBOX_LIMIT; i++) await service.receive(key(100 + i), 'request', clock)
+
+    await service.receive(key(7), 'request', clock)
+
+    expect((await service.get(key(7)))?.state).toBe('friend')
+  })
+
+  it('ends only requests older than the limit', async () => {
+    await service.act(key(8), 'request')
+    clock += RELATION.OUTGOING_TTL_MS - 1
+    await service.act(key(9), 'request')
+    clock += 1
+
+    expect(await service.expireStaleRequests()).toBe(1)
+
+    expect((await service.get(key(8)))?.state).toBe('none')
+    expect((await service.get(key(9)))?.state).toBe('outgoing')
+  })
+
+  it('does not end a request that was answered in the meantime', async () => {
+    await service.act(key(10), 'request')
+    await service.receive(key(10), 'accept', clock + 5000)
+    clock += RELATION.OUTGOING_TTL_MS
+
+    expect(await service.expireStaleRequests()).toBe(0)
+    expect((await service.get(key(10)))?.state).toBe('friend')
+  })
+})
