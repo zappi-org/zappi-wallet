@@ -13,7 +13,7 @@ import { resolveSendRoute, resolveDirectPaymentOrLookupFailure, SEND_ROUTE_ERROR
 import { useAppStore } from '@/store'
 import { isSameMintUrl } from '@/utils/url'
 import { useContacts } from '@/ui/hooks/use-contacts'
-import type { Contact } from '@/core/types'
+import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { ContactAddressIcon } from '@/ui/components/payment/RecipientEndpointIcon'
 

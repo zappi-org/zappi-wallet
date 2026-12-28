@@ -2,7 +2,7 @@
  * AddressResolverUseCase — 주소 → 결제 수단 탐색 driving port
  */
 
-import type { ContactAddressType } from '@/core/domain/contact'
+import type { ResolvableAddressType } from '@/core/domain/contact'
 import type { LnurlPayParams } from '@/core/ports/driven/lnurl-gateway.port'
 
 export interface DirectTokenInfo {
@@ -13,7 +13,7 @@ export interface DirectTokenInfo {
 
 export interface PaymentCapabilities {
   address: string
-  type: ContactAddressType
+  type: ResolvableAddressType
   pubkey?: string
   relays?: string[]
   capabilities: {

@@ -9,7 +9,7 @@ import type {
   CreateContactParams,
   UpdateContactParams,
 } from '@/core/ports/driving/contact.usecase'
-import type { Contact } from '@/core/domain/contact'
+import type { Contact, ContactAddress } from '@/core/domain/contact'
 import type { ContactRepository } from '@/core/ports/driven/contact.repository.port'
 
 export class ContactService implements ContactUseCase {
@@ -32,7 +32,7 @@ export class ContactService implements ContactUseCase {
     const contact: Contact = {
       id: crypto.randomUUID(),
       name: params.name,
-      addresses: params.addresses,
+      addresses: params.addresses.map((a) => ({ ...a, id: crypto.randomUUID() })),
       createdAt: now,
       updatedAt: now,
     }
@@ -41,10 +41,20 @@ export class ContactService implements ContactUseCase {
   }
 
   async update(id: string, params: UpdateContactParams): Promise<void> {
-    await this.repo.update(id, {
-      ...params,
-      updatedAt: Date.now(),
-    })
+    const { addresses, ...rest } = params
+    let patch: Partial<Contact> = rest
+    if (addresses) {
+      // An address that keeps its kind and value keeps its id, so later per-address state stays attached.
+      const existing = (await this.repo.getById(id))?.addresses ?? []
+      patch = {
+        ...rest,
+        addresses: addresses.map((a): ContactAddress => ({
+          ...a,
+          id: existing.find((e) => e.type === a.type && e.value === a.value)?.id ?? crypto.randomUUID(),
+        })),
+      }
+    }
+    await this.repo.update(id, { ...patch, updatedAt: Date.now() })
   }
 
   async delete(id: string): Promise<void> {

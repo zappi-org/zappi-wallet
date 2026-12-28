@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act, fireEvent } from '@testing-library/react'
 
 import { SendInputStep } from '@/ui/screens/Send/steps/SendInputStep'
-import type { Contact } from '@/core/types/contact'
+import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import type { InputType, ValidatedData } from '@/core/domain/input-types'
 import { ServiceProvider } from '@/ui/hooks/service-context'
 import type { ServiceRegistry } from '@/core/ports/driving/service-registry'

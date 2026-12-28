@@ -1,6 +1,6 @@
 import { CircleDot, Link, Zap } from 'lucide-react'
 import nostrIcon from '@/assets/nostr-icon.svg'
-import type { ContactAddressType } from '@/core/types'
+import type { ContactListAddressType as ContactAddressType } from '@/ui/hooks/use-contacts'
 
 export type RecipientEndpointKind = 'generic' | 'lightning' | 'nostr'
 

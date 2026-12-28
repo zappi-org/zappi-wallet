@@ -87,7 +87,7 @@ describe('AddressResolverService', () => {
 
   // ─── email ───
 
-  describe('email', () => {
+  describe('nip05', () => {
     it('resolves with nip05 + k10019 + lnurl', async () => {
       vi.mocked(nip05.resolve).mockResolvedValue({
         pubkey: PUBKEY,
@@ -101,7 +101,7 @@ describe('AddressResolverService', () => {
 
       const result = await service.resolve('alice@domain.test')
 
-      expect(result.type).toBe('email')
+      expect(result.type).toBe('nip05')
       expect(result.pubkey).toBe(PUBKEY)
       expect(result.relays).toEqual(['wss://relay.test'])
       expect(result.capabilities.directToken?.mints).toEqual(['https://mint-a.test', 'https://mint-b.test'])
@@ -116,7 +116,7 @@ describe('AddressResolverService', () => {
 
       const result = await service.resolve('bob@domain.test')
 
-      expect(result.type).toBe('email')
+      expect(result.type).toBe('nip05')
       expect(result.pubkey).toBeUndefined()
       expect(result.capabilities.lnurl).toEqual(LNURL_PAY)
       expect(result.capabilities.directToken).toBeUndefined()
@@ -125,7 +125,7 @@ describe('AddressResolverService', () => {
     it('returns empty capabilities when nothing resolves', async () => {
       const result = await service.resolve('nobody@domain.test')
 
-      expect(result.type).toBe('email')
+      expect(result.type).toBe('nip05')
       expect(result.capabilities).toEqual({})
     })
 
