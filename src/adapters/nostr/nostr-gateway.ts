@@ -188,8 +188,10 @@ export class NostrGatewayAdapter implements NostrGateway {
   }
 
   async publish(event: UnsignedNostrEvent): Promise<NostrEvent> {
-    const signed = signEvent(event, this.config.privateKeyHex)
+    return this.publishSigned(signEvent(event, this.config.privateKeyHex))
+  }
 
+  async publishSigned(signed: NostrEvent): Promise<NostrEvent> {
     if (this.controller) {
       const { ok } = await this.controller.publish(signed)
       if (ok.length === 0) {
