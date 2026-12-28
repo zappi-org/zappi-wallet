@@ -158,6 +158,13 @@ describe('bootstrap', () => {
     expect(result.swap.executeSwap).toBeTypeOf('function')
   })
 
+  it('should provide RelationUseCase with correct interface', () => {
+    expect(result.relation.list).toBeTypeOf('function')
+    expect(result.relation.act).toBeTypeOf('function')
+    expect(result.relation.receive).toBeTypeOf('function')
+    expect(result.relation.expireStaleRequests).toBeTypeOf('function')
+  })
+
   it('should provide ContactUseCase with correct interface', () => {
     expect(result.contact.list).toBeTypeOf('function')
     expect(result.contact.create).toBeTypeOf('function')

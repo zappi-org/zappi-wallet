@@ -1,0 +1,59 @@
+/**
+ * NostrRelationMessenger — RelationMessenger adapter.
+ *
+ * A friend request (14470) and a contact card (14471) go out as NIP-17 gift wraps, to the
+ * recipient's inbox relays: the ones in the card a friend gave me, or else their kind 10050
+ * list. Accepting and sending my card are the same message on the wire, so both send the card.
+ * With no relay to send to it throws, and the relation service reports the message as not
+ * delivered while keeping the change.
+ */
+
+import { NOSTR_KINDS } from '@/core/constants'
+import { CARD_LIMITS, serializeContactCard, type ContactCard } from '@/core/domain/contact-card'
+import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
+import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
+import type { RelationMessenger } from '@/core/ports/driven/relation-messenger.port'
+
+export class NostrRelationMessenger implements RelationMessenger {
+  constructor(
+    private readonly gateway: Pick<NostrGateway, 'sendGiftWrap' | 'queryEvents'>,
+    private readonly cards: Pick<FriendCardRepository, 'get'>,
+    private readonly buildCard: () => ContactCard,
+  ) {}
+
+  sendRequest(pubkey: string): Promise<void> {
+    // A request says nothing but "I would like to be friends": no card goes to someone who has not agreed.
+    return this.send(pubkey, NOSTR_KINDS.FRIEND_REQUEST, '')
+  }
+
+  sendAccept(pubkey: string): Promise<void> {
+    return this.sendCard(pubkey)
+  }
+
+  sendCard(pubkey: string): Promise<void> {
+    return this.send(pubkey, NOSTR_KINDS.CONTACT_CARD, serializeContactCard(this.buildCard()))
+  }
+
+  private async send(pubkey: string, kind: number, content: string): Promise<void> {
+    const held = (await this.cards.get(pubkey))?.card.relays ?? []
+    if (held.length > 0) {
+      try {
+        await this.gateway.sendGiftWrap({ recipientPubkey: pubkey, content, relays: held, kind })
+        return
+      } catch {
+        // Their card's relays are down or gone: try the list they publish.
+      }
+    }
+    const relays = await this.publishedRelays(pubkey)
+    if (relays.length === 0) throw new Error('no relays to send to')
+    await this.gateway.sendGiftWrap({ recipientPubkey: pubkey, content, relays, kind })
+  }
+
+  /** From their newest 10050; the same limits as a card, since anyone can publish one. */
+  private async publishedRelays(pubkey: string): Promise<string[]> {
+    const lists = await this.gateway.queryEvents([{ kinds: [NOSTR_KINDS.DM_RELAY_LIST], authors: [pubkey], limit: 1 }])
+    const newest = [...lists].sort((a, b) => b.created_at - a.created_at)[0]
+    const wss = newest?.tags.filter((t) => t[0] === 'relay' && t[1]?.startsWith('wss://')).map((t) => t[1]) ?? []
+    return wss.slice(0, CARD_LIMITS.relays)
+  }
+}

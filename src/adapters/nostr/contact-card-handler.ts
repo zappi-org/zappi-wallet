@@ -25,7 +25,7 @@ const PUBKEY = /^[0-9a-f]{64}$/
 export class ContactCardHandler {
   constructor(
     private readonly relation: Pick<RelationUseCase, 'get' | 'receive'>,
-    private readonly cards: Pick<FriendCardRepository, 'saveIfNewer'>,
+    private readonly cards: Pick<FriendCardRepository, 'saveIfNewer' | 'delete'>,
     private readonly processedStore: Pick<ProcessedStore, 'findById' | 'save'>,
     private readonly now: () => number = Date.now,
   ) {}
@@ -48,18 +48,22 @@ export class ContactCardHandler {
     }
 
     const state = (await this.relation.get(msg.sender))?.state
-    let delivered = true
-    if (state === 'outgoing' || (state === 'friend' && resend)) {
-      const applied = await this.relation.receive(msg.sender, 'accept', msg.createdAt)
+    if (state === 'friend' && !resend) {
+      await this.cards.saveIfNewer(msg.sender, parsed.value, now)
+      return this.record(msg, 'success', now)
+    }
+    if (state !== 'outgoing' && state !== 'friend') return this.record(msg, 'skipped', now)
+
+    // Kept before the accept is answered: my card goes back to the relays in theirs, which
+    // may be the only ones I know for them.
+    await this.cards.saveIfNewer(msg.sender, parsed.value, now)
+    const applied = await this.relation.receive(msg.sender, 'accept', msg.createdAt)
+    if (applied.relation.state !== 'friend') {
       // The accept was too old to count (a replay): there is no friend to keep a card for.
-      if (applied.relation.state !== 'friend') return this.record(msg, 'skipped', now)
-      delivered = applied.delivered
-    } else if (state !== 'friend') {
+      await this.cards.delete(msg.sender)
       return this.record(msg, 'skipped', now)
     }
-
-    await this.cards.saveIfNewer(msg.sender, parsed.value, now)
-    await this.record(msg, delivered ? 'success' : 'pending', now)
+    await this.record(msg, applied.delivered ? 'success' : 'pending', now)
   }
 
   private record(

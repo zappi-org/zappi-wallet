@@ -13,6 +13,10 @@ import { RecoveryStoreAdapter } from "@/adapters/storage/recovery-store.adapter"
 
 // ─── Ecash Token Receiver (Adapter Layer) ───
 import { EcashTokenReceiver } from "@/adapters/nostr/ecash-token-receiver";
+import { RelationMessageHandler } from "@/adapters/nostr/relation-message-handler";
+import { ContactCardHandler } from "@/adapters/nostr/contact-card-handler";
+import type { RelationUseCase } from "@/core/ports/driving/relation.usecase";
+import type { FriendCardRepository } from "@/core/ports/driven/friend-card.repository.port";
 
 // ─── Composition Roots ───
 import {
@@ -54,8 +58,12 @@ export function assembleIncomingPipeline(deps: {
   failedIncomingStore: FailedIncomingStoreAdapter;
   giftwrapCursorStore: DexieGiftwrapCursorStore | undefined;
   modules: WalletModule[];
+  relation: RelationUseCase;
+  friendCards: FriendCardRepository;
 }) {
   const {
+    relation,
+    friendCards,
     nostrGateway,
     pendingTransferStore,
     eventBus,
@@ -87,9 +95,15 @@ export function assembleIncomingPipeline(deps: {
     () => useAppStore.getState().pendingEcashRequestId
   );
 
+  const relationHandler = new RelationMessageHandler(relation, processedStore);
+  const cardHandler = new ContactCardHandler(relation, friendCards, processedStore);
+
   // One router for live and recovery messages; handlers for other message kinds register here.
   const route = createIncomingRouter(
     [
+      // Friend messages are told apart by their rumor kind, so they go before the token receiver.
+      { matches: (msg) => relationHandler.matches(msg), handle: (msg) => relationHandler.handle(msg) },
+      { matches: (msg) => cardHandler.matches(msg), handle: (msg) => cardHandler.handle(msg) },
       {
         matches: (msg) => ecashTokenReceiver.matches(msg),
         handle: (msg, ctx) => ecashTokenReceiver.handleMessage(msg, ctx),

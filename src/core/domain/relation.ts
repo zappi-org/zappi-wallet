@@ -83,8 +83,18 @@ export function emptyRelation(pubkey: string): Relation {
   return { pubkey, state: 'none', version: 0, changeId: '', closedAt: 0, source: 'local' }
 }
 
+/**
+ * A request nobody answered. Both sides count from when it was sent, so the one who asked and
+ * the one asked close it together; a request that sat on a relay for days is not given extra time.
+ */
 export function isRequestExpired(relation: Relation, now: number, ttlMs: number): boolean {
-  return relation.state === 'outgoing' && relation.requestedAt !== undefined && now - relation.requestedAt >= ttlMs
+  const since =
+    relation.state === 'outgoing'
+      ? relation.requestedAt
+      : relation.state === 'incoming'
+        ? (relation.requestedAt ?? relation.receivedAt)
+        : undefined
+  return since !== undefined && now - since >= ttlMs
 }
 
 const second = (ms: number) => Math.floor(ms / 1000)
@@ -140,7 +150,9 @@ export function applyRelationInput(
       case 'unblock':
         return base.state === 'blocked' ? move('none', { closed: true }) : Err('invalid-transition')
       case 'expire':
-        return base.state === 'outgoing' ? move('none', { closed: true }) : Err('invalid-transition')
+        return base.state === 'outgoing' || base.state === 'incoming'
+          ? move('none', { closed: true })
+          : Err('invalid-transition')
     }
   }
 
@@ -154,7 +166,7 @@ export function applyRelationInput(
     const stale = second(input.createdAt) < second(base.closedAt)
     switch (base.state) {
       case 'none':
-        return stale ? unchanged() : move('incoming', { receivedAt: ctx.now })
+        return stale ? unchanged() : move('incoming', { receivedAt: ctx.now, requestedAt: input.createdAt })
       case 'outgoing':
         // We asked each other at the same time: that is a friendship. Their request may be
         // older than mine, so only my last close counts as the staleness line.

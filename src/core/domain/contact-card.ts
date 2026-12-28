@@ -16,6 +16,9 @@ export const CARD_VERSION = 1
 
 export const CARD_LIMITS = { content: 8192, mints: 20, relays: 10 } as const
 
+/** How long my own card claims to be good for (90 days). */
+export const CARD_TTL_MS = 90 * 24 * 60 * 60 * 1000
+
 export interface ContactCard {
   version: typeof CARD_VERSION
   /** When the card was made, in ms. Higher replaces lower. */
@@ -40,6 +43,21 @@ export interface StoredFriendCard {
 export type CardError = 'too-large' | 'malformed' | 'newer-version' | 'expired' | 'invalid-field'
 
 const HEX64 = /^[0-9a-f]{64}$/
+
+/**
+ * My card from the mints and relays I use. Anything a friend's reader would reject (an http
+ * mint, a ws relay) is left out rather than sent, and the lists are cut to the limits.
+ * It has no `inboxPub`: nothing here listens on that key yet, so it is not offered.
+ */
+export function buildContactCard(source: { mints: string[]; relays: string[] }, now: number): ContactCard {
+  return {
+    version: CARD_VERSION,
+    seq: now,
+    expiresAt: now + CARD_TTL_MS,
+    mints: readLenient(source.mints, readMint, mintUrlKey).slice(0, CARD_LIMITS.mints),
+    relays: readLenient(source.relays, readRelay, (r) => r.toLowerCase()).slice(0, CARD_LIMITS.relays),
+  }
+}
 
 export function serializeContactCard(card: ContactCard): string {
   return JSON.stringify(card)
@@ -118,6 +136,20 @@ function readRelay(v: unknown): string | null {
   } catch {
     return null
   }
+}
+
+/** Keeps the items that are valid and drops the rest and the duplicates. */
+function readLenient(
+  items: unknown[],
+  read: (item: unknown) => string | null,
+  key: (item: string) => string,
+): string[] {
+  const out = new Map<string, string>()
+  for (const item of items) {
+    const ok = read(item)
+    if (ok && !out.has(key(ok))) out.set(key(ok), ok)
+  }
+  return [...out.values()]
 }
 
 /** Every item must be valid; duplicates (by `key`) are dropped. Null when not a list, too long or any item is bad. */

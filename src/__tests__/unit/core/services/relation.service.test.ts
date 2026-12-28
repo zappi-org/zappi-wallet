@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
+import type { DomainEvent } from '@/core/events/domain-events'
 import { RelationService } from '@/core/services/relation.service'
 import { RELATION } from '@/core/constants'
 import type { Relation, RelationState } from '@/core/domain/relation'
@@ -180,7 +181,7 @@ describe('RelationService', () => {
 
   it('ends only requests older than the limit', async () => {
     await service.act(key(8), 'request')
-    clock += RELATION.OUTGOING_TTL_MS - 1
+    clock += RELATION.REQUEST_TTL_MS - 1
     await service.act(key(9), 'request')
     clock += 1
 
@@ -193,9 +194,111 @@ describe('RelationService', () => {
   it('does not end a request that was answered in the meantime', async () => {
     await service.act(key(10), 'request')
     await service.receive(key(10), 'accept', clock + 5000)
-    clock += RELATION.OUTGOING_TTL_MS
+    clock += RELATION.REQUEST_TTL_MS
 
     expect(await service.expireStaleRequests()).toBe(0)
     expect((await service.get(key(10)))?.state).toBe('friend')
+  })
+
+  it('ends a request I received once it is as old as the limit', async () => {
+    await service.receive(key(11), 'request', clock)
+    clock += RELATION.REQUEST_TTL_MS - 1
+    expect(await service.expireStaleRequests()).toBe(0)
+
+    clock += 1
+
+    expect(await service.expireStaleRequests()).toBe(1)
+    expect((await service.get(key(11)))?.state).toBe('none')
+  })
+
+  it('ends a request that took days to arrive at the same time as the sender does', async () => {
+    const sentAt = clock
+    clock += 5 * 24 * 60 * 60 * 1000
+    await service.receive(key(13), 'request', sentAt)
+
+    clock = sentAt + RELATION.REQUEST_TTL_MS
+    expect(await service.expireStaleRequests()).toBe(1)
+    expect((await service.get(key(13)))?.state).toBe('none')
+  })
+
+  it('does not bring back a request that ended, when the same old message comes again', async () => {
+    const sentAt = clock
+    await service.receive(key(12), 'request', sentAt)
+    clock += RELATION.REQUEST_TTL_MS
+    await service.expireStaleRequests()
+
+    await service.receive(key(12), 'request', sentAt)
+
+    expect((await service.get(key(12)))?.state).toBe('none')
+  })
+})
+
+describe('RelationService events and cards', () => {
+  let repo: ReturnType<typeof memoryRepo>
+  let emit: Mock<(event: DomainEvent) => void>
+  let cards: { delete: Mock<(pubkey: string) => Promise<void>> }
+  let service: RelationService
+  let clock: number
+
+  beforeEach(() => {
+    repo = memoryRepo()
+    emit = vi.fn<(event: DomainEvent) => void>()
+    cards = { delete: vi.fn<(pubkey: string) => Promise<void>>().mockResolvedValue(undefined) }
+    clock = 10_000_000
+    service = new RelationService(
+      repo,
+      { sendRequest: vi.fn(), sendAccept: vi.fn(), sendCard: vi.fn() } as unknown as RelationMessenger,
+      { now: () => clock, eventBus: { emit }, cards },
+    )
+  })
+
+  const befriend = async (n: number) => {
+    await service.receive(key(n), 'request', clock)
+    await service.act(key(n), 'accept')
+  }
+
+  it('says a relation changed when one did, and not when nothing changed', async () => {
+    await service.receive(key(1), 'request', clock)
+    expect(emit).toHaveBeenCalledWith({ type: 'relations:changed', payload: {} })
+
+    emit.mockClear()
+    await service.receive(key(1), 'accept', clock)
+    expect(emit).not.toHaveBeenCalled()
+  })
+
+  it('says so when requests end', async () => {
+    await service.act(key(2), 'request')
+    emit.mockClear()
+    clock += RELATION.REQUEST_TTL_MS
+
+    await service.expireStaleRequests()
+
+    expect(emit).toHaveBeenCalledOnce()
+  })
+
+  it.each(['unfriend', 'block'] as const)('forgets the friend card when I %s', async (action) => {
+    await befriend(3)
+
+    await service.act(key(3), action)
+
+    expect(cards.delete).toHaveBeenCalledExactlyOnceWith(key(3))
+  })
+
+  it('keeps cards when a relation that was not a friendship ends', async () => {
+    await service.receive(key(4), 'request', clock)
+
+    await service.act(key(4), 'decline')
+
+    expect(cards.delete).not.toHaveBeenCalled()
+  })
+
+  it('still ends the friendship when the card cannot be forgotten', async () => {
+    await befriend(5)
+    cards.delete.mockRejectedValue(new Error('disk full'))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    const result = await service.act(key(5), 'unfriend')
+
+    expect(result).toMatchObject({ ok: true, value: { relation: { state: 'none' } } })
   })
 })

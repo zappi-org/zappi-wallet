@@ -33,6 +33,7 @@ import { DEFAULT_RELAYS, STORAGE_KEYS } from "@/core/constants";
 import { useAppStore } from "@/store";
 
 import type { AccountBackupScheduler } from "./account-backup.scheduler";
+import type { RelationUseCase } from "@/core/ports/driving/relation.usecase";
 import type { EventBus } from "@/core/events/event-bus";
 import type { KillSwitches } from "@/core/utils/kill-switch";
 import type { NostrGatewayAdapter } from "@/adapters/nostr/nostr-gateway";
@@ -67,6 +68,7 @@ export function createLifecycle(deps: {
   getSwapOutWatcher: () => SwapOutWatcher | null;
   /** Absent or null when the `account-backup` kill switch is on. */
   getAccountBackupScheduler?: () => AccountBackupScheduler | null;
+  getRelation?: () => RelationUseCase;
 }) {
   const {
     nostrPrivateKeyHex,
@@ -84,6 +86,7 @@ export function createLifecycle(deps: {
     getPushNotifications,
     getSwapOutWatcher,
     getAccountBackupScheduler,
+    getRelation,
   } = deps;
 
   let netCounterFlusherStop: (() => void) | null = null;
@@ -250,6 +253,10 @@ export function createLifecycle(deps: {
 
     getSwapOutWatcher?.()?.start();
     getAccountBackupScheduler?.()?.start();
+    // Requests nobody answered end by themselves; checked each time the app starts.
+    void getRelation?.()
+      .expireStaleRequests()
+      .catch((error) => console.warn("[Relation] expiring requests failed:", error instanceof Error ? error.message : "unknown"));
 
     if (!observersAttachedManagers.has(manager)) {
       // Mint quote observer (mint-op:finalized → Transaction DB record)

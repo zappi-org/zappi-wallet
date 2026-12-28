@@ -18,7 +18,7 @@ function setup(state: RelationState | null, opts: { existing?: ProcessedRecord |
     get: vi.fn().mockResolvedValue(state ? { state } : null),
     receive: vi.fn().mockResolvedValue({ relation: { state: opts.becomes ?? 'friend' }, delivered: true }),
   }
-  const cards = { saveIfNewer: vi.fn().mockResolvedValue(true) }
+  const cards = { saveIfNewer: vi.fn().mockResolvedValue(true), delete: vi.fn().mockResolvedValue(undefined) }
   const store = { findById: vi.fn().mockResolvedValue(opts.existing ?? null), save: vi.fn().mockResolvedValue(undefined) }
   return { relation, cards, store, handler: new ContactCardHandler(relation as never, cards, store, () => NOW) }
 }
@@ -44,12 +44,12 @@ describe('ContactCardHandler.handle', () => {
     expect(saved(store)).toEqual(['success'])
   })
 
-  it('answers the accept before it keeps the card', async () => {
+  it('keeps the card before it answers the accept, so my card can go to the relays in theirs', async () => {
     const { relation, cards, handler } = setup('outgoing')
 
     await handler.handle(msg())
 
-    expect(relation.receive.mock.invocationCallOrder[0]).toBeLessThan(cards.saveIfNewer.mock.invocationCallOrder[0])
+    expect(cards.saveIfNewer.mock.invocationCallOrder[0]).toBeLessThan(relation.receive.mock.invocationCallOrder[0])
   })
 
   it('marks the card pending when my own card could not be sent, and sends it once more when it comes round again', async () => {
@@ -90,7 +90,7 @@ describe('ContactCardHandler.handle', () => {
 
     await handler.handle(msg())
 
-    expect(cards.saveIfNewer).not.toHaveBeenCalled()
+    expect(cards.delete).toHaveBeenCalledExactlyOnceWith(SENDER)
     expect(saved(store)).toEqual(['skipped'])
   })
 

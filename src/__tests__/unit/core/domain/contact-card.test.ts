@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { RELATION_FUTURE_TOLERANCE_MS } from '@/core/domain/relation'
-import { CARD_LIMITS, parseContactCard, serializeContactCard, type ContactCard } from '@/core/domain/contact-card'
+import { CARD_LIMITS, CARD_TTL_MS, buildContactCard, parseContactCard, serializeContactCard, type ContactCard } from '@/core/domain/contact-card'
 
 const NOW = 1_700_000_000_000
 const card = (over: Record<string, unknown> = {}): string =>
@@ -81,5 +81,37 @@ describe('parseContactCard', () => {
     const mints = Array.from({ length: CARD_LIMITS.mints }, (_, i) => `https://m${i}.example`)
     const relays = Array.from({ length: CARD_LIMITS.relays }, (_, i) => `wss://r${i}.example`)
     expect(parse(card({ mints, relays }))).toMatchObject({ ok: true, value: { mints, relays } })
+  })
+})
+
+describe('buildContactCard', () => {
+  it('makes a card its readers accept, valid for the card lifetime', () => {
+    const built = buildContactCard({ mints: ['https://a.example'], relays: ['wss://r.example'] }, NOW)
+
+    expect(built).toEqual({ version: 1, seq: NOW, expiresAt: NOW + CARD_TTL_MS, mints: ['https://a.example'], relays: ['wss://r.example'] })
+    expect(parseContactCard(serializeContactCard(built), NOW)).toEqual({ ok: true, value: built })
+  })
+
+  it('has no inbox key, since nothing listens on one yet', () => {
+    expect(buildContactCard({ mints: [], relays: [] }, NOW)).not.toHaveProperty('inboxPub')
+  })
+
+  it('leaves out what a reader would reject and what repeats, instead of failing', () => {
+    const built = buildContactCard(
+      { mints: ['http://plain.example', 'mint.example/', 'https://mint.example', 'not a url'], relays: ['ws://plain.example', 'wss://R.example', 'wss://r.example'] },
+      NOW,
+    )
+
+    expect(built.mints).toEqual(['https://mint.example'])
+    expect(built.relays).toEqual(['wss://R.example'])
+  })
+
+  it('cuts the lists to the limits', () => {
+    const many = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i))
+    const built = buildContactCard({ mints: many(30, (i) => `https://m${i}.example`), relays: many(30, (i) => `wss://r${i}.example`) }, NOW)
+
+    expect(built.mints).toHaveLength(CARD_LIMITS.mints)
+    expect(built.relays).toHaveLength(CARD_LIMITS.relays)
+    expect(parseContactCard(serializeContactCard(built), NOW).ok).toBe(true)
   })
 })

@@ -23,6 +23,8 @@ import { assembleCoreServices } from "./bootstrap-services";
 import { connectStoreBridges } from "./bootstrap-store-bridges";
 import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
+import { createRelation } from "./relation";
+import { useAppStore } from "@/store";
 import { assembleFacadeServices } from "./bootstrap-facades";
 import { createAccountBackup } from "./account-backup";
 import { AccountBackupScheduler } from "./account-backup.scheduler";
@@ -280,6 +282,14 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     getNpubcashWatcher: () => npubcashQuoteWatcher,
     getSwapOutWatcher: () => swapOutWatcher,
     getAccountBackupScheduler: () => accountBackupScheduler,
+    getRelation: () => relation,
+  });
+
+  // The friend relations, before the incoming pipeline: its router sends friend messages to them.
+  const { relation, friendCards } = createRelation({
+    nostrGateway,
+    eventBus,
+    getSettings: () => useAppStore.getState().settings,
   });
 
   // 9~11. Shared dedup store + Nostr incoming watcher + receive services
@@ -299,6 +309,8 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       failedIncomingStore,
       giftwrapCursorStore,
       modules,
+      relation,
+      friendCards,
     });
 
   // The one account backup service: the restore from a phrase and the automatic saves share its queue.
@@ -404,6 +416,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     balance,
     swap,
     contact,
+    relation,
     profile,
     inputRouter,
     addressResolver,
