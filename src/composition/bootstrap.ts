@@ -373,6 +373,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     externalMnemonicMintDiscovery,
     externalMnemonicRecovery,
     accountBackup,
+    friendPaymentRequest,
     bip39Seed: deps.bip39Seed,
     nostrPrivateKeyHex: deps.nostrPrivateKeyHex,
   });

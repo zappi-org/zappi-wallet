@@ -76,7 +76,7 @@ export function readPaymentRequest(
   // A lock names a key or a condition the friend chose; paying it would lock my money to it.
   if (parsed.nut10 || parsed.p2pkPubkey) return Err('unsupported')
   for (const transport of parsed.transports) {
-    if (transport.type !== 'nostr' || pubkeyOf(transport.target) !== from) return Err('not-from-sender')
+    if (transport.type !== 'nostr' || pubkeyOfNostrTarget(transport.target) !== from) return Err('not-from-sender')
   }
 
   const description = parsed.description?.replace(HIDDEN_CHARS, '').trim().slice(0, PAYMENT_REQUEST_LIMITS.description)
@@ -90,7 +90,8 @@ export function readPaymentRequest(
   })
 }
 
-function pubkeyOf(target: string): string | null {
+/** The key a creq pays to, from an nprofile or npub; null when it is neither. */
+export function pubkeyOfNostrTarget(target: string): string | null {
   try {
     return target.startsWith('nprofile1') ? nprofileDecode(target).pubkey : npubDecode(target)
   } catch {

@@ -149,6 +149,47 @@ describe('FriendPaymentRequestService', () => {
     })
   })
 
+  describe('markPaidByPayment', () => {
+    beforeEach(async () => { await service.receive(FRIEND, 'r1', NOW) })
+
+    it.each([
+      ['an nprofile', target(FRIEND)],
+      ['an npub', nip19.npubEncode(FRIEND)],
+      ['a hex key', FRIEND],
+      ['an upper-case hex key', FRIEND.toUpperCase()],
+    ])('marks the request paid when the payment went to %s', async (_name, recipient) => {
+      expect(await service.markPaidByPayment(recipient, 'r1')).toBe(true)
+
+      expect(repo.rows.get(`${FRIEND}:r1`)?.status).toBe('paid')
+    })
+
+    it('does not touch a request with the same id from someone else', async () => {
+      expect(await service.markPaidByPayment(target(OTHER), 'r1')).toBe(false)
+
+      expect(repo.rows.get(`${FRIEND}:r1`)?.status).toBe('pending')
+    })
+
+    it.each([['an id I never saw', target(FRIEND), 'nope'], ['an address that is none', 'not-an-address', 'r1'], ['nothing', '', 'r1']])('does nothing for %s', async (_n, recipient, requestId) => {
+      expect(await service.markPaidByPayment(recipient, requestId)).toBe(false)
+
+      expect(repo.rows.get(`${FRIEND}:r1`)?.status).toBe('pending')
+    })
+
+    it('does not mark a request twice', async () => {
+      expect(await service.markPaidByPayment(target(FRIEND), 'r1')).toBe(true)
+
+      expect(await service.markPaidByPayment(target(FRIEND), 'r1')).toBe(false)
+      expect(repo.rows.get(`${FRIEND}:r1`)?.status).toBe('paid')
+    })
+
+    it('does not mark a request I declined', async () => {
+      await service.decline(`${FRIEND}:r1`)
+
+      expect(await service.markPaidByPayment(target(FRIEND), 'r1')).toBe(false)
+      expect(repo.rows.get(`${FRIEND}:r1`)?.status).toBe('declined')
+    })
+  })
+
   describe('expireStale', () => {
     it('ends requests whose time is up and leaves the rest', async () => {
       await service.receive(FRIEND, 'old', NOW)

@@ -78,6 +78,7 @@ import type { DexieSettingsRepository } from "@/adapters/storage/dexie/dexie-set
 import type { TransferLifecycleService } from "@/core/services/transfer-lifecycle.service";
 import type { PaymentService } from "@/core/services/payment.service";
 import type { AccountBackupUseCase } from "@/core/ports/driving/account-backup.usecase";
+import type { FriendPaymentRequestUseCase } from "@/core/ports/driving/friend-payment-request.usecase";
 import type { AddressResolverUseCase } from "@/core/ports/driving/address-resolver.usecase";
 import type { TokenReceiverAdapter } from "./token-receiver.adapter";
 
@@ -98,6 +99,8 @@ export function assembleFacadeServices(deps: {
   externalMnemonicMintDiscovery: NostrExternalMnemonicMintDiscoveryAdapter;
   externalMnemonicRecovery: ExternalMnemonicRecoveryPort;
   accountBackup: AccountBackupUseCase;
+  /** Marks a friend's payment request paid once I have paid it. */
+  friendPaymentRequest: Pick<FriendPaymentRequestUseCase, 'markPaidByPayment'>;
   /** BIP-39 seed — derives the support keys and the account backup key; never stored */
   bip39Seed: Uint8Array;
   /**
@@ -124,6 +127,7 @@ export function assembleFacadeServices(deps: {
     externalMnemonicMintDiscovery,
     externalMnemonicRecovery,
     accountBackup,
+    friendPaymentRequest,
     bip39Seed,
     nostrPrivateKeyHex,
   } = deps;
@@ -208,7 +212,9 @@ export function assembleFacadeServices(deps: {
     routePaymentOperator,
     txRepo,
     new DexieRouteExecutionStore(),
-    new PaymentDelivery(outgoingTransport, decodeTokenForPaymentPayload),
+    new PaymentDelivery(outgoingTransport, decodeTokenForPaymentPayload, ({ recipient, requestId }) =>
+      friendPaymentRequest.markPaidByPayment(recipient, requestId),
+    ),
     tokenCodec,
     lnurlAdapter,
     eventBus,

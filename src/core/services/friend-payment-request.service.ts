@@ -7,7 +7,7 @@
  */
 
 import { PAYMENT_REQUEST } from '@/core/constants'
-import { readPaymentRequest, type IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
+import { pubkeyOfNostrTarget, readPaymentRequest, type IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 import { Err, Ok, type Result } from '@/core/domain/result'
 import { RELATION_FUTURE_TOLERANCE_MS } from '@/core/domain/relation'
 import type { EventBus } from '@/core/events/event-bus'
@@ -82,6 +82,11 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
 
   markPaid(id: string): Promise<boolean> {
     return this.repo.settle(id, 'paid')
+  }
+
+  markPaidByPayment(recipient: string, requestId: string): Promise<boolean> {
+    const friend = /^[0-9a-f]{64}$/i.test(recipient) ? recipient.toLowerCase() : pubkeyOfNostrTarget(recipient)
+    return friend ? this.markPaid(`${friend}:${requestId}`) : Promise.resolve(false)
   }
 
   decline(id: string): Promise<boolean> {
