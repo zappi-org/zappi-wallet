@@ -157,6 +157,10 @@ export function unwrapEvent(
     throw new Error('Gift wrap rumor has an invalid kind')
   }
 
+  // The rumor is plain JSON from the sender: handlers parse the content, so it must be a string.
+  if (typeof rumor.content !== 'string') {
+    throw new Error('Gift wrap rumor has an invalid content')
+  }
   if (typeof rumor.created_at !== 'number') {
     throw new Error('Gift wrap rumor has an invalid created_at')
   }
