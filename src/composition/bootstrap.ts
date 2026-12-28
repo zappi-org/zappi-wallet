@@ -25,7 +25,9 @@ import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { createRelation } from "./relation";
 import { CardRefresher } from "./card-refresher";
-import { CardSentStore } from "@/adapters/storage/card-sent.store.adapter";
+import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
+import { NostrMintBackupStore } from "@/adapters/nostr/nostr-mint-backup-store.adapter";
+import { MintBackupRefresher } from "./mint-backup-refresher";
 import { createFriendPaymentRequests } from "./friend-payment-request";
 import { FriendPaymentRequestSender } from "@/core/services/friend-payment-request-sender.service";
 import { useAppStore } from "@/store";
@@ -289,7 +291,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     getSwapOutWatcher: () => swapOutWatcher,
     getAccountBackupScheduler: () => accountBackupScheduler,
     getRelation: () => relation,
-    getCardRefresher: () => cardRefresher,
+    getSettingsSyncs: () => settingsSyncs,
     getFriendPaymentRequests: () => friendPaymentRequest,
   });
 
@@ -305,8 +307,15 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     relation,
     () => useAppStore.getState().settings,
     (onChange) => useAppStore.subscribe((s) => s.settings, onChange),
-    new CardSentStore(),
+    new SentFingerprintStore(CARD_SENT_KEY),
   );
+  const mintBackupRefresher = new MintBackupRefresher(
+    new NostrMintBackupStore(nostrGateway, { getSeed: () => deps.bip39Seed }),
+    () => useAppStore.getState().settings.mints,
+    (onChange) => useAppStore.subscribe((s) => s.settings.mints, onChange),
+    new SentFingerprintStore(MINT_BACKUP_SENT_KEY),
+  );
+  const settingsSyncs = [cardRefresher, mintBackupRefresher];
 
   const friendPaymentRequest = createFriendPaymentRequests({ tokenCodec, eventBus });
 
