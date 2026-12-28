@@ -15,6 +15,7 @@ import type { PaymentUseCase } from '@/core/ports/driving/payment.usecase'
 import type { ReceiveRequestUseCase } from '@/core/ports/driving/receive-request.usecase'
 import type { GiftwrapCursorStore } from '@/core/ports/driven/giftwrap-cursor-store.port'
 import type { IncomingMessageSink } from '@/core/ports/driven/incoming-message-sink.port'
+import type { IncomingRecipients } from '@/core/ports/driven/incoming-recipients.port'
 
 export function createRecoveryService(
   nostrGateway: NostrGateway,
@@ -24,6 +25,7 @@ export function createRecoveryService(
   recoveryStore?: RecoveryStore,
   processedStore?: ProcessedStore,
   cursorStore?: GiftwrapCursorStore,
+  recipients?: IncomingRecipients,
 ): RecoveryUseCase {
   return new RecoveryService(
     nostrGateway,
@@ -35,5 +37,6 @@ export function createRecoveryService(
     receiveRequest,
     processedStore,
     cursorStore,
+    recipients,
   )
 }

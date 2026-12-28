@@ -13,6 +13,7 @@ import type { TokenReceiver } from '@/core/ports/driven/token-receiver.port'
 import type { ReceiveRequestUseCase } from '@/core/ports/driving/receive-request.usecase'
 import type { GiftwrapCursorStore } from '@/core/ports/driven/giftwrap-cursor-store.port'
 import type { IncomingMessageSink } from '@/core/ports/driven/incoming-message-sink.port'
+import type { IncomingRecipients } from '@/core/ports/driven/incoming-recipients.port'
 import {
   giftwrapCursorKey,
   shouldDeepResync,
@@ -35,6 +36,15 @@ const DEEP_FETCH_MAX_WAIT_MS = 30_000
 const ANCHOR_MESSAGE_TYPE = 'zappi-anchor'
 const ANCHOR_VERSION = 1
 type ReceiveRequestSettlement = Pick<ReceiveRequestUseCase, 'settleByPaymentRef'>
+
+/** One key gift wraps are fetched for: the wallet's own, or a receive key friends write to. */
+interface Recipient {
+  publicKey: string
+  /** The wallet's own key: a failure to read it fails the whole sync. */
+  wallet?: boolean
+  secret?: string
+  unlessBlocked?: boolean
+}
 
 interface AnchorMessage {
   type: typeof ANCHOR_MESSAGE_TYPE
@@ -65,7 +75,20 @@ export class RecoveryService implements RecoveryUseCase {
     private readonly processedStore?: ProcessedStore,
     /** since-cursor store. When not injected, deep-resync is a no-op. */
     private readonly cursorStore?: GiftwrapCursorStore,
+    /** Receive keys read besides the wallet's own, each with its own cursor and deep-resync marker. */
+    private readonly recipients?: IncomingRecipients,
   ) {}
+
+  private recipientsFor(walletPublicKey: string): Recipient[] {
+    return [
+      { publicKey: walletPublicKey, wallet: true },
+      ...(this.recipients?.extra() ?? []).map((r) => ({
+        publicKey: r.pubkey,
+        secret: r.secret,
+        unlessBlocked: r.unlessBlocked,
+      })),
+    ]
+  }
 
   // ─── syncAll (orchestration) ───
 
@@ -118,7 +141,9 @@ export class RecoveryService implements RecoveryUseCase {
     publicKey: string
     relays: string[]
   }): Promise<SyncResult> {
-    const result = await this.reconstructState(params, { fullReplay: true })
+    // One list for reading and for marking: a key replaced meanwhile must not be marked unread.
+    const recipients = this.recipientsFor(params.publicKey)
+    const result = await this.reconstructState(params, { fullReplay: true, recipients })
 
     const retryResult = await this.retryFailedIncomings()
     if (retryResult.errors.length > 0) {
@@ -128,15 +153,15 @@ export class RecoveryService implements RecoveryUseCase {
     // Reset the deep window only on an error-free run, so an isSyncing short-circuit
     // ('Sync already in progress') or a partial failure doesn't consume the 30-day safety net.
     if (this.cursorStore && result.errors.length === 0) {
-      await this.cursorStore
-        .markDeepResync(giftwrapCursorKey(params.publicKey), Date.now())
-        .catch(() => {})
+      for (const recipient of recipients) {
+        await this.cursorStore.markDeepResync(giftwrapCursorKey(recipient.publicKey), Date.now()).catch(() => {})
+      }
     }
 
     return result
   }
 
-  /** One re-fetch over the deep-resync window (since last deep-resync − Ω); bounded. */
+  /** One re-fetch over the deep-resync window (since last deep-resync − Ω) for each key that is due; bounded. */
   private async maybeDeepResync(params: {
     privateKey: string
     publicKey: string
@@ -144,25 +169,40 @@ export class RecoveryService implements RecoveryUseCase {
   }): Promise<SyncResult | null> {
     if (!this.cursorStore) return null
 
-    const key = giftwrapCursorKey(params.publicKey)
-    const record = await this.cursorStore.load(key)
-    const now = Date.now()
-    if (!shouldDeepResync(record, now)) return null
+    const total: SyncResult = { eventsProcessed: 0, failedIncomings: 0, errors: [], duration: 0 }
+    let ran = false
+    for (const recipient of this.recipientsFor(params.publicKey)) {
+      const key = giftwrapCursorKey(recipient.publicKey)
+      const record = await this.cursorStore.load(key)
+      const now = Date.now()
+      if (!shouldDeepResync(record, now)) continue
 
-    const since = sinceForDeepResync(record)
-    console.log('[Recovery] Deep resync (30d age check), since:', since)
-    const result = await this.reconstructState(params, {
-      sinceSecOverride: since,
-      // If since can't be determined (abnormal), fall back to the full window (avoid loss first).
-      fullReplay: since === undefined,
-    })
+      const since = sinceForDeepResync(record)
+      console.log('[Recovery] Deep resync (30d age check), since:', since)
+      // One key failing, the wallet's included, must not cost the other keys their re-read.
+      const result = await this.reconstructState(params, {
+        sinceSecOverride: since,
+        // If since can't be determined (abnormal), fall back to the full window (avoid loss first).
+        fullReplay: since === undefined,
+        recipients: [recipient],
+      }).catch((error): SyncResult => ({
+        eventsProcessed: 0,
+        failedIncomings: 0,
+        errors: [`Deep resync failed for ${recipient.publicKey.slice(0, 8)}: ${error}`],
+        duration: 0,
+      }))
+      ran = true
+      total.eventsProcessed += result.eventsProcessed
+      total.failedIncomings += result.failedIncomings
+      total.errors.push(...result.errors)
 
-    // Advance the marker only on an error-free run, so an isSyncing short-circuit
-    // or a partial failure doesn't silently consume the 30-day safety net.
-    if (result.errors.length === 0) {
-      await this.cursorStore.markDeepResync(key, now)
+      // Advance the marker only on an error-free run, so an isSyncing short-circuit
+      // or a partial failure doesn't silently consume the 30-day safety net.
+      if (result.errors.length === 0) {
+        await this.cursorStore.markDeepResync(key, now)
+      }
     }
-    return result
+    return ran ? total : null
   }
 
   // ─── Anchor check ───
@@ -234,6 +274,8 @@ export class RecoveryService implements RecoveryUseCase {
       fullReplay?: boolean
       /** Explicit window in seconds (e.g. deep-resync) — overrides cursor computation. */
       sinceSecOverride?: number
+      /** Read only these keys; by default the wallet's own and every receive key. */
+      recipients?: Recipient[]
     },
   ): Promise<SyncResult> {
     const startTime = Date.now()
@@ -252,38 +294,16 @@ export class RecoveryService implements RecoveryUseCase {
     this.isSyncing = true
 
     try {
-      const messages = await this.nostr.fetchGiftWraps({
-        recipientPubkey: params.publicKey,
-        relays: params.relays,
-        // Apply the cursor window — ignored if the gateway has no store injected.
-        cursor: {
-          key: giftwrapCursorKey(params.publicKey),
-          fullReplay: opts?.fullReplay,
-        },
-        sinceSecOverride: opts?.sinceSecOverride,
-        // Full/deep windows raise the wait cap so a partial 5s fetch can't masquerade as "complete".
-        ...(opts?.fullReplay || opts?.sinceSecOverride !== undefined
-          ? { maxWaitMs: DEEP_FETCH_MAX_WAIT_MS }
-          : {}),
-      })
-
-      for (const msg of messages) {
-        if (await this.recoveryStore.isProcessed(msg.eventId)) {
-          continue
-        }
-        if (this.processedStore && await this.processedStore.exists(msg.eventId)) {
-          await this.markProcessed(msg.eventId, 'skipped')
-          result.eventsProcessed++
-          continue
-        }
-
-        // Fetch only: the handlers (ecash included) decide what the message is and own the result.
-        // A throwing handler must not mark the event failed — failed counts as processed and it
-        // would never return. Replays are harmless: the sink is idempotent.
-        try {
-          await this.incomingSink.route(msg, { source: 'recovery' })
-        } catch (error) {
-          result.errors.push(`Failed to route event ${msg.eventId}: ${error}`)
+      const recipients = opts?.recipients ?? this.recipientsFor(params.publicKey)
+      for (const recipient of recipients) {
+        // The wallet key keeps failing the whole sync, as before. A receive key failing must not cost the
+        // wallet key its sync, so it is reported and the next one goes on.
+        if (recipient.wallet) {
+          await this.pull(recipient, params.relays, opts, result)
+        } else {
+          await this.pull(recipient, params.relays, opts, result).catch((error) => {
+            result.errors.push(`Failed to read receive key ${recipient.publicKey.slice(0, 8)}: ${error}`)
+          })
         }
       }
 
@@ -295,6 +315,55 @@ export class RecoveryService implements RecoveryUseCase {
     }
 
     return result
+  }
+
+  /** Fetches what was written to one key and sends each message on, as it is, to the handlers. */
+  private async pull(
+    recipient: Recipient,
+    relays: string[],
+    opts: { fullReplay?: boolean; sinceSecOverride?: number } | undefined,
+    result: SyncResult,
+  ): Promise<void> {
+    const messages = await this.nostr.fetchGiftWraps({
+      recipientPubkey: recipient.publicKey,
+      ...(recipient.secret ? { recipientSecret: recipient.secret } : {}),
+      relays,
+      // Apply the cursor window — ignored if the gateway has no store injected.
+      cursor: {
+        key: giftwrapCursorKey(recipient.publicKey),
+        fullReplay: opts?.fullReplay,
+      },
+      sinceSecOverride: opts?.sinceSecOverride,
+      // Full/deep windows raise the wait cap so a partial 5s fetch can't masquerade as "complete".
+      ...(opts?.fullReplay || opts?.sinceSecOverride !== undefined
+        ? { maxWaitMs: DEEP_FETCH_MAX_WAIT_MS }
+        : {}),
+    })
+
+    for (const msg of messages) {
+      // The same rule as the live subscription: what a blocked sender wrote to a key I stopped telling
+      // friends about is not taken, and with no way to tell who is blocked nothing is.
+      if (recipient.unlessBlocked && (!this.recipients || (await this.recipients.isBlocked(msg.sender).catch(() => true)))) {
+        continue
+      }
+      if (await this.recoveryStore.isProcessed(msg.eventId)) {
+        continue
+      }
+      if (this.processedStore && await this.processedStore.exists(msg.eventId)) {
+        await this.markProcessed(msg.eventId, 'skipped')
+        result.eventsProcessed++
+        continue
+      }
+
+      // Fetch only: the handlers (ecash included) decide what the message is and own the result.
+      // A throwing handler must not mark the event failed — failed counts as processed and it
+      // would never return. Replays are harmless: the sink is idempotent.
+      try {
+        await this.incomingSink.route(msg, { source: 'recovery' })
+      } catch (error) {
+        result.errors.push(`Failed to route event ${msg.eventId}: ${error}`)
+      }
+    }
   }
 
   // ─── Failed swap retry ───
