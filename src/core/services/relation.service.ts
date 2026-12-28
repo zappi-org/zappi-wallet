@@ -20,6 +20,7 @@ import {
   type RelationTransition,
 } from '@/core/domain/relation'
 import { Err, Ok, type Result } from '@/core/domain/result'
+import { randomChangeId } from './change-id'
 import type { RelationRepository } from '@/core/ports/driven/relation.repository.port'
 import type { RelationMessenger } from '@/core/ports/driven/relation-messenger.port'
 import type { RelationApplied, RelationUseCase } from '@/core/ports/driving/relation.usecase'
@@ -27,10 +28,6 @@ import type { RelationApplied, RelationUseCase } from '@/core/ports/driving/rela
 export interface RelationServiceOptions {
   now?: () => number
   newChangeId?: () => string
-}
-
-function randomChangeId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 export class RelationService implements RelationUseCase {

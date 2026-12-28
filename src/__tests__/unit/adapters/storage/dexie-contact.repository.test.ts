@@ -6,12 +6,15 @@
  * - the address kind is read from the value, because the old addressType mislabelled some (bolt12 as 'lightning')
  * - an old row with no address becomes a contact with no addresses and nothing is lost
  * - a contact can be found by any of its addresses
+ * - a migrated row gets a version and a change id; a deleted contact leaves only a mark no read returns
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import Dexie from 'dexie'
 import { resetDatabase } from '@/adapters/storage/dexie/schema'
 import { DexieContactRepository } from '@/adapters/storage/dexie/dexie-contact.repository'
-import { migrateLegacyContactRow } from '@/adapters/storage/dexie/contact-record'
+import { ContactService } from '@/core/services/contact.service'
+import { getDatabase } from '@/adapters/storage/dexie/schema'
+import { LEGACY_CHANGE_ID, migrateLegacyContactRow } from '@/adapters/storage/dexie/contact-record'
 import { DATABASE } from '@/core/constants'
 
 async function seedV26Contacts(rows: Record<string, unknown>[]): Promise<void> {
@@ -71,6 +74,40 @@ describe('contacts v26→v27 migration', () => {
     expect((row.addresses as { id: string }[]).map((a) => a.id)).toEqual(['x1', 'x2'])
     expect(row.addressValues).toEqual(['fay@d.test', 'npub1fay'])
   })
+
+  it('gives every contact the same change id, so two devices upgrading one contact agree', () => {
+    const a: Record<string, unknown> = { id: 'same', name: 'A', addresses: [] }
+    const b: Record<string, unknown> = { id: 'same', name: 'A', addresses: [] }
+
+    migrateLegacyContactRow(a)
+    migrateLegacyContactRow(b)
+
+    expect(a.changeId).toBe(LEGACY_CHANGE_ID)
+    expect(b.changeId).toBe(LEGACY_CHANGE_ID)
+  })
+
+  it('passes a deleted mark through unchanged when the upgrade runs again', () => {
+    const mark: Record<string, unknown> = {
+      id: 'm', name: '', addresses: [], addressValues: [], createdAt: 1, updatedAt: 1,
+      version: 5, changeId: 'abc', deleted: true,
+    }
+    const before = JSON.parse(JSON.stringify(mark))
+
+    migrateLegacyContactRow(mark)
+
+    expect(mark).toEqual(before)
+  })
+
+  it('gives a row without a version version 1 and a change id, and leaves one that has them', () => {
+    const fresh: Record<string, unknown> = { id: 'i', name: 'Ivy', addresses: [] }
+    const counted: Record<string, unknown> = { id: 'j', name: 'Jo', addresses: [], version: 7, changeId: 'keep' }
+
+    migrateLegacyContactRow(fresh)
+    migrateLegacyContactRow(counted)
+
+    expect(fresh).toMatchObject({ version: 1, changeId: LEGACY_CHANGE_ID })
+    expect(counted).toMatchObject({ version: 7, changeId: 'keep' })
+  })
 })
 
 describe('DexieContactRepository', () => {
@@ -84,7 +121,7 @@ describe('DexieContactRepository', () => {
   it('finds a contact by any of its addresses', async () => {
     const repo = new DexieContactRepository()
     await repo.save({
-      id: 'g', name: 'Gus', createdAt: 1, updatedAt: 1,
+      id: 'g', name: 'Gus', createdAt: 1, updatedAt: 1, version: 1, changeId: 'x',
       addresses: [{ id: '1', value: 'gus@d.test', type: 'nip05' }, { id: '2', value: 'npub1gus', type: 'npub' }],
     })
 
@@ -96,12 +133,96 @@ describe('DexieContactRepository', () => {
   it('keeps every address when a contact is updated', async () => {
     const repo = new DexieContactRepository()
     await repo.save({
-      id: 'h', name: 'Hal', createdAt: 1, updatedAt: 1,
+      id: 'h', name: 'Hal', createdAt: 1, updatedAt: 1, version: 1, changeId: 'x',
       addresses: [{ id: '1', value: 'hal@d.test', type: 'nip05' }, { id: '2', value: 'lno1hal', type: 'bolt12' }],
     })
 
-    await repo.update('h', { name: 'Hal 2' })
+    await repo.update('h', (c) => ({ ...c, name: 'Hal 2' }))
 
     expect((await repo.getById('h'))?.addresses).toHaveLength(2)
+  })
+
+  describe('delete', () => {
+    const save = (repo: DexieContactRepository) =>
+      repo.save({
+        id: 'k', name: 'Kim', createdAt: 1, updatedAt: 1, version: 2, changeId: 'a',
+        addresses: [{ id: '1', value: 'kim@d.test', type: 'nip05' }],
+      })
+
+    it('hides the contact from every read', async () => {
+      const repo = new DexieContactRepository()
+      await save(repo)
+
+      await repo.delete('k', () => ({ version: 3, changeId: 'b' }))
+
+      expect(await repo.getById('k')).toBeNull()
+      expect(await repo.list()).toEqual([])
+      expect(await repo.findByAddress('kim@d.test')).toBeNull()
+    })
+
+    it('keeps only a mark: no name, no addresses, the new version and change id', async () => {
+      const repo = new DexieContactRepository()
+      await save(repo)
+
+      await repo.delete('k', () => ({ version: 3, changeId: 'b' }))
+
+      expect(await getDatabase().contacts.get('k')).toEqual({
+        id: 'k', name: '', addresses: [], addressValues: [], createdAt: 1, updatedAt: 1,
+        version: 3, changeId: 'b', deleted: true,
+      })
+    })
+
+    it('cannot be changed or deleted again once deleted', async () => {
+      const repo = new DexieContactRepository()
+      await save(repo)
+      await repo.delete('k', () => ({ version: 3, changeId: 'b' }))
+
+      await repo.update('k', (c) => ({ ...c, name: 'Back', version: 4 }))
+      await repo.delete('k', () => ({ version: 9, changeId: 'z' }))
+
+      expect(await repo.getById('k')).toBeNull()
+      expect(await getDatabase().contacts.get('k')).toMatchObject({ version: 3, changeId: 'b', deleted: true })
+    })
+
+    it('lets a new contact take over the address of a deleted one', async () => {
+      const repo = new DexieContactRepository()
+      await save(repo)
+      await repo.delete('k', () => ({ version: 3, changeId: 'b' }))
+
+      await repo.save({
+        id: 'k2', name: 'Kim again', createdAt: 5, updatedAt: 5, version: 1, changeId: 'c',
+        addresses: [{ id: '9', value: 'kim@d.test', type: 'nip05' }],
+      })
+
+      expect((await repo.findByAddress('kim@d.test'))?.id).toBe('k2')
+      expect((await repo.list()).map((c) => c.id)).toEqual(['k2'])
+    })
+
+    it('does nothing for an id it does not have', async () => {
+      await new DexieContactRepository().delete('nobody', () => ({ version: 1, changeId: 'a' }))
+
+      expect(await getDatabase().contacts.count()).toBe(0)
+    })
+  })
+
+  describe('changes made together', () => {
+    it('counts every one of 20 edits made at once', async () => {
+      const service = new ContactService(new DexieContactRepository())
+      const { id } = await service.create({ name: 'Zed', addresses: [] })
+
+      await Promise.all(Array.from({ length: 20 }, (_, i) => service.update(id, { name: `Zed ${i}` })))
+
+      expect((await service.getById(id))?.version).toBe(21)
+    })
+
+    it('stays deleted when an edit and a delete are made at once', async () => {
+      const service = new ContactService(new DexieContactRepository())
+      const { id } = await service.create({ name: 'Yan', addresses: [] })
+
+      await Promise.all([service.update(id, { name: 'Yan 2' }), service.delete(id)])
+
+      expect(await service.getById(id)).toBeNull()
+      expect(await getDatabase().contacts.get(id)).toMatchObject({ deleted: true, name: '' })
+    })
   })
 })

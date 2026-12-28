@@ -134,7 +134,8 @@ export const DATABASE = {
   // v26: added paymentAliasPendingQuotes table (npubcash paid-quote retry persistence)
   // v27: contacts rows hold addresses[] (was one address + addressType); migrated one row to one contact
   // v28: added relations table (friend state per Nostr identity)
-  VERSION: 28,
+  // v29: contacts carry version + changeId; a deleted contact stays as a mark (for backup merge)
+  VERSION: 29,
 } as const
 
 /**

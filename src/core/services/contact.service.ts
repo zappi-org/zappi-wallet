@@ -11,6 +11,7 @@ import type {
 } from '@/core/ports/driving/contact.usecase'
 import type { Contact, ContactAddress } from '@/core/domain/contact'
 import type { ContactRepository } from '@/core/ports/driven/contact.repository.port'
+import { randomChangeId } from './change-id'
 
 export class ContactService implements ContactUseCase {
   constructor(private repo: ContactRepository) {}
@@ -35,6 +36,8 @@ export class ContactService implements ContactUseCase {
       addresses: params.addresses.map((a) => ({ ...a, id: crypto.randomUUID() })),
       createdAt: now,
       updatedAt: now,
+      version: 1,
+      changeId: randomChangeId(),
     }
     await this.repo.save(contact)
     return contact
@@ -42,22 +45,23 @@ export class ContactService implements ContactUseCase {
 
   async update(id: string, params: UpdateContactParams): Promise<void> {
     const { addresses, ...rest } = params
-    let patch: Partial<Contact> = rest
-    if (addresses) {
+    await this.repo.update(id, (current) => ({
+      ...current,
+      ...rest,
       // An address that keeps its kind and value keeps its id, so later per-address state stays attached.
-      const existing = (await this.repo.getById(id))?.addresses ?? []
-      patch = {
-        ...rest,
+      ...(addresses && {
         addresses: addresses.map((a): ContactAddress => ({
           ...a,
-          id: existing.find((e) => e.type === a.type && e.value === a.value)?.id ?? crypto.randomUUID(),
+          id: current.addresses.find((e) => e.type === a.type && e.value === a.value)?.id ?? crypto.randomUUID(),
         })),
-      }
-    }
-    await this.repo.update(id, { ...patch, updatedAt: Date.now() })
+      }),
+      updatedAt: Date.now(),
+      version: current.version + 1,
+      changeId: randomChangeId(),
+    }))
   }
 
   async delete(id: string): Promise<void> {
-    await this.repo.delete(id)
+    await this.repo.delete(id, (current) => ({ version: current.version + 1, changeId: randomChangeId() }))
   }
 }

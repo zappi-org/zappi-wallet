@@ -14,6 +14,8 @@ const alice: Contact = {
   name: 'Alice',
   createdAt: 1,
   updatedAt: 1,
+  version: 1,
+  changeId: 'x',
   addresses: [
     { id: 'a1', value: 'alice@d.test', type: 'nip05', label: 'work' },
     { id: 'a2', value: 'npub1alice', type: 'npub' },
