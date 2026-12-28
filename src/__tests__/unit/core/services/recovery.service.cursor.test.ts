@@ -104,6 +104,7 @@ describe('RecoveryService cursor wiring', () => {
     const anchorMsg = {
       eventId: 'anchor-1',
       sender: PUBKEY,
+      kind: 14,
       content: JSON.stringify({ type: 'zappi-anchor', v: 1, timestamp: Math.floor(Date.now() / 1000) }),
     }
     // 1st call = fetchAnchors (no cursor), 2nd = reconstruct

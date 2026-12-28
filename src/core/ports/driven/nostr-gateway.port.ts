@@ -47,6 +47,8 @@ export interface GiftWrapParams {
   recipientPubkey: string
   content: string
   relays: string[]
+  /** Rumor kind inside the gift wrap. Defaults to 14 (private direct message). */
+  kind?: number
 }
 
 /**
@@ -93,4 +95,6 @@ export interface UnwrappedMessage {
   eventId: string
   content: string
   sender: string
+  /** Rumor kind of the unwrapped message — handlers use it to tell message types apart. */
+  kind: number
 }

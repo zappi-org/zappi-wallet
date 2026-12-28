@@ -363,6 +363,7 @@ export class NostrGatewayAdapter implements NostrGateway {
       this.config.privateKeyHex,
       params.recipientPubkey,
       params.content,
+      params.kind,
     )
 
     if (this.controller) {
@@ -494,6 +495,7 @@ export class NostrGatewayAdapter implements NostrGateway {
           eventId: event.id,
           content: unwrapped.content,
           sender: unwrapped.sender,
+          kind: unwrapped.kind,
         })
       } catch {
         // Not our message or decryption failed
@@ -573,6 +575,7 @@ export class NostrGatewayAdapter implements NostrGateway {
               eventId: event.id,
               content: unwrapped.content,
               sender: unwrapped.sender,
+              kind: unwrapped.kind,
             })
             if (result instanceof Promise) {
               inflightHandlers.add(result)
@@ -633,6 +636,7 @@ export class NostrGatewayAdapter implements NostrGateway {
           eventId: event.id,
           content: unwrapped.content,
           sender: unwrapped.sender,
+          kind: unwrapped.kind,
         })
       } catch {
         // Not our message or decryption failed — skip
