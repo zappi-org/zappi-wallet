@@ -15,7 +15,7 @@ vi.mock('nostr-tools', () => ({
     nprofileEncode: vi.fn().mockReturnValue('nprofile1encoded'),
     decode: vi.fn(),
   },
-  nip17: {
+  nip59: {
     wrapEvent: vi.fn().mockReturnValue({
       id: 'wrap-id', kind: 1059, content: 'encrypted',
       tags: [], pubkey: 'ephemeral', sig: 'sig', created_at: 1000,

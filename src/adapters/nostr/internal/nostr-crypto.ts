@@ -6,7 +6,7 @@
  */
 
 import { finalizeEvent, verifyEvent, getPublicKey } from 'nostr-tools'
-import { nip19, nip17 } from 'nostr-tools'
+import { nip19, nip59 } from 'nostr-tools'
 import * as nip44 from 'nostr-tools/nip44'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import type { NostrEvent, UnsignedNostrEvent } from '@/core/domain/nostr'
@@ -100,15 +100,24 @@ export function extractRelaysFromNprofile(input: string): string[] {
   return []
 }
 
-// ─── NIP-17 gift wrap ───
+// ─── NIP-59 gift wrap ───
 
+/** NIP-17 private direct message — the rumor kind for plain DMs and for ecash tokens. */
+export const DM_RUMOR_KIND = 14
+
+/** `kind` is the rumor kind (inside the encrypted layers); relays only ever see 1059. */
 export function wrapEvent(
   senderPrivkeyHex: string,
   recipientPubkeyHex: string,
   content: string,
+  kind: number = DM_RUMOR_KIND,
 ): NostrEvent {
   const sk = hexToBytes(senderPrivkeyHex)
-  return nip17.wrapEvent(sk, { publicKey: recipientPubkeyHex }, content) as unknown as NostrEvent
+  return nip59.wrapEvent(
+    { kind, content, tags: [['p', recipientPubkeyHex]], created_at: Math.ceil(Date.now() / 1000) },
+    sk,
+    recipientPubkeyHex,
+  ) as unknown as NostrEvent
 }
 
 const SEAL_KIND = 13
@@ -124,7 +133,7 @@ const SEAL_KIND = 13
 export function unwrapEvent(
   event: NostrEvent,
   recipientPrivkeyHex: string,
-): { content: string; sender: string } {
+): { content: string; sender: string; kind: number } {
   const seal = JSON.parse(
     decrypt(event.content, getConversationKey(recipientPrivkeyHex, event.pubkey)),
   ) as NostrEvent
@@ -143,9 +152,14 @@ export function unwrapEvent(
   if (!rumor.pubkey || rumor.pubkey !== seal.pubkey) {
     throw new Error('Gift wrap rumor author does not match the seal signer')
   }
+  // The rumor is plain JSON from the sender: handlers branch on kind, so it must really be a number.
+  if (typeof rumor.kind !== 'number') {
+    throw new Error('Gift wrap rumor has an invalid kind')
+  }
 
   return {
     content: rumor.content,
     sender: rumor.pubkey,
+    kind: rumor.kind,
   }
 }

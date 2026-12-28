@@ -31,7 +31,7 @@ vi.mock('nostr-tools', () => ({
     nprofileEncode: vi.fn().mockReturnValue('nprofile1test'),
     decode: vi.fn().mockReturnValue({ type: 'npub', data: 'hex-pubkey' }),
   },
-  nip17: {
+  nip59: {
     wrapEvent: vi.fn().mockReturnValue({ id: 'wrapped', kind: 1059, content: 'encrypted', tags: [], pubkey: 'sender', sig: 'sig', created_at: 0 }),
     unwrapEvent: vi.fn().mockReturnValue({ content: 'hello', pubkey: 'sender-pubkey' }),
   },
@@ -214,6 +214,21 @@ describe('NostrGatewayAdapter', () => {
 
       unsubscribe()
       expect(mockSub.close).toHaveBeenCalled()
+    })
+  })
+
+  // ─── sendGiftWrap ───
+
+  describe('sendGiftWrap', () => {
+    it('puts the requested rumor kind in the wrapped event, defaulting to 14', async () => {
+      const { nip59 } = await import('nostr-tools')
+      const base = { recipientPubkey: 'recipient-hex', content: '{}', relays: ['wss://relay.test'] }
+
+      await gateway.sendGiftWrap({ ...base, kind: 14470 })
+      await gateway.sendGiftWrap(base)
+
+      const kinds = vi.mocked(nip59.wrapEvent).mock.calls.slice(-2).map(c => c[0].kind)
+      expect(kinds).toEqual([14470, 14])
     })
   })
 

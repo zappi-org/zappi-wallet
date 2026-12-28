@@ -15,7 +15,7 @@ import { describe, it, expect } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools'
 import * as nip44 from 'nostr-tools/nip44'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { unwrapEvent } from '@/adapters/nostr/internal/nostr-crypto'
+import { unwrapEvent, wrapEvent } from '@/adapters/nostr/internal/nostr-crypto'
 import type { NostrEvent } from '@/core/domain/nostr'
 
 const SEAL_KIND = 13
@@ -119,6 +119,13 @@ describe('unwrapEvent — gift wrap sender authentication', () => {
     )
   })
 
+  it('rejects a rumor whose kind is not a number', () => {
+    const rumor = { ...makeRumor(alicePub, 'hello'), kind: '14' as unknown as number }
+    const wrap = sealAndWrap(rumor, aliceSk, recipientPub)
+
+    expect(() => unwrapEvent(wrap, recipientSkHex)).toThrow('Gift wrap rumor has an invalid kind')
+  })
+
   it('rejects an inner event that is not a seal', () => {
     const notASeal = finalizeEvent(
       { kind: DM_KIND, content: 'plain', created_at: AT, tags: [] },
@@ -142,5 +149,29 @@ describe('unwrapEvent — gift wrap sender authentication', () => {
     const wrap = sealAndWrap(makeRumor(alicePub, 'hello'), aliceSk, getPublicKey(generateSecretKey()))
 
     expect(() => unwrapEvent(wrap, recipientSkHex)).toThrow()
+  })
+
+  it('round-trips wrapEvent: defaults to kind 14', () => {
+    const wrap = wrapEvent(bytesToHex(aliceSk), recipientPub, 'hello')
+
+    expect(wrap.kind).toBe(GIFT_WRAP_KIND)
+    expect(unwrapEvent(wrap, recipientSkHex)).toEqual({
+      content: 'hello',
+      sender: alicePub,
+      kind: DM_KIND,
+    })
+  })
+
+  it('round-trips wrapEvent with a custom rumor kind', () => {
+    const wrap = wrapEvent(bytesToHex(aliceSk), recipientPub, '{"a":1}', 14470)
+
+    // Relays only ever see the wrap kind; the rumor kind stays inside the encryption.
+    expect(wrap.kind).toBe(GIFT_WRAP_KIND)
+    expect(wrap.tags).toEqual([['p', recipientPub]])
+    expect(unwrapEvent(wrap, recipientSkHex)).toEqual({
+      content: '{"a":1}',
+      sender: alicePub,
+      kind: 14470,
+    })
   })
 })

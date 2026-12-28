@@ -126,8 +126,8 @@ describe('RecoveryService', () => {
 
     it('hands every fetched message to the sink as a recovery message and writes nothing itself', async () => {
       vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        { eventId: 'ev-1', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey' },
-        { eventId: 'ev-2', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
+        { eventId: 'ev-1', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey', kind: 14 },
+        { eventId: 'ev-2', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey', kind: 14 },
       ])
 
       const result = await service.reconstructState(params)
@@ -144,8 +144,8 @@ describe('RecoveryService', () => {
 
     it('reports a throwing handler without marking the event and keeps going', async () => {
       vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        { eventId: 'ev-1', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
-        { eventId: 'ev-2', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey' },
+        { eventId: 'ev-1', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey', kind: 14 },
+        { eventId: 'ev-2', content: NON_TOKEN_RUMOR, sender: 'sender-pubkey', kind: 14 },
       ])
       vi.mocked(mocks.incomingSink.route).mockRejectedValueOnce(new Error('boom'))
 
@@ -158,7 +158,7 @@ describe('RecoveryService', () => {
 
     it('skips already processed events', async () => {
       vi.mocked(mocks.nostr.fetchGiftWraps).mockResolvedValue([
-        { eventId: 'ev-1', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey' },
+        { eventId: 'ev-1', content: DIRECT_TOKEN_RUMOR, sender: 'sender-pubkey', kind: 14 },
       ])
       vi.mocked(mocks.recoveryStore.isProcessed).mockResolvedValue(true)
 

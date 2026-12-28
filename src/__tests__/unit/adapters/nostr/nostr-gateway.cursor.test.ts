@@ -28,7 +28,7 @@ vi.mock('nostr-tools', () => ({
   verifyEvent: vi.fn().mockReturnValue(true),
   getPublicKey: vi.fn().mockReturnValue('derived-pubkey'),
   nip19: { npubEncode: vi.fn(), nprofileEncode: vi.fn(), decode: vi.fn() },
-  nip17: {
+  nip59: {
     wrapEvent: vi.fn().mockReturnValue({ id: 'wrapped', kind: 1059 }),
   },
 }))
