@@ -33,14 +33,16 @@ export interface RelationServiceOptions {
   /** Told when a relation changed, so the account backup can save it. */
   eventBus?: Pick<EventBus, 'emit'>
   /** Cleared when a friendship ends, so an old friend's payment details do not stay. */
-  cards?: Pick<FriendCardRepository, 'delete'>
+  cards?: Pick<FriendCardRepository, 'get' | 'delete'>
 }
 
 export class RelationService implements RelationUseCase {
   private readonly now: () => number
   private readonly newChangeId: () => string
   private readonly eventBus?: Pick<EventBus, 'emit'>
-  private readonly cards?: Pick<FriendCardRepository, 'delete'>
+  private readonly cards?: Pick<FriendCardRepository, 'get' | 'delete'>
+  /** Friends asked since the app started, so one that stays silent is not asked again at every save. */
+  private readonly asked = new Set<string>()
 
   constructor(
     private readonly repo: RelationRepository,
@@ -103,6 +105,23 @@ export class RelationService implements RelationUseCase {
     }
     if (ended > 0) this.announce()
     return ended
+  }
+
+  async requestMissingCards(): Promise<number> {
+    if (!this.cards) return 0
+    let sent = 0
+    for (const friend of await this.repo.listByState('friend')) {
+      if (this.asked.has(friend.pubkey) || (await this.cards.get(friend.pubkey))) continue
+      // Marked before sending: two saves close together must not ask the same friend twice.
+      this.asked.add(friend.pubkey)
+      try {
+        await this.messenger.requestCard(friend.pubkey)
+        sent++
+      } catch {
+        this.asked.delete(friend.pubkey) // so the next save tries again
+      }
+    }
+    return sent
   }
 
   private announce(): void {

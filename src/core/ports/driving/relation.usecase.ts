@@ -27,4 +27,9 @@ export interface RelationUseCase {
   receive(pubkey: string, message: RelationMessage, createdAt: number): Promise<RelationApplied>
   /** Ends requests nobody answered. Returns how many ended. */
   expireStaleRequests(): Promise<number>
+  /**
+   * Asks each friend whose card I do not hold for it, once per run of the app. A restored device
+   * has its friends from the backup but none of their cards. Returns how many were asked.
+   */
+  requestMissingCards(): Promise<number>
 }
