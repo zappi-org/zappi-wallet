@@ -31,6 +31,7 @@ describe('RelationService', () => {
     sendAccept: ReturnType<typeof vi.fn>
     sendCard: ReturnType<typeof vi.fn>
     requestCard: ReturnType<typeof vi.fn>
+    sendPaymentRequest: ReturnType<typeof vi.fn>
   }
   let clock: number
   let ids: number
@@ -43,6 +44,7 @@ describe('RelationService', () => {
       sendAccept: vi.fn().mockResolvedValue(undefined),
       sendCard: vi.fn().mockResolvedValue(undefined),
       requestCard: vi.fn().mockResolvedValue(undefined),
+      sendPaymentRequest: vi.fn().mockResolvedValue(undefined),
     }
     clock = 10_000_000
     ids = 0
@@ -253,7 +255,7 @@ describe('RelationService events and cards', () => {
     clock = 10_000_000
     service = new RelationService(
       repo,
-      { sendRequest: vi.fn(), sendAccept: vi.fn(), sendCard: vi.fn(), requestCard: vi.fn() } as unknown as RelationMessenger,
+      { sendRequest: vi.fn(), sendAccept: vi.fn(), sendCard: vi.fn(), requestCard: vi.fn(), sendPaymentRequest: vi.fn() } as unknown as RelationMessenger,
       { now: () => clock, eventBus: { emit }, cards },
     )
   })
@@ -326,6 +328,7 @@ describe('RelationService.requestMissingCards', () => {
       sendAccept: vi.fn().mockResolvedValue(undefined),
       sendCard: vi.fn().mockResolvedValue(undefined),
       requestCard: vi.fn().mockResolvedValue(undefined),
+      sendPaymentRequest: vi.fn().mockResolvedValue(undefined),
     }
     cards = { get: vi.fn().mockResolvedValue(null), delete: vi.fn().mockResolvedValue(undefined) }
     service = new RelationService(repo, messenger, { cards })

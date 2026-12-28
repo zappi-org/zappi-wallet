@@ -13,6 +13,7 @@ import type { SwapUseCase } from '@/core/ports/driving/swap.usecase'
 import type { ContactUseCase } from '@/core/ports/driving/contact.usecase'
 import type { RelationUseCase } from '@/core/ports/driving/relation.usecase'
 import type { FriendPaymentRequestUseCase } from '@/core/ports/driving/friend-payment-request.usecase'
+import type { FriendPaymentRequestSenderUseCase } from '@/core/ports/driving/friend-payment-request-sender.usecase'
 import type { InputRouterUseCase } from '@/core/ports/driving/input-router.usecase'
 import type { AddressResolverUseCase } from '@/core/ports/driving/address-resolver.usecase'
 import type { ProfileUseCase } from '@/core/ports/driving/profile.usecase'
@@ -53,6 +54,7 @@ export interface ServiceRegistry {
   readonly contact: ContactUseCase
   readonly relation: RelationUseCase
   readonly friendPaymentRequest: FriendPaymentRequestUseCase
+  readonly friendPaymentRequester: FriendPaymentRequestSenderUseCase
   readonly inputRouter: InputRouterUseCase
   readonly addressResolver: AddressResolverUseCase
   readonly profile: ProfileUseCase
