@@ -24,6 +24,8 @@ import { connectStoreBridges } from "./bootstrap-store-bridges";
 import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { assembleFacadeServices } from "./bootstrap-facades";
+import { createAccountBackup } from "./account-backup";
+import { discoveryRelays } from "./bootstrap-adapters";
 import { readSwapOutConfig } from "./swap-out-config";
 import { createSwapOut, type SwapOutBundle } from "./swap-out";
 import { SwapOutWatcher } from "./swap-out.watcher";
@@ -74,7 +76,7 @@ type RouteResult = Result<RouteExecutionResult, BaseError>;
 interface BootstrapDeps {
   /** Nostr private key (hex) — available after unlock */
   nostrPrivateKeyHex: string;
-  /** BIP-39 seed — used only to derive the support key; never stored */
+  /** BIP-39 seed — derives the support key and the account backup key; never stored */
   bip39Seed: Uint8Array;
 }
 
@@ -333,6 +335,12 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     addressResolver,
     externalMnemonicMintDiscovery,
     externalMnemonicRecovery,
+    accountBackup: createAccountBackup({
+      nostrGateway,
+      contactRepo,
+      bip39Seed: deps.bip39Seed,
+      getDiscoveryRelays: discoveryRelays,
+    }),
     bip39Seed: deps.bip39Seed,
     nostrPrivateKeyHex: deps.nostrPrivateKeyHex,
   });

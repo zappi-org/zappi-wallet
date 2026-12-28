@@ -4,9 +4,10 @@ import { parseSnapshot } from '@/core/domain/backup'
 import type { NostrEvent } from '@/core/domain/nostr'
 import { Err, Ok, type Result } from '@/core/domain/result'
 import type { BackupStore, BackupStoreError } from '@/core/ports/driven/backup-store.port'
+import type { KeyManager } from '@/core/ports/driven/key-manager.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import { decrypt, encrypt, getConversationKey, signEvent, verifyEventSignature } from './internal/nostr-crypto'
-import { deriveSeedKeyPair } from './internal/seed-key'
+import { deriveSeedKeyPair, normalizeMnemonic } from './internal/seed-key'
 
 // Not shared with Cashu.me: this key must stay unrelated to the mint-list backup key.
 const BACKUP_DOMAIN_SEPARATOR = 'zappi-contacts-backup-v1'
@@ -34,8 +35,8 @@ export interface NostrBackupStoreOptions {
   /** The wallet seed, or null while locked. */
   getSeed: () => Uint8Array | null
   /**
-   * Relays to connect to before reading. For a restore on a fresh install only: connecting
-   * replaces the gateway's relay set, so on a running wallet it would drop the user's own relays.
+   * Relays to connect to before reading the backup of another wallet (`load({ mnemonic })`).
+   * Connecting replaces the gateway's relay set, so reading this wallet's own backup never does it.
    */
   getRelays?: () => string[]
   /** Characters per event; can only make pages smaller than the default, which is what NIP-44 allows. */
@@ -45,6 +46,7 @@ export interface NostrBackupStoreOptions {
 export class NostrBackupStore implements BackupStore {
   constructor(
     private readonly gateway: NostrGateway,
+    private readonly keyManager: Pick<KeyManager, 'validateMnemonic' | 'deriveBip39Seed'>,
     private readonly options: NostrBackupStoreOptions,
   ) {}
 
@@ -84,11 +86,11 @@ export class NostrBackupStore implements BackupStore {
     return Ok(undefined)
   }
 
-  async load(): Promise<Result<BackupSnapshot | null, BackupStoreError>> {
-    const keys = this.keys()
-    if (!keys) return Err('locked')
+  async load(from?: { mnemonic: string }): Promise<Result<BackupSnapshot | null, BackupStoreError>> {
+    const keys = from ? this.keysOfPhrase(from.mnemonic) : this.keys()
+    if (!keys) return Err(from ? 'invalid' : 'locked')
 
-    const relays = this.options.getRelays?.() ?? []
+    const relays = from ? (this.options.getRelays?.() ?? []) : []
     try {
       if (relays.length > 0) await this.gateway.connect(relays)
       // connect() does not throw for relays it cannot reach, and a query with no relay answers with
@@ -156,9 +158,17 @@ export class NostrBackupStore implements BackupStore {
     }
   }
 
+  private keysOfPhrase(mnemonic: string): Keys | null {
+    const phrase = normalizeMnemonic(mnemonic)
+    return this.keyManager.validateMnemonic(phrase) ? this.keysOf(this.keyManager.deriveBip39Seed(phrase)) : null
+  }
+
   private keys(): Keys | null {
     const seed = this.options.getSeed()
-    if (!seed) return null
+    return seed ? this.keysOf(seed) : null
+  }
+
+  private keysOf(seed: Uint8Array): Keys {
     const pair = deriveSeedKeyPair(seed, BACKUP_DOMAIN_SEPARATOR)
     return { ...pair, conversationKey: getConversationKey(pair.privateKeyHex, pair.publicKeyHex) }
   }

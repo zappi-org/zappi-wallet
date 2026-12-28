@@ -8,6 +8,8 @@ export interface ExternalWalletRecoveryReport {
   discoveredMintUrls: string[]
   trustedMintUrls: string[]
   failedMints: { mintUrl: string; error: string }[]
+  /** Contacts restored from the backup of the same phrase. Absent when this build has no backup. A failure here does not fail the recovery. */
+  contacts?: { restored: number; error?: string }
 }
 
 export interface ExternalWalletRecoveryUseCase {
