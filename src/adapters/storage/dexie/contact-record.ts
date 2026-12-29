@@ -20,6 +20,9 @@ export function toContact(record: ContactRecord): Contact {
 }
 
 /**
+ * Idempotent on purpose: the single latest-version declaration runs this upgrade again
+ * on every later schema bump, so a row that is already migrated must pass through unchanged.
+ *
  * Upgrades a pre-v27 row (one `address` + `addressType`) in place: one row becomes
  * one contact with one address. Rows are never merged, and the address kind is
  * read from the value because the old `addressType` mislabelled some (a bolt12

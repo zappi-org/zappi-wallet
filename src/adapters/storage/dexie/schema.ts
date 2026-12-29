@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie'
 import { migrateLegacyContactRow, type ContactRecord } from './contact-record'
 import type { Transaction, WalletSettings, MintMetadata, ExchangeRateCache } from '@/core/types'
 import type { ProcessedRecord, SyncAnchor } from '@/core/types'
+import type { Relation } from '@/core/domain/relation'
 import type { GiftwrapCursorRecord } from '@/core/domain/giftwrap-cursor'
 import type { LightningReceiptCursor } from '@/core/domain/lightning-receipt-cursor'
 import type {
@@ -284,6 +285,7 @@ export class ZappiDatabase extends Dexie {
   mintMetadata!: Table<MintMetadataRecord, string>
   exchangeRates!: Table<ExchangeRateCacheRecord, string>
   contacts!: Table<ContactRecord, string>
+  relations!: Table<Relation, string>
   supportTickets!: Table<SupportTicketRecord, string>
   supportMessages!: Table<SupportMessageRecord, string>
   pendingTransfers!: Table<PendingTransferRecord, string>
@@ -348,6 +350,9 @@ export class ZappiDatabase extends Dexie {
 
       // Contacts: one row per person; `*addressValues` finds a person by any of their addresses
       contacts: 'id, name, *addressValues, createdAt',
+
+      // Relations: friend state per Nostr identity (v28)
+      relations: 'pubkey, state',
 
       // Customer support cache: scoped by derived customer support identity + support agent
       supportTickets: 'id, customerId, agentPubkey, updatedAt',
