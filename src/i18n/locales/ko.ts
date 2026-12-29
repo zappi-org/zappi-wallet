@@ -1497,6 +1497,7 @@ export default {
       receivedTitle: '친구 요청 받음',
       blockedTitle: '친구 · 차단함',
       sentLeftHours: '{{n}}시간 남음',
+      sentLeftDays: '{{n}}일 남음',
       sentLeftMinutes: '{{n}}분 남음',
       receivedFrom: '{{name}}이 친구 요청을 보냈어요',
       blockedSub: '차단했어요',

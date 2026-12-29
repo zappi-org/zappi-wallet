@@ -35,6 +35,20 @@ describe('FriendZone', () => {
     expect(f.onAct).toHaveBeenCalledWith('cancel')
   })
 
+  it('counts hours within a day and days beyond it', () => {
+    const H = 3_600_000
+    const left = (ms: number) => {
+      const { unmount } = render(<FriendZone friend={base({ state: 'outgoing', expiresAt: Date.now() + ms })} name="Bob" />)
+      const text = document.body.textContent ?? ''
+      unmount()
+      return text
+    }
+    expect(left(23 * H + 59 * 60_000)).toContain('sentLeftHours:{"n":23}')
+    expect(left(24 * H + 60_000)).toContain('sentLeftDays:{"n":2}')
+    expect(left(7 * 24 * H - 1000)).toContain('sentLeftDays:{"n":7}')
+    expect(left(30 * 60_000)).toContain('sentLeftMinutes:{"n":30}')
+  })
+
   it('opens the review of a received request', async () => {
     const f = base({ state: 'incoming' })
     render(<FriendZone friend={f} name="Bob" />)

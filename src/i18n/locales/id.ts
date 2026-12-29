@@ -1487,6 +1487,7 @@ export default {
       receivedTitle: 'Permintaan teman diterima',
       blockedTitle: 'Teman · Diblokir',
       sentLeftHours: 'Sisa {{n}} jam',
+      sentLeftDays: 'Sisa {{n}} hari',
       sentLeftMinutes: 'Sisa {{n}} menit',
       receivedFrom: '{{name}} mengirim permintaan teman',
       blockedSub: 'Kamu memblokirnya',

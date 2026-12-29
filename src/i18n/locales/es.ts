@@ -1487,6 +1487,7 @@ export default {
       receivedTitle: 'Solicitud de amistad recibida',
       blockedTitle: 'Amigo · Bloqueado',
       sentLeftHours: 'Quedan {{n}} h',
+      sentLeftDays: 'Quedan {{n}} d',
       sentLeftMinutes: 'Quedan {{n}} min',
       receivedFrom: '{{name}} te envió una solicitud de amistad',
       blockedSub: 'Lo bloqueaste',

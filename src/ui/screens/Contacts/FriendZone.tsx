@@ -24,6 +24,8 @@ const actionIcon = { className: 'h-3.5 w-3.5', strokeWidth: 1.5, absoluteStrokeW
  * One zone, one shape: icon · title · state text · one action. State is told by icon and words, not by chips or colored borders.
  * Nothing shows for a friend (the name line carries it) or for a contact that cannot be a friend.
  */
+const DAY_MS = 24 * 3_600_000
+
 export function FriendZone({ friend, name }: { friend: FriendSection; name: string }) {
   const { t } = useTranslation()
   // Taken once when the sheet opens; the minutes left do not tick.
@@ -32,9 +34,12 @@ export function FriendZone({ friend, name }: { friend: FriendSection; name: stri
   if (state === 'friend' || (state === 'none' && !friend.canRequest)) return null
 
   const left = Math.max(0, (friend.expiresAt ?? now) - now)
-  const timeLeft = left >= 3_600_000
-    ? t('contacts.relation.sentLeftHours', { n: Math.floor(left / 3_600_000) })
-    : t('contacts.relation.sentLeftMinutes', { n: Math.max(1, Math.ceil(left / 60_000)) })
+  // Hours within a day, days beyond it. Days round up, so a request just sent reads 7 days, not 6.
+  const timeLeft = left >= DAY_MS
+    ? t('contacts.relation.sentLeftDays', { n: Math.ceil(left / DAY_MS) })
+    : left >= 3_600_000
+      ? t('contacts.relation.sentLeftHours', { n: Math.floor(left / 3_600_000) })
+      : t('contacts.relation.sentLeftMinutes', { n: Math.max(1, Math.ceil(left / 60_000)) })
 
   const zone = {
     none: {

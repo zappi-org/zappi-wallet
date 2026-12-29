@@ -1487,6 +1487,7 @@ export default {
       receivedTitle: 'Friend request received',
       blockedTitle: 'Friend · Blocked',
       sentLeftHours: '{{n}}h left',
+      sentLeftDays: '{{n}}d left',
       sentLeftMinutes: '{{n}}m left',
       receivedFrom: '{{name}} sent you a friend request',
       blockedSub: 'You blocked them',

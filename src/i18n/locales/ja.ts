@@ -1485,6 +1485,7 @@ export default {
       receivedTitle: '友達リクエストを受信',
       blockedTitle: '友達・ブロック中',
       sentLeftHours: '残り{{n}}時間',
+      sentLeftDays: '残り{{n}}日',
       sentLeftMinutes: '残り{{n}}分',
       receivedFrom: '{{name}}さんから友達リクエストが届いています',
       blockedSub: 'ブロックしています',
