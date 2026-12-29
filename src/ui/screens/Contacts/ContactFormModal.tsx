@@ -201,7 +201,7 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
                 aria-label={t('common.delete')}
                 className="shrink-0 text-foreground-muted active:opacity-60"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
               </button>
             </div>
           )
@@ -228,7 +228,7 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
             disabled={!address.trim() || verifyStatus === 'verifying'}
             className="flex items-center gap-1 text-caption font-medium text-brand disabled:opacity-40"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
             {t('contacts.addAddress')}
           </button>
           {verifyStatus === 'verifying' && (
@@ -318,7 +318,7 @@ function FriendSectionView({ friend }: { friend: FriendSection }) {
           <Button variant="secondary" size="md" icon={<UserMinus className="w-3.5 h-3.5" />} onClick={() => friend.onAct('unfriend')} className="flex-1">
             {t('contacts.relation.unfriend')}
           </Button>
-          <Button variant="secondary" size="md" icon={<Ban className="w-3.5 h-3.5" />} onClick={() => friend.onAct('block')} className="flex-1">
+          <Button variant="secondary" size="md" icon={<Ban className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />} onClick={() => friend.onAct('block')} className="flex-1">
             {t('contacts.relation.block')}
           </Button>
         </div>
