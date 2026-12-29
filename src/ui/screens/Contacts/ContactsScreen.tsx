@@ -50,6 +50,8 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   const [showAdd, setShowAdd] = useState(false)
   const [showMyQr, setShowMyQr] = useState(false)
   const [formAddress, setFormAddress] = useState('')
+  // Bumped to start the open form over (an address that is someone else's becomes a contact of its own).
+  const [formRestart, setFormRestart] = useState(0)
   const [scanTarget, setScanTarget] = useState<{ pubkey: string; npub: string } | null>(null)
   const [savedOffer, setSavedOffer] = useState<{ pubkey: string; name: string } | null>(null)
   const [recent, showRecent] = useRecentAction()
@@ -178,6 +180,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   }, [deleteTarget, deleteIsFriend, rels, runAction, deleteContactById])
 
   const handleEdit = useCallback((contact: Contact) => {
+    setFormAddress('')
     setEditingContact(contact)
     setShowForm(true)
     setExpandedId(null)
@@ -251,7 +254,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   }, [])
 
   /** Checks one address the way a send needs it: who can receive, and by which way. Says why not, or what to send. */
-  const prepareAddress = useCallback(async (address: string): Promise<PrepareResult> => {
+  const prepareAddress = useCallback(async (address: string, skipBlockedCheck: boolean): Promise<PrepareResult> => {
     const fail = (message: string): PrepareResult => ({ ok: false, message })
     if (rels.kindOf(address) === 'npub') {
       // No catch guards this branch, so a rejected lookup (relay down, malformed npub) would only clear the
@@ -272,6 +275,10 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       const validated = await inputParser.validateAsync(detected)
 
       if (validated.type === 'email-address' && validated.nutzapInfo) {
+        // A NIP-05 name not looked up yet counts as an LNURL address; the block is checked on the person it turns out to name.
+        if (!skipBlockedCheck && rels.relationOf(validated.nutzapInfo.pubkey)?.state === 'blocked') {
+          return fail(t('contacts.send.zappiBlocked'))
+        }
         const resolution = nostrDirectPayment.resolveWithInfo({
           address: validated.address,
           pubkey: validated.nutzapInfo.pubkey,
@@ -336,10 +343,14 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     try {
       // Every way is checked first: one that cannot receive is left out, so the person is never asked about it.
       const checked = await Promise.all(
-        routes.filter((r) => !r.blocked).map(async (route) => ({ route, result: await prepareAddress(route.address) })),
+        routes.filter((r) => !r.blocked).map(async (route) => ({ route, result: await prepareAddress(route.address, skipBlockedCheck) })),
       )
       const usable = checked.flatMap((c) => (c.result.ok ? [{ route: c.route, prepared: c.result.prepared }] : []))
       if (usable.length === 0) {
+        if (blockedRoute?.pubkey) {
+          setBlockedSend({ pubkey: blockedRoute.pubkey, name: contact.name, npub: rels.npubOf(blockedRoute.pubkey), contact })
+          return
+        }
         const failure = checked.find((c) => !c.result.ok)?.result
         addToast({ type: 'error', message: failure && !failure.ok ? failure.message : t('send.destination.unrecognized'), duration: 3000 })
         return
@@ -377,7 +388,8 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     setRouteChoice(null)
     if (!route || !ready) return
     if (remember) {
-      await updateContact(contact.id, { name: contact.name, addresses: contact.addresses.map((a) => a.value), defaultAddress: route.address })
+      // Failing to remember the choice must not stop the send the person just asked for.
+      await updateContact(contact.id, { name: contact.name, addresses: contact.addresses.map((a) => a.value), defaultAddress: route.address }).catch(() => undefined)
     }
     startSend(contact, ready)
   }, [routeChoice, updateContact, startSend])
@@ -444,7 +456,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
 
       {/* Contact List */}
       <div className="flex-1 overflow-y-auto pb-app-nav">
-        {contacts.length === 0 ? (
+        {contacts.length === 0 && orphanRows.length === 0 ? (
           <EmptyState
             icon={<IdentificationIcon className="w-7 h-7" />}
             title={t('contacts.emptyTitle')}
@@ -562,13 +574,14 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       {/* Form Modal */}
       <ContactFormModal
         isOpen={showForm}
-        onClose={() => setShowForm(false)}
+        onClose={() => { setShowForm(false); setFormAddress('') }}
         onSave={handleSave}
         contact={editingContact}
         kindOf={rels.kindOf}
         initialAddress={formAddress}
         pubkeyOf={(values) => rels.pubkeyOf({ addresses: values.map((value) => ({ id: '', value, type: classifyAddress(value) })) })}
-        onAddAsNewContact={(address) => { setEditingContact(null); setFormAddress(address) }}
+        restartKey={formRestart}
+        onAddAsNewContact={(address) => { setEditingContact(null); setFormAddress(address); setFormRestart((n) => n + 1) }}
         onDelete={handleDeleteFromForm}
         friend={editingContact ? editFriendSection(editingContact) : undefined}
       />

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { Check, Plus, X, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
@@ -32,6 +32,8 @@ interface ContactFormModalProps {
   onDelete?: () => void
   /** The person the addresses name, to tell an address of someone else (looked-up NIP-05 names included). */
   pubkeyOf?: (addresses: string[]) => string | undefined
+  /** Changes to start the open form over. */
+  restartKey?: number
   /** The address is someone else's: start a new contact with it instead. */
   onAddAsNewContact?: (address: string) => void
   /** Fills the address field of a new contact (an address typed, pasted or scanned before the form). */
@@ -95,7 +97,7 @@ export function ContactFormModal(props: ContactFormModalProps) {
   }
   if (props.isOpen && id !== seenId) setSeenId(id)
   // The state lives here, above both sheets, so it stays while the form gives way to the add sheet and back.
-  return <ContactFormInner key={`${session}-${seenId}`} {...props} />
+  return <ContactFormInner key={`${session}-${seenId}-${props.restartKey ?? 0}`} {...props} />
 }
 
 function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, onDelete, pubkeyOf, onAddAsNewContact, initialAddress }: ContactFormModalProps) {
@@ -116,7 +118,14 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
   /** Why an address cannot be added, or null when it can. */
   const checkAddress = useCallback(async (trimmed: string): Promise<string | Refusal | null> => {
     // One contact is one person: an address that names someone else goes to a contact of its own.
-    const owner = pubkeyOf?.(addresses)
+    // The person already in the list: known from the contact, or looked up for names not saved yet.
+    let owner = pubkeyOf?.(addresses)
+    for (const existing of owner ? [] : addresses) {
+      owner = addressPubkey(existing) ?? (existing.includes('@')
+        ? await addressResolver.resolve(existing).then((r) => r.pubkey, () => undefined)
+        : undefined)
+      if (owner) break
+    }
     if (owner) {
       const other = addressPubkey(trimmed) ?? (trimmed.includes('@')
         ? await addressResolver.resolve(trimmed).then((r) => r.pubkey, () => undefined)
@@ -153,9 +162,13 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
 
   // An address given before the form (typed, pasted or scanned) joins the list like one from the add sheet;
   // there is no sheet to answer to, so a refusal is shown in the form. Deferred a tick so no state is set inside the effect itself.
+  const handledInitial = useRef('')
   useEffect(() => {
     if (!initialAddress) return
     const id = setTimeout(async () => {
+      // Once per address: the effect runs again whenever the list changes, and must not put back an address that was removed.
+      if (handledInitial.current === initialAddress) return
+      handledInitial.current = initialAddress
       const trimmed = initialAddress.trim()
       const refusal = await checkAddress(trimmed)
       if (refusal) setError(typeof refusal === 'string' ? refusal : refusal.title)

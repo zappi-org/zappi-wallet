@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 
@@ -113,5 +113,45 @@ describe('the contact changes while the form is open (a new contact from an addr
     rerender(<ContactFormModal {...props()} contact={null} initialAddress="jia@zappi.space" />)
     expect(screen.queryByText('bob@getalby.com')).toBeNull()
     expect(screen.queryByRole('button', { name: 'contacts.defaultClear' })).toBeNull()
+  })
+})
+
+describe('an address given before the form', () => {
+  it('joins the list once, and stays removed when the list changes or the parent renders again', async () => {
+    resolve.mockResolvedValue({ capabilities: { directToken: { mints: ['m'], dmRelays: ['r'] } } })
+    const p = { ...props(), contact: null, pubkeyOf: () => undefined }
+    const { rerender } = render(<ContactFormModal {...p} initialAddress="bob@strike.me" />)
+    await waitFor(() => expect(screen.getByText('bob@strike.me')).toBeTruthy())
+
+    await userEvent.click(screen.getByRole('button', { name: 'common.delete' }))
+    expect(screen.queryByText('bob@strike.me')).toBeNull()
+    // the parent renders again with new inline callbacks
+    rerender(<ContactFormModal {...p} pubkeyOf={() => undefined} onAddAsNewContact={vi.fn()} initialAddress="bob@strike.me" />)
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    expect(screen.queryByText('bob@strike.me')).toBeNull()
+  })
+
+  it('starts over with the new address when the form is restarted', async () => {
+    resolve.mockResolvedValue({ capabilities: {} })
+    const p = { ...props(), contact: null, pubkeyOf: () => undefined }
+    const { rerender } = render(<ContactFormModal {...p} initialAddress="a@strike.me" restartKey={0} />)
+    await waitFor(() => expect(screen.getByText('a@strike.me')).toBeTruthy())
+    rerender(<ContactFormModal {...p} initialAddress="b@strike.me" restartKey={1} />)
+    await waitFor(() => expect(screen.getByText('b@strike.me')).toBeTruthy())
+    expect(screen.queryByText('a@strike.me')).toBeNull()
+  })
+})
+
+describe('the person of a contact that is not saved yet', () => {
+  it('is found by looking up its NIP-05 name, so another person is still turned away', async () => {
+    const p = { ...props(), contact: null, pubkeyOf: () => undefined }
+    render(<ContactFormModal {...p} />)
+    resolve.mockImplementation(async (a: string) => ({ pubkey: a.startsWith('alice') ? 'ALICE' : 'JIA', capabilities: {} }))
+
+    await act(async () => { await sheet!.onValue('alice@zappi.space') })
+    let answer: unknown
+    await act(async () => { answer = await sheet!.onValue('jia@zappi.space') })
+
+    expect(answer).toMatchObject({ title: 'contacts.otherPerson' })
   })
 })
