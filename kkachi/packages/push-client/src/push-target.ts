@@ -26,6 +26,8 @@ import type { PushMaterial } from './protocol.ts'
 
 export const PUSH_TARGET_BYTES = 1084
 export const TOKEN_PLAINTEXT_BYTES = 1024
+/** Length of a sealed target as standard base64 with padding. */
+const SEALED_CHARS = Math.ceil(PUSH_TARGET_BYTES / 3) * 4
 /** Platform byte for a Web Push subscription (Marmot uses 0x01 APNs, 0x02 FCM). */
 export const PLATFORM_WEB_PUSH = 0x03
 
@@ -33,7 +35,7 @@ const P256DH_BYTES = 65
 const AUTH_BYTES = 16
 const NONCE_BYTES = 12
 const encoder = new TextEncoder()
-const decoder = new TextDecoder('utf-8', { fatal: true })
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const HKDF_SALT = encoder.encode('marmot-push-token-v1')
 const HKDF_INFO = encoder.encode('marmot-push-token-encryption')
 
@@ -67,6 +69,20 @@ function derive(secretKey: Uint8Array, xOnlyPub: Uint8Array): Uint8Array {
   return hkdf(sha256, sharedX, HKDF_SALT, HKDF_INFO, 32)
 }
 
+/**
+ * A push service URL the server may POST to. https only; the server still has
+ * to refuse private hosts itself, since anyone can seal a target.
+ */
+function isPushEndpoint(endpoint: string): boolean {
+  // The round trip rejects lone surrogates, which UTF-8 would turn into U+FFFD.
+  if (decoder.decode(encoder.encode(endpoint)) !== endpoint) return false
+  try {
+    return new URL(endpoint).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 /** Seal a Web Push subscription to the server. Throws when it cannot fit or is malformed. */
 export function sealPushTarget(serverPubkeyHex: string, push: PushMaterial): string {
   const serverPub = hexToBytes(serverPubkeyHex)
@@ -76,7 +92,9 @@ export function sealPushTarget(serverPubkeyHex: string, push: PushMaterial): str
   const auth = fromBase64Url(push.keys.auth)
   if (p256dh.length !== P256DH_BYTES) throw new RangeError('p256dh must be 65 bytes')
   if (auth.length !== AUTH_BYTES) throw new RangeError('auth must be 16 bytes')
-  if (endpoint.length === 0 || endpoint.length > MAX_ENDPOINT_BYTES) throw new RangeError('endpoint does not fit')
+  if (p256dh[0] !== 0x04) throw new RangeError('p256dh must be an uncompressed point')
+  if (endpoint.length > MAX_ENDPOINT_BYTES) throw new RangeError('endpoint does not fit')
+  if (!isPushEndpoint(push.endpoint)) throw new RangeError('endpoint must be an https URL')
 
   const body = 2 + endpoint.length + P256DH_BYTES + AUTH_BYTES
   const plain = randomBytes(TOKEN_PLAINTEXT_BYTES) // the tail stays random as padding
@@ -105,19 +123,24 @@ export function sealPushTarget(serverPubkeyHex: string, push: PushMaterial): str
 /** Open a sealed target with the server's secret key. Null on anything wrong: never throws. */
 export function openPushTarget(serverSecretKey: Uint8Array, sealed: string): PushMaterial | null {
   try {
+    if (sealed.length !== SEALED_CHARS) return null // before decoding, so a huge input costs nothing
     const bytes = Uint8Array.from(atob(sealed), (c) => c.charCodeAt(0))
-    if (bytes.length !== PUSH_TARGET_BYTES) return null
+    if (bytes.length !== PUSH_TARGET_BYTES || toBase64(bytes) !== sealed) return null // one string per target
     const key = derive(serverSecretKey, bytes.slice(0, 32))
     const plain = chacha20poly1305(key, bytes.slice(32, 32 + NONCE_BYTES)).decrypt(bytes.slice(32 + NONCE_BYTES))
     if (plain.length !== TOKEN_PLAINTEXT_BYTES || plain[0] !== PLATFORM_WEB_PUSH) return null
     const body = (plain[1]! << 8) | plain[2]!
     const endpointLength = (plain[3]! << 8) | plain[4]!
-    if (endpointLength === 0 || body !== 2 + endpointLength + P256DH_BYTES + AUTH_BYTES) return null
+    if (endpointLength === 0 || endpointLength > MAX_ENDPOINT_BYTES) return null
+    if (body !== 2 + endpointLength + P256DH_BYTES + AUTH_BYTES) return null
     const end = 5 + endpointLength
+    const endpoint = decoder.decode(plain.slice(5, end))
+    const p256dh = plain.slice(end, end + P256DH_BYTES)
+    if (!isPushEndpoint(endpoint) || p256dh[0] !== 0x04) return null
     return {
-      endpoint: decoder.decode(plain.slice(5, end)),
+      endpoint,
       keys: {
-        p256dh: toBase64Url(plain.slice(end, end + P256DH_BYTES)),
+        p256dh: toBase64Url(p256dh),
         auth: toBase64Url(plain.slice(end + P256DH_BYTES, end + P256DH_BYTES + AUTH_BYTES)),
       },
     }
