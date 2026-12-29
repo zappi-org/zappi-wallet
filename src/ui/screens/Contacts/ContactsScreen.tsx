@@ -348,10 +348,14 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
 
   const editFriendSection = (contact: Contact) => {
     const pubkey = rels.pubkeyOf(contact)
+    const requestedAt = pubkey ? rels.relationOf(pubkey)?.requestedAt : undefined
     return {
       state: rels.stateOf(contact),
       canRequest: !!pubkey,
+      expiresAt: requestedAt !== undefined ? requestedAt + RELATION.REQUEST_TTL_MS : undefined,
       onRequest: () => askFriend(contact),
+      // The review sheet replaces the edit sheet rather than stacking on it.
+      onReview: () => { setShowForm(false); setEditingContact(null); openIncoming(contact) },
       onAct: (action: 'cancel' | 'unfriend' | 'block' | 'unblock') => { if (pubkey) void runAction(pubkey, action) },
     }
   }

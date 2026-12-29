@@ -1,17 +1,18 @@
 import { useState, useCallback, useEffect } from 'react'
-import { Loader2, CheckCircle2, AlertCircle, Plus, X, UserMinus, Ban, Trash2 } from 'lucide-react'
+import { Loader2, CheckCircle2, AlertCircle, Plus, X, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { ContactSheetHeader } from './ContactSheetHeader'
-import { fieldClass, tintButton } from './contact-styles'
+import { tintButton } from './contact-styles'
 import { AddContactBody, ScannerPortal } from './AddContactSheets'
+import { ContactNameRow } from './ContactNameRow'
+import { FriendZone, type FriendSection } from './FriendZone'
 import { Button } from '@/ui/components/common/Button'
 import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import type { ContactListAddressType as ContactAddressType } from '@/ui/hooks/use-contacts'
 import { LIMITS } from '@/core/constants'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { RecipientEndpointIcon } from '@/ui/components/payment/RecipientEndpointIcon'
-import type { RelationState } from '@/core/domain/relation'
 import type { AddressKind } from '@/utils/contact-relation'
 
 function detectAddressType(address: string): ContactAddressType {
@@ -19,14 +20,6 @@ function detectAddressType(address: string): ContactAddressType {
   if (trimmed.includes('@')) return 'lightning'
   if (trimmed.startsWith('npub1') || trimmed.startsWith('nprofile1')) return 'npub'
   return 'custom'
-}
-
-/** What the friend section of the edit screen needs; the actions happen at once, not on save. */
-export interface FriendSection {
-  state: RelationState
-  canRequest: boolean
-  onRequest: () => void
-  onAct: (action: 'cancel' | 'unfriend' | 'block' | 'unblock') => void
 }
 
 interface ContactFormModalProps {
@@ -165,23 +158,18 @@ function ContactFormInner({ title, contact, onSave, onClose, kindOf, friend, onD
       <div className={showAdd ? 'hidden' : undefined}>
       <ContactSheetHeader id="contact-form-title" title={title} onClose={onClose} />
       <div className="space-y-4 px-5 pb-6">
-        {friend && contact && <FriendSectionView friend={friend} />}
-
-        {/* Name */}
-        <div>
-          <p className="text-caption font-semibold text-foreground-muted mb-1.5">
-            {t('contacts.name')} <span className="text-overline text-foreground-muted ml-1">{name.length}/{LIMITS.MAX_CONTACT_NAME_LENGTH}</span>
-          </p>
-          <div className={fieldClass}>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => { setName(e.target.value.slice(0, LIMITS.MAX_CONTACT_NAME_LENGTH)); setError('') }}
-              placeholder={t('contacts.namePlaceholder')}
-              maxLength={LIMITS.MAX_CONTACT_NAME_LENGTH}
-              className="flex-1 min-w-0 bg-transparent text-body text-foreground placeholder:text-foreground-muted focus:outline-none"
-            />
-          </div>
+        {/* Name, with the friend state: a friend merges into the name line, anyone else gets a zone below it */}
+        <div className="space-y-3">
+          <ContactNameRow
+            name={name}
+            onNameChange={(value) => { setName(value.slice(0, LIMITS.MAX_CONTACT_NAME_LENGTH)); setError('') }}
+            maxLength={LIMITS.MAX_CONTACT_NAME_LENGTH}
+            startEditing={!contact}
+            friendMenu={friend && contact && friend.state === 'friend'
+              ? { onUnfriend: () => friend.onAct('unfriend'), onBlock: () => friend.onAct('block') }
+              : undefined}
+          />
+          {friend && contact && <FriendZone friend={friend} name={contact.name} />}
         </div>
 
         {/* Addresses */}
@@ -260,57 +248,5 @@ function ContactFormInner({ title, contact, onSave, onClose, kindOf, friend, onD
         onScan={(result) => { setScanning(false); setShowAdd(false); if (result.trim()) void addAddress(result) }}
       />
     </>
-  )
-}
-
-function FriendSectionView({ friend }: { friend: FriendSection }) {
-  const { t } = useTranslation()
-  const { state } = friend
-  const status: Record<RelationState, string> = {
-    none: t('contacts.relation.notFriend'),
-    outgoing: t('contacts.relation.pending'),
-    incoming: t('contacts.relation.incomingHint'),
-    friend: t('contacts.relation.mutual'),
-    blocked: t('contacts.relation.blockedHint'),
-  }
-  const isFriend = state === 'friend'
-  return (
-    <div className="rounded-card bg-background p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-body font-bold text-foreground">{t('contacts.relation.friend')}</p>
-          {!isFriend && <p className="text-caption text-foreground-muted">{status[state]}</p>}
-        </div>
-        {isFriend && <p className="text-caption text-foreground-muted">{status[state]}</p>}
-        {state === 'none' && (
-          <Button variant="brand" size="sm" disabled={!friend.canRequest} onClick={friend.onRequest} className="rounded-full shadow-none">
-            {t('contacts.relation.add')}
-          </Button>
-        )}
-        {state === 'outgoing' && (
-          <Button variant="secondary" size="sm" onClick={() => friend.onAct('cancel')} className={tintButton}>
-            {t('contacts.relation.cancelRequest')}
-          </Button>
-        )}
-        {state === 'blocked' && (
-          <Button variant="secondary" size="sm" onClick={() => friend.onAct('unblock')} className={tintButton}>
-            {t('contacts.relation.unblock')}
-          </Button>
-        )}
-      </div>
-      {state === 'none' && !friend.canRequest && (
-        <p className="mt-2 text-overline text-foreground-muted">{t('contacts.relation.needsZappi')}</p>
-      )}
-      {isFriend && (
-        <div className="flex gap-2 mt-3">
-          <Button variant="secondary" size="lg" icon={<UserMinus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />} onClick={() => friend.onAct('unfriend')} className={`flex-1 ${tintButton}`}>
-            {t('contacts.relation.unfriend')}
-          </Button>
-          <Button variant="secondary" size="lg" icon={<Ban className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />} onClick={() => friend.onAct('block')} className={`flex-1 ${tintButton}`}>
-            {t('contacts.relation.block')}
-          </Button>
-        </div>
-      )}
-    </div>
   )
 }
