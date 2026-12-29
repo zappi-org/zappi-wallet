@@ -30,6 +30,7 @@ export interface BackupContactEntry {
   deleted?: false
   name: string
   addresses: ContactAddress[]
+  defaultAddressId?: string
   createdAt: number
   updatedAt: number
 }
@@ -164,7 +165,13 @@ function readContact(c: unknown): BackupContact | null {
   if (addresses.includes(null)) return null
   const list = addresses as ContactAddress[]
   if (new Set(list.map((a) => a.id)).size !== list.length) return null
-  return { ...head, name: c.name, addresses: list, createdAt: c.createdAt, updatedAt: c.updatedAt }
+  // A default that names no address of the contact is dropped, not an error: the contact itself is fine.
+  const defaultAddressId = text(c.defaultAddressId) && list.some((a) => a.id === c.defaultAddressId) ? c.defaultAddressId : undefined
+  return {
+    ...head, name: c.name, addresses: list,
+    ...(defaultAddressId && { defaultAddressId }),
+    createdAt: c.createdAt, updatedAt: c.updatedAt,
+  }
 }
 
 /** `latest` is the newest time the file may hold: a time past the write that stores it is false. */

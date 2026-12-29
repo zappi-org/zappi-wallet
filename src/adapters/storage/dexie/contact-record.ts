@@ -17,6 +17,7 @@ export interface ContactRecord {
   name: string
   addresses: ContactAddress[]
   addressValues: string[]
+  defaultAddressId?: string
   createdAt: number
   updatedAt: number
   version: number
@@ -35,7 +36,8 @@ export function toContact(record: ContactRecord): Contact {
 }
 
 export function toTombstone(record: ContactRecord, stamp: ContactStamp): ContactRecord {
-  return { ...record, name: '', addresses: [], addressValues: [], deleted: true, ...stamp }
+  const { defaultAddressId: _default, ...rest } = record
+  return { ...rest, name: '', addresses: [], addressValues: [], deleted: true, ...stamp }
 }
 
 /**

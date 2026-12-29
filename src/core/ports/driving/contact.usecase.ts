@@ -20,4 +20,6 @@ export interface CreateContactParams {
 export interface UpdateContactParams {
   name?: string
   addresses?: NewContactAddress[]
+  /** The value of the address to send to without asking; `null` clears it. Left out, the current one stays (while its address does). */
+  defaultAddress?: string | null
 }

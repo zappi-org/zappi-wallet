@@ -136,6 +136,21 @@ describe('parseSnapshot', () => {
     expect(result).toEqual({ ok: true, value: full })
   })
 
+  it('keeps a default address that names one of the contact\'s addresses', () => {
+    const withDefault = snap([{ ...contact('a', 1, 'x'), addresses: [{ id: 'k', value: 'ann@d.test', type: 'nip05' }], defaultAddressId: 'k' }])
+
+    expect(parseSnapshot(JSON.parse(JSON.stringify(withDefault)))).toEqual({ ok: true, value: withDefault })
+  })
+
+  it('drops a default address that names none of them, and keeps the contact', () => {
+    const bad = snap([{ ...contact('a', 1, 'x'), addresses: [{ id: 'k', value: 'ann@d.test', type: 'nip05' }], defaultAddressId: 'zzz' }])
+
+    const result = parseSnapshot(JSON.parse(JSON.stringify(bad)))
+
+    expect(result.ok && result.value.contacts[0]).toEqual({ ...bad.contacts[0], defaultAddressId: undefined })
+    expect(result.ok && result.value.contacts[0]).not.toHaveProperty('defaultAddressId')
+  })
+
   it('refuses a format newer than this app knows, apart from a broken one', () => {
     expect(parseSnapshot({ ...full, format: 2 })).toEqual({ ok: false, error: 'unsupported-version' })
     for (const format of [0, 1.5, Infinity, NaN, '1']) {
