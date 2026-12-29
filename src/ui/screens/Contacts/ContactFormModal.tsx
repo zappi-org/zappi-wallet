@@ -266,7 +266,7 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
           size="lg"
           onClick={handleSave}
           loading={verifyStatus === 'verifying'}
-          className="flex-1"
+          className="flex-1 shadow-foreground/10"
         >
           {isEdit ? t('common.save') : t('common.add')}
         </Button>
