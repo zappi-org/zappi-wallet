@@ -18,7 +18,9 @@ import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { ContactAddressIcon } from '@/ui/components/payment/RecipientEndpointIcon'
 import { useRelations } from '@/ui/hooks/use-relations'
 import { FriendRequestSheet, IncomingRequestSheet, UnblockSheet, type RelationSheetTarget } from './RelationSheets'
-import { blockedSendNeedsUnblock, relationView, shortNpub } from '@/utils/contact-relation'
+import { blockedSendNeedsUnblock, contactPubkey, relationView, shortNpub } from '@/utils/contact-relation'
+import { classifyScan, offersFriendRequest } from '@/utils/contact-add'
+import { AddContactSheet, MyQrSheet, SavedOfferSheet, ScanConfirmSheet } from './AddContactSheets'
 import { RELATION } from '@/core/constants'
 
 export interface ContactsScreenProps {
@@ -31,10 +33,16 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   const addToast = useAppStore((s) => s.addToast)
   const settings = useAppStore((s) => s.settings)
   const inputParser = useInputParser()
-  const { nostrDirectPayment } = useServiceRegistry()
+  const { nostrDirectPayment, addressResolver, crypto } = useServiceRegistry()
+  const nostrPubkey = useAppStore((s) => s.nostrPubkey)
   const { contacts, createContact, updateContact, deleteContact: deleteContactById } = useContacts()
   const [searchQuery, setSearchQuery] = useState('')
   const [showForm, setShowForm] = useState(false)
+  const [showAdd, setShowAdd] = useState(false)
+  const [showMyQr, setShowMyQr] = useState(false)
+  const [formAddress, setFormAddress] = useState('')
+  const [scanTarget, setScanTarget] = useState<{ pubkey: string; npub: string } | null>(null)
+  const [savedOffer, setSavedOffer] = useState<{ pubkey: string; name: string } | null>(null)
   const [editingContact, setEditingContact] = useState<Contact | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -68,9 +76,17 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       await updateContact(editingContact.id, data)
     } else {
       await createContact(data)
+      // W4: a new zappi contact nobody has acted on gets one offer of a friend request.
+      let pubkey = contactPubkey(data.addresses.map((value) => ({ value })), {})
+      if (!pubkey) {
+        const lookup = data.addresses.find((v) => v.includes('@'))
+        pubkey = lookup ? await addressResolver.resolve(lookup).then((r) => r.pubkey, () => undefined) : undefined
+      }
+      if (pubkey && offersFriendRequest(pubkey, rels.relationOf(pubkey)?.state)) setSavedOffer({ pubkey, name: data.name })
     }
     setEditingContact(null)
-  }, [editingContact, createContact, updateContact])
+    setFormAddress('')
+  }, [editingContact, createContact, updateContact, addressResolver, rels])
 
   const relationFailed = useCallback(
     () => addToast({ type: 'error', message: t('contacts.relation.failed'), duration: 3000 }),
@@ -159,8 +175,60 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
 
   const handleAdd = useCallback(() => {
     setEditingContact(null)
-    setShowForm(true)
+    setFormAddress('')
+    setShowAdd(true)
   }, [])
+
+  /** W1 gave us a typed, pasted or scanned value. */
+  const handleAddValue = useCallback((raw: string) => {
+    setShowAdd(false)
+    const outcome = classifyScan(raw, contacts.map((c) => ({ id: c.id, pubkey: rels.pubkeyOf(c) })))
+    if (outcome.kind === 'new') {
+      setScanTarget({ pubkey: outcome.pubkey, npub: rels.npubOf(outcome.pubkey) })
+    } else if (outcome.kind === 'existing') {
+      const existing = contacts.find((c) => c.id === outcome.contactId)
+      addToast({ type: 'info', message: t('contacts.add.alreadyContact', { name: existing?.name }), duration: 3000 })
+      if (existing) handleEdit(existing)
+    } else {
+      setFormAddress(outcome.value)
+      setShowForm(true)
+    }
+  }, [contacts, rels, addToast, t, handleEdit])
+
+  const saveScanned = useCallback(async (name: string, request: boolean) => {
+    if (!scanTarget) return
+    setRelationBusy(true)
+    try {
+      const saved = await createContact({ name: name.trim() || shortNpub(scanTarget.npub), addresses: [scanTarget.npub] })
+      if (!saved) { relationFailed(); return }
+      if (request && await runAction(scanTarget.pubkey, 'request')) {
+        addToast({ type: 'success', message: t('contacts.relation.sent'), duration: 3000 })
+      }
+    } finally {
+      setRelationBusy(false)
+      setScanTarget(null)
+    }
+  }, [scanTarget, createContact, runAction, relationFailed, addToast, t])
+
+  const sendSavedOffer = useCallback(async () => {
+    if (!savedOffer) return
+    setRelationBusy(true)
+    try {
+      if (await runAction(savedOffer.pubkey, 'request')) {
+        addToast({ type: 'success', message: t('contacts.relation.sent'), duration: 3000 })
+      }
+    } finally {
+      setRelationBusy(false)
+      setSavedOffer(null)
+    }
+  }, [savedOffer, runAction, addToast, t])
+
+  const myNpub = useMemo(() => (nostrPubkey ? crypto.encodeNpub(nostrPubkey) : ''), [nostrPubkey, crypto])
+  // The same relay hints a friend payment request carries (settings.relays).
+  const myNprofile = useMemo(
+    () => (nostrPubkey ? crypto.encodeNprofile(nostrPubkey, settings.relays ?? []) : ''),
+    [nostrPubkey, crypto, settings.relays],
+  )
 
   const handleToggle = useCallback((id: string) => {
     setExpandedId((prev) => prev === id ? null : id)
@@ -438,9 +506,26 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
         onSave={handleSave}
         contact={editingContact}
         kindOf={rels.kindOf}
+        initialAddress={formAddress}
         onDelete={handleDeleteFromForm}
         friend={editingContact ? editFriendSection(editingContact) : undefined}
       />
+
+      <AddContactSheet
+        isOpen={showAdd}
+        onClose={() => setShowAdd(false)}
+        onValue={handleAddValue}
+        onShareMine={() => { setShowAdd(false); setShowMyQr(true) }}
+      />
+      <MyQrSheet
+        isOpen={showMyQr}
+        onClose={() => setShowMyQr(false)}
+        name={settings.lightningAddress ?? shortNpub(myNpub)}
+        npub={myNpub}
+        link={myNprofile}
+      />
+      <ScanConfirmSheet key={scanTarget?.pubkey} target={scanTarget} busy={relationBusy} onSave={(n, r) => void saveScanned(n, r)} onClose={() => setScanTarget(null)} />
+      <SavedOfferSheet target={savedOffer} busy={relationBusy} onSend={() => void sendSavedOffer()} onClose={() => setSavedOffer(null)} />
 
       <FriendRequestSheet target={friendTarget} busy={relationBusy} onConfirm={confirmFriend} onClose={() => setFriendTarget(null)} />
       <IncomingRequestSheet

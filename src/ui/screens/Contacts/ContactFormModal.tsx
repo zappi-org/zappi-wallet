@@ -36,6 +36,8 @@ interface ContactFormModalProps {
   kindOf: (address: string) => AddressKind
   friend?: FriendSection
   onDelete?: () => void
+  /** Fills the address field of a new contact (an address typed, pasted or scanned before the form). */
+  initialAddress?: string
 }
 
 const KIND_LABEL: Record<AddressKind, string> = { npub: 'npub', nip05: 'NIP-05', lnurl: 'LNURL', other: '' }
@@ -81,7 +83,7 @@ async function verifyAddress(
   return { valid: true }
 }
 
-export function ContactFormModal({ isOpen, onClose, onSave, contact, kindOf, friend, onDelete }: ContactFormModalProps) {
+export function ContactFormModal({ isOpen, onClose, onSave, contact, kindOf, friend, onDelete, initialAddress }: ContactFormModalProps) {
   const { t } = useTranslation()
   const resetKey = `${isOpen}-${contact?.id ?? 'new'}`
 
@@ -91,18 +93,18 @@ export function ContactFormModal({ isOpen, onClose, onSave, contact, kindOf, fri
       onClose={onClose}
       title={contact ? t('contacts.editContact') : t('contacts.addContact')}
     >
-      <ContactFormInner key={resetKey} contact={contact} onSave={onSave} onClose={onClose} kindOf={kindOf} friend={friend} onDelete={onDelete} />
+      <ContactFormInner key={resetKey} contact={contact} onSave={onSave} onClose={onClose} kindOf={kindOf} friend={friend} onDelete={onDelete} initialAddress={initialAddress} />
     </Modal>
   )
 }
 
-function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete }: Pick<ContactFormModalProps, 'contact' | 'onSave' | 'onClose' | 'kindOf' | 'friend' | 'onDelete'>) {
+function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, initialAddress }: Pick<ContactFormModalProps, 'contact' | 'onSave' | 'onClose' | 'kindOf' | 'friend' | 'onDelete' | 'initialAddress'>) {
   const { t } = useTranslation()
   const { addressResolver } = useServiceRegistry()
   const [name, setName] = useState(contact?.name || '')
   const [addresses, setAddresses] = useState<string[]>(contact?.addresses.map((a) => a.value) ?? [])
   // What is typed in the add field; it joins the list on + or on save.
-  const [address, setAddress] = useState('')
+  const [address, setAddress] = useState(initialAddress ?? '')
   const [error, setError] = useState('')
   const [verifyStatus, setVerifyStatus] = useState<VerifyStatus>('idle')
   const [showScanner, setShowScanner] = useState(false)
