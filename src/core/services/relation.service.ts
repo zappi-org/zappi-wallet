@@ -21,6 +21,8 @@ import {
 } from '@/core/domain/relation'
 import { Err, Ok, type Result } from '@/core/domain/result'
 import { randomChangeId } from './change-id'
+import type { EventBus } from '@/core/events/event-bus'
+import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 import type { RelationRepository } from '@/core/ports/driven/relation.repository.port'
 import type { RelationMessenger } from '@/core/ports/driven/relation-messenger.port'
 import type { RelationApplied, RelationUseCase } from '@/core/ports/driving/relation.usecase'
@@ -28,11 +30,17 @@ import type { RelationApplied, RelationUseCase } from '@/core/ports/driving/rela
 export interface RelationServiceOptions {
   now?: () => number
   newChangeId?: () => string
+  /** Told when a relation changed, so the account backup can save it. */
+  eventBus?: Pick<EventBus, 'emit'>
+  /** Cleared when a friendship ends, so an old friend's payment details do not stay. */
+  cards?: Pick<FriendCardRepository, 'delete'>
 }
 
 export class RelationService implements RelationUseCase {
   private readonly now: () => number
   private readonly newChangeId: () => string
+  private readonly eventBus?: Pick<EventBus, 'emit'>
+  private readonly cards?: Pick<FriendCardRepository, 'delete'>
 
   constructor(
     private readonly repo: RelationRepository,
@@ -41,6 +49,8 @@ export class RelationService implements RelationUseCase {
   ) {
     this.now = options.now ?? Date.now
     this.newChangeId = options.newChangeId ?? randomChangeId
+    this.eventBus = options.eventBus
+    this.cards = options.cards
   }
 
   get(pubkey: string): Promise<Relation | null> {
@@ -79,18 +89,36 @@ export class RelationService implements RelationUseCase {
   async expireStaleRequests(): Promise<number> {
     const now = this.now()
     let ended = 0
-    for (const relation of await this.repo.listByState('outgoing')) {
-      if (!isRequestExpired(relation, now, RELATION.OUTGOING_TTL_MS)) continue
+    const waiting = [...(await this.repo.listByState('outgoing')), ...(await this.repo.listByState('incoming'))]
+    for (const relation of waiting) {
+      if (!isRequestExpired(relation, now, RELATION.REQUEST_TTL_MS)) continue
       const ctx = { now, changeId: this.newChangeId() }
       // Checked again inside the transaction: the request may have been answered meanwhile.
       const done = await this.repo.update(relation.pubkey, (current) => {
-        if (!current || !isRequestExpired(current, now, RELATION.OUTGOING_TTL_MS)) return { result: false }
+        if (!current || !isRequestExpired(current, now, RELATION.REQUEST_TTL_MS)) return { result: false }
         const result = applyRelationInput(current, relation.pubkey, { kind: 'local', action: 'expire' }, ctx)
         return result.ok ? { save: result.value.relation, result: true } : { result: false }
       })
       if (done) ended++
     }
+    if (ended > 0) this.announce()
     return ended
+  }
+
+  private announce(): void {
+    this.eventBus?.emit({ type: 'relations:changed', payload: {} })
+  }
+
+  /**
+   * A card that stays is old data, not a reason to fail the change that ended the friendship.
+   * shortcut: only a change made here forgets the card; one that arrives through a backup merge leaves it, clear it there when that matters.
+   */
+  private async forgetCard(pubkey: string): Promise<void> {
+    try {
+      await this.cards?.delete(pubkey)
+    } catch (error) {
+      console.warn('[Relation] could not forget the friend card:', error instanceof Error ? error.message : 'unknown')
+    }
   }
 
   private async inboxIsFull(): Promise<boolean> {
@@ -99,13 +127,20 @@ export class RelationService implements RelationUseCase {
 
   private async apply(pubkey: string, input: RelationInput): Promise<Result<RelationApplied, InvalidTransition>> {
     const ctx = { now: this.now(), changeId: this.newChangeId() }
+    let before: Relation | null = null
     const outcome: Result<RelationTransition, InvalidTransition> = await this.repo.update(pubkey, (current) => {
+      before = current
       const result = applyRelationInput(current, pubkey, input, ctx)
       return { save: result.ok && result.value.changed ? result.value.relation : undefined, result }
     })
     if (!outcome.ok) return Err(outcome.error)
 
     const { relation, effects } = outcome.value
+    if (outcome.value.changed) {
+      this.announce()
+      // `before` is set inside the transaction above; TypeScript cannot see the assignment.
+      if ((before as Relation | null)?.state === 'friend' && relation.state !== 'friend') await this.forgetCard(pubkey)
+    }
     return Ok({ relation, delivered: await this.send(pubkey, effects) })
   }
 

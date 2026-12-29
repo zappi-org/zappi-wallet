@@ -11,6 +11,10 @@ export class DexieFriendCardRepository implements FriendCardRepository {
     return (await this.table.get(pubkey)) ?? null
   }
 
+  async delete(pubkey: string): Promise<void> {
+    await this.table.delete(pubkey)
+  }
+
   saveIfNewer(pubkey: string, card: ContactCard, receivedAt: number): Promise<boolean> {
     return getDatabase().transaction('rw', this.table, async () => {
       const held = await this.table.get(pubkey)

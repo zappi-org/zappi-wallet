@@ -34,7 +34,7 @@ vi.mock('@/composition/send-token-observer', () => ({ connectSendTokenObserver: 
 vi.mock('@/composition/transfer-sdk-bridge', () => ({ connectTransferSdkBridge: observers.connectTransferSdkBridge }))
 vi.mock('@/composition/coco-event-bridge', () => ({ connectCocoEventBridge: observers.connectCocoEventBridge }))
 
-function harness(withScheduler = true) {
+function harness(withScheduler = true, relation?: { expireStaleRequests: () => Promise<number> }) {
   const scheduler = { start: vi.fn(), flush: vi.fn().mockResolvedValue(undefined), stop: vi.fn().mockResolvedValue(undefined) }
   const watcher = { start: vi.fn().mockResolvedValue(undefined), stop: vi.fn(), waitForIdle: vi.fn().mockResolvedValue(undefined) }
   const incoming = { start: vi.fn(), stop: vi.fn() }
@@ -57,6 +57,7 @@ function harness(withScheduler = true) {
     transferLifecycle: transfers,
     nostrGateway: gateway,
     getAccountBackupScheduler: withScheduler ? () => scheduler : undefined,
+    getRelation: relation ? () => relation : undefined,
   } as unknown as Parameters<typeof createLifecycle>[0])
   return { lifecycle, scheduler }
 }
@@ -126,5 +127,25 @@ describe('lifecycle and the account backup scheduler', () => {
     await lifecycle.activate()
     await lifecycle.onPause()
     await expect(lifecycle.dispose()).resolves.toBeUndefined()
+  })
+
+  it('ends requests nobody answered each time the wallet activates', async () => {
+    const relation = { expireStaleRequests: vi.fn().mockResolvedValue(0) }
+    const { lifecycle } = harness(true, relation)
+    expect(relation.expireStaleRequests).not.toHaveBeenCalled()
+
+    await lifecycle.activate()
+
+    expect(relation.expireStaleRequests).toHaveBeenCalledTimes(1)
+  })
+
+  it('still activates when ending old requests fails', async () => {
+    const relation = { expireStaleRequests: vi.fn().mockRejectedValue(new Error('disk full')) }
+    const { lifecycle, scheduler } = harness(true, relation)
+
+    await expect(lifecycle.activate()).resolves.not.toThrow()
+    await Promise.resolve()
+
+    expect(scheduler.start).toHaveBeenCalledTimes(1)
   })
 })

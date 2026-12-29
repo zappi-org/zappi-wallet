@@ -45,6 +45,7 @@ describe('local actions', () => {
     ['outgoing', 'cancel', 'none', []],
     ['outgoing', 'block', 'blocked', []],
     ['outgoing', 'expire', 'none', []],
+    ['incoming', 'expire', 'none', []],
     ['incoming', 'accept', 'friend', ['send-accept']],
     ['incoming', 'decline', 'none', []],
     ['incoming', 'block', 'blocked', []],
@@ -65,7 +66,7 @@ describe('local actions', () => {
     [null, 'accept'], ['none', 'accept'], ['none', 'cancel'], ['none', 'decline'], ['none', 'unfriend'],
     ['none', 'unblock'], ['none', 'expire'], ['outgoing', 'accept'], ['outgoing', 'decline'],
     ['outgoing', 'unfriend'], ['outgoing', 'unblock'], ['incoming', 'cancel'], ['incoming', 'unfriend'],
-    ['incoming', 'expire'], ['friend', 'request'], ['friend', 'cancel'], ['friend', 'decline'],
+    ['friend', 'request'], ['friend', 'cancel'], ['friend', 'decline'],
     ['friend', 'unblock'], ['friend', 'expire'], ['blocked', 'request'], ['blocked', 'cancel'],
     ['blocked', 'accept'], ['blocked', 'block'], ['blocked', 'expire'],
   ]
@@ -115,7 +116,7 @@ describe('messages from the other party', () => {
   it('a request from nobody becomes a waiting request', () => {
     const v = value(remote(null, 'request'))
 
-    expect(v.relation).toMatchObject({ state: 'incoming', receivedAt: NOW, closedAt: 0, version: 1 })
+    expect(v.relation).toMatchObject({ state: 'incoming', receivedAt: NOW, requestedAt: NOW, closedAt: 0, version: 1 })
     expect(v.changed).toBe(true)
   })
 
@@ -209,11 +210,30 @@ describe('messages from the other party', () => {
 })
 
 describe('isRequestExpired', () => {
-  it('is true only for an outgoing request older than the limit', () => {
+  it('is true only for a request older than the limit, counted from when it was sent', () => {
     const sent = rel('outgoing', { requestedAt: 1000 })
 
     expect(isRequestExpired(sent, 1000 + TTL - 1, TTL)).toBe(false)
     expect(isRequestExpired(sent, 1000 + TTL, TTL)).toBe(true)
     expect(isRequestExpired(rel('friend', { requestedAt: 1 }), 1e15, TTL)).toBe(false)
+  })
+
+  it('counts a request I received from when it was sent, not from when it arrived', () => {
+    const received = rel('incoming', { requestedAt: 1000, receivedAt: 900_000 })
+
+    expect(isRequestExpired(received, 1000 + TTL - 1, TTL)).toBe(false)
+    expect(isRequestExpired(received, 1000 + TTL, TTL)).toBe(true)
+  })
+
+  it('falls back to the arrival time for a received request that has no send time', () => {
+    const received = rel('incoming', { receivedAt: 1000 })
+
+    expect(isRequestExpired(received, 1000 + TTL - 1, TTL)).toBe(false)
+    expect(isRequestExpired(received, 1000 + TTL, TTL)).toBe(true)
+  })
+
+  it('is false for a state with no waiting request, and when the start time is unknown', () => {
+    expect(isRequestExpired(rel('none', { receivedAt: 1, requestedAt: 1 }), 1e15, TTL)).toBe(false)
+    expect(isRequestExpired(rel('incoming'), 1e15, TTL)).toBe(false)
   })
 })

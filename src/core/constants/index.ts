@@ -149,8 +149,8 @@ export const DATABASE = {
  * Friend relations
  */
 export const RELATION = {
-  /** A friend request nobody answered ends after this long (30 days). */
-  OUTGOING_TTL_MS: 30 * 24 * 60 * 60 * 1000,
+  /** A friend request nobody answered, sent or received, ends after this long (7 days). */
+  REQUEST_TTL_MS: 7 * 24 * 60 * 60 * 1000,
   /** Most requests waiting in the inbox; past it new ones are not kept. */
   INBOX_LIMIT: 200,
 } as const
