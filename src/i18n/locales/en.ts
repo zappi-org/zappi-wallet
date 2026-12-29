@@ -1431,7 +1431,6 @@ export default {
       notReachable: 'Address not reachable',
       invalidNpub: 'Invalid npub or nprofile',
       noNutzapInfo: 'NutZap info not found for this npub',
-      noMints: 'No mints registered for this npub',
       noRelay: 'No relay information found for this npub',
       decodeFailed: 'Failed to decode address',
     },

@@ -42,7 +42,7 @@ const KIND_LABEL: Record<AddressKind, string> = { npub: 'npub', nip05: 'NIP-05',
 
 type VerifyStatus = 'idle' | 'verifying' | 'valid' | 'invalid'
 
-type VerifyErrorCode = 'invalidFormat' | 'notReachable' | 'invalidNpub' | 'noNutzapInfo' | 'noMints' | 'noRelay' | 'decodeFailed'
+type VerifyErrorCode = 'invalidFormat' | 'notReachable' | 'invalidNpub' | 'noNutzapInfo' | 'noRelay' | 'decodeFailed'
 
 type AddressVerifier = { resolve(address: string): Promise<{ capabilities: { directToken?: { mints: string[]; dmRelays?: string[] } } }> }
 
@@ -67,10 +67,6 @@ async function verifyAddress(
   if (type === 'npub') {
     try {
       const result = await addressResolver.resolve(address)
-      const mints = result.capabilities.directToken?.mints
-      if (!mints || mints.length === 0) {
-        return { valid: false, errorCode: 'noMints' }
-      }
       const relays = result.capabilities.directToken?.dmRelays
       if (!relays || relays.length === 0) {
         return { valid: false, errorCode: 'noRelay' }

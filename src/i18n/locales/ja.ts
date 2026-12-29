@@ -1429,7 +1429,6 @@ export default {
       notReachable: 'アドレスに接続できません',
       invalidNpub: '無効なnpubまたはnprofileです',
       noNutzapInfo: 'このnpubにNutZap情報がありません',
-      noMints: 'このnpubに登録されたミントがありません',
       noRelay: 'このnpubのリレー情報が見つかりません',
       decodeFailed: 'アドレスのデコードに失敗しました',
     },

@@ -1431,7 +1431,6 @@ export default {
       notReachable: 'Alamat tidak dapat dijangkau',
       invalidNpub: 'npub atau nprofile tidak valid',
       noNutzapInfo: 'Info NutZap tidak ditemukan untuk npub ini',
-      noMints: 'Tidak ada mint terdaftar untuk npub ini',
       noRelay: 'Informasi relay untuk npub ini tidak ditemukan',
       decodeFailed: 'Gagal mendekode alamat',
     },

@@ -1431,7 +1431,6 @@ export default {
       notReachable: 'Dirección no accesible',
       invalidNpub: 'npub o nprofile inválido',
       noNutzapInfo: 'NutZap info no encontrado para este npub',
-      noMints: 'No hay mints registrados para este npub',
       noRelay: 'No se encontró información de relé para este npub',
       decodeFailed: 'Error al decodificar la dirección',
     },

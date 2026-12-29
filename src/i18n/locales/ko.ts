@@ -1441,7 +1441,6 @@ export default {
       notReachable: '주소에 접근할 수 없습니다',
       invalidNpub: '올바르지 않은 npub 또는 nprofile입니다',
       noNutzapInfo: '이 npub에 NutZap 정보가 없습니다',
-      noMints: '이 npub에 등록된 민트가 없습니다',
       noRelay: '이 npub의 릴레이 정보를 찾을 수 없습니다',
       decodeFailed: '주소를 해석할 수 없습니다',
     },
