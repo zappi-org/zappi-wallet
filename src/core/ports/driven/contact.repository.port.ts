@@ -1,4 +1,4 @@
-import type { Contact } from '@/core/domain/contact'
+import type { Contact, ContactStamp } from '@/core/domain/contact'
 
 export type { Contact }
 
@@ -6,8 +6,18 @@ export interface ContactRepository {
   save(contact: Contact): Promise<void>
   getById(id: string): Promise<Contact | null>
   list(): Promise<Contact[]>
-  update(id: string, patch: Partial<Contact>): Promise<void>
-  delete(id: string): Promise<void>
+  /**
+   * Reads the contact, lets `change` make the new copy, and saves it, all in one transaction,
+   * so two tabs cannot both build on the same version. `change` must be synchronous and must
+   * count the change itself (version + changeId). Does nothing for a contact that is missing or deleted.
+   */
+  update(id: string, change: (current: Contact) => Contact): Promise<void>
+  /**
+   * Removes the contact's data and keeps only a mark with the stamp `stampOf` returns, in one
+   * transaction like `update`. The contact no longer appears in any read. Does nothing for a
+   * contact that is missing or already deleted.
+   */
+  delete(id: string, stampOf: (current: Contact) => ContactStamp): Promise<void>
   deleteAll(): Promise<void>
   findByAddress(address: string): Promise<Contact | null>
 }

@@ -23,6 +23,16 @@ export interface Contact {
   addresses: ContactAddress[]
   createdAt: number
   updatedAt: number
+  /** Counts changes to this contact. When two copies are merged, the higher one wins. */
+  version: number
+  /** Random 16 bytes as hex. Breaks a tie between two copies at the same version. */
+  changeId: string
+}
+
+/** Marks a deleted contact. It keeps the deletion ahead of any older copy that still has the contact. */
+export interface ContactStamp {
+  version: number
+  changeId: string
 }
 
 /** Reads the address kind from the value alone; anything unrecognised is `custom`. */

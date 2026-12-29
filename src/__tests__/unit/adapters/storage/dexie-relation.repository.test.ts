@@ -75,7 +75,7 @@ describe('v27 → v28 upgrade', () => {
     await resetDatabase()
   })
 
-  it('keeps migrated contacts as they are and adds the relations table', async () => {
+  it('keeps migrated contacts, gives them a version, and adds the relations table', async () => {
     const old = new Dexie(DATABASE.NAME)
     old.version(27).stores({ contacts: 'id, name, *addressValues, createdAt' })
     await old.open()
@@ -85,9 +85,11 @@ describe('v27 → v28 upgrade', () => {
     })
     old.close()
 
+    // the contact is as it was, now with a version and a change id
     expect(await new DexieContactRepository().getById('c1')).toEqual({
       id: 'c1', name: 'Ann', createdAt: 1, updatedAt: 1,
       addresses: [{ id: 'x1', value: 'ann@d.test', type: 'nip05' }],
+      version: 1, changeId: expect.stringMatching(/^[0-9a-f]{32}$/),
     })
     expect((await new DexieContactRepository().findByAddress('ann@d.test'))?.id).toBe('c1')
     expect(getDatabase().tables.map((t) => t.name)).toContain('relations')

@@ -44,6 +44,7 @@ describe('ContactService', () => {
       expect(contact.addresses.every((a) => a.id)).toBe(true)
       expect(new Set(contact.addresses.map((a) => a.id)).size).toBe(2)
       expect(contact.createdAt).toBeGreaterThan(0)
+      expect(contact).toMatchObject({ version: 1, changeId: expect.stringMatching(/^[0-9a-f]{32}$/) })
       expect(repo.save).toHaveBeenCalledWith(contact)
     })
 
@@ -63,8 +64,8 @@ describe('ContactService', () => {
   describe('list', () => {
     it('delegates to repository', async () => {
       const contacts: Contact[] = [
-        { id: '1', name: 'Alice', addresses: [{ id: 'a1', value: 'alice@test', type: 'nip05' }], createdAt: 1000, updatedAt: 1000 },
-        { id: '2', name: 'Bob', addresses: [{ id: 'a2', value: 'npub1...', type: 'npub' }], createdAt: 2000, updatedAt: 2000 },
+        { id: '1', name: 'Alice', addresses: [{ id: 'a1', value: 'alice@test', type: 'nip05' }], createdAt: 1000, updatedAt: 1000, version: 1, changeId: 'x' },
+        { id: '2', name: 'Bob', addresses: [{ id: 'a2', value: 'npub1...', type: 'npub' }], createdAt: 2000, updatedAt: 2000, version: 1, changeId: 'x' },
       ]
       vi.mocked(repo.list).mockResolvedValue(contacts)
 
@@ -80,7 +81,7 @@ describe('ContactService', () => {
       const contact: Contact = {
         id: '1', name: 'Alice',
         addresses: [{ id: 'a1', value: 'alice@test', type: 'nip05' }],
-        createdAt: 1000, updatedAt: 1000,
+        createdAt: 1000, updatedAt: 1000, version: 1, changeId: 'x',
       }
       vi.mocked(repo.getById).mockResolvedValue(contact)
 
@@ -99,7 +100,7 @@ describe('ContactService', () => {
       const contact: Contact = {
         id: '1', name: 'Alice',
         addresses: [{ id: 'a1', value: 'alice@test', type: 'nip05' }],
-        createdAt: 1000, updatedAt: 1000,
+        createdAt: 1000, updatedAt: 1000, version: 1, changeId: 'x',
       }
       vi.mocked(repo.findByAddress).mockResolvedValue(contact)
 
@@ -108,36 +109,63 @@ describe('ContactService', () => {
     })
   })
 
-  describe('update', () => {
-    it('updates with new timestamp', async () => {
-      await service.update('1', { name: 'Alice Updated' })
-
-      expect(repo.update).toHaveBeenCalledWith('1', expect.objectContaining({
-        name: 'Alice Updated',
-        updatedAt: expect.any(Number),
-      }))
+  describe('update and delete', () => {
+    /** A repository that applies the callbacks the way the real one does, to one stored contact. */
+    function withStored(stored: Contact | null) {
+      const rows = new Map<string, Contact | 'deleted'>(stored ? [[stored.id, stored]] : [])
+      const fake = createMockRepo()
+      fake.update = vi.fn(async (id, change) => {
+        const row = rows.get(id)
+        if (row && row !== 'deleted') rows.set(id, change(row))
+      })
+      fake.delete = vi.fn(async (id, stampOf) => {
+        const row = rows.get(id)
+        if (row && row !== 'deleted') rows.set(id, { ...row, ...stampOf(row), name: '', addresses: [] })
+      })
+      return { rows, service: new ContactService(fake) }
+    }
+    const alice = (extra: Partial<Contact> = {}): Contact => ({
+      id: '1', name: 'Alice', addresses: [], createdAt: 1, updatedAt: 1, version: 3, changeId: 'old', ...extra,
     })
 
-    it('updates addresses, giving a new address an id', async () => {
-      await service.update('1', {
-        addresses: [
-          { value: 'newalice@test', type: 'nip05' },
-        ],
-      })
+    it('counts the change: next version and a fresh change id', async () => {
+      const { rows, service } = withStored(alice())
 
-      expect(repo.update).toHaveBeenCalledWith('1', expect.objectContaining({
-        addresses: [{ id: expect.any(String), value: 'newalice@test', type: 'nip05' }],
-      }))
+      await service.update('1', { name: 'Alice 2' })
+
+      const saved = rows.get('1') as Contact
+      expect(saved).toMatchObject({ name: 'Alice 2', version: 4 })
+      expect(saved.changeId).toMatch(/^[0-9a-f]{32}$/)
+      expect(saved.changeId).not.toBe('old')
+    })
+
+    it('stamps a new time', async () => {
+      const { rows, service } = withStored(alice())
+
+      await service.update('1', { name: 'Alice Updated' })
+
+      expect((rows.get('1') as Contact).updatedAt).toBeGreaterThan(1)
+    })
+
+    it('does nothing for a contact that does not exist', async () => {
+      const { rows, service } = withStored(null)
+
+      await service.update('gone', { name: 'x' })
+      await service.delete('gone')
+
+      expect(rows.size).toBe(0)
+    })
+
+    it('replaces the addresses, giving a new one an id', async () => {
+      const { rows, service } = withStored(alice())
+
+      await service.update('1', { addresses: [{ value: 'newalice@test', type: 'nip05' }] })
+
+      expect((rows.get('1') as Contact).addresses).toEqual([{ id: expect.any(String), value: 'newalice@test', type: 'nip05' }])
     })
 
     it('keeps the id of an address whose kind and value are unchanged', async () => {
-      vi.mocked(repo.getById).mockResolvedValue({
-        id: '1',
-        name: 'Alice',
-        addresses: [{ id: 'keep-me', value: 'alice@test', type: 'nip05' }],
-        createdAt: 1,
-        updatedAt: 1,
-      })
+      const { rows, service } = withStored(alice({ addresses: [{ id: 'keep-me', value: 'alice@test', type: 'nip05' }] }))
 
       await service.update('1', {
         addresses: [
@@ -146,16 +174,28 @@ describe('ContactService', () => {
         ],
       })
 
-      const patch = vi.mocked(repo.update).mock.calls[0][1]
-      expect(patch.addresses?.[0]).toMatchObject({ id: 'keep-me', label: 'work' })
-      expect(patch.addresses?.[1].id).not.toBe('keep-me')
+      const { addresses } = rows.get('1') as Contact
+      expect(addresses[0]).toMatchObject({ id: 'keep-me', label: 'work' })
+      expect(addresses[1].id).not.toBe('keep-me')
     })
-  })
 
-  describe('delete', () => {
-    it('delegates to repository', async () => {
+    it('leaves the addresses alone when only the name changes', async () => {
+      const { rows, service } = withStored(alice({ addresses: [{ id: 'a', value: 'alice@test', type: 'nip05' }] }))
+
+      await service.update('1', { name: 'Alice 2' })
+
+      expect((rows.get('1') as Contact).addresses).toEqual([{ id: 'a', value: 'alice@test', type: 'nip05' }])
+    })
+
+    it('deletes with the next version and a fresh change id', async () => {
+      const { rows, service } = withStored(alice())
+
       await service.delete('1')
-      expect(repo.delete).toHaveBeenCalledWith('1')
+
+      const mark = rows.get('1') as Contact
+      expect(mark).toMatchObject({ version: 4, name: '', addresses: [] })
+      expect(mark.changeId).toMatch(/^[0-9a-f]{32}$/)
+      expect(mark.changeId).not.toBe('old')
     })
   })
 })

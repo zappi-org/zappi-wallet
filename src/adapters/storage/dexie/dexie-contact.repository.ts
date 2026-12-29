@@ -1,9 +1,9 @@
 import type {
   ContactRepository,
 } from '@/core/ports/driven/contact.repository.port'
-import type { Contact } from '@/core/domain/contact'
+import type { Contact, ContactStamp } from '@/core/domain/contact'
 import { getDatabase } from './schema'
-import { toContact, toRecord } from './contact-record'
+import { toContact, toRecord, toTombstone } from './contact-record'
 
 export class DexieContactRepository implements ContactRepository {
   private get table() {
@@ -16,22 +16,29 @@ export class DexieContactRepository implements ContactRepository {
 
   async getById(id: string): Promise<Contact | null> {
     const record = await this.table.get(id)
-    return record ? toContact(record) : null
+    return record && !record.deleted ? toContact(record) : null
   }
 
   async list(): Promise<Contact[]> {
-    const results = await this.table.orderBy('name').toArray()
+    const results = await this.table.orderBy('name').filter((r) => !r.deleted).toArray()
     return results.map(toContact)
   }
 
-  async update(id: string, patch: Partial<Contact>): Promise<void> {
-    const existing = await this.table.get(id)
-    if (!existing) return
-    await this.table.put(toRecord({ ...toContact(existing), ...patch }))
+  update(id: string, change: (current: Contact) => Contact): Promise<void> {
+    // Read-write transactions on one table run one after another, in every tab.
+    return getDatabase().transaction('rw', this.table, async () => {
+      const existing = await this.table.get(id)
+      if (!existing || existing.deleted) return
+      await this.table.put(toRecord(change(toContact(existing))))
+    })
   }
 
-  async delete(id: string): Promise<void> {
-    await this.table.delete(id)
+  delete(id: string, stampOf: (current: Contact) => ContactStamp): Promise<void> {
+    return getDatabase().transaction('rw', this.table, async () => {
+      const existing = await this.table.get(id)
+      if (!existing || existing.deleted) return
+      await this.table.put(toTombstone(existing, stampOf(toContact(existing))))
+    })
   }
 
   async deleteAll(): Promise<void> {
@@ -39,7 +46,7 @@ export class DexieContactRepository implements ContactRepository {
   }
 
   async findByAddress(address: string): Promise<Contact | null> {
-    const record = await this.table.where('addressValues').equals(address).first()
+    const record = await this.table.where('addressValues').equals(address).filter((r) => !r.deleted).first()
     return record ? toContact(record) : null
   }
 }
