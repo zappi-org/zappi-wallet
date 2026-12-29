@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { ContactSheetHeader } from './ContactSheetHeader'
 import { fieldClass, tintButton } from './contact-styles'
-import { AddContactSheet } from './AddContactSheets'
+import { AddContactBody, ScannerPortal } from './AddContactSheets'
 import { Button } from '@/ui/components/common/Button'
 import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import type { ContactListAddressType as ContactAddressType } from '@/ui/hooks/use-contacts'
@@ -90,13 +90,12 @@ export function ContactFormModal({ isOpen, onClose, onSave, contact, kindOf, fri
 
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose} ariaLabelledBy="contact-form-title" portal closeWhenCovered>
-      <ContactSheetHeader id="contact-form-title" title={contact ? t('contacts.editContact') : t('contacts.addContact')} onClose={onClose} />
-      <ContactFormInner key={resetKey} contact={contact} onSave={onSave} onClose={onClose} kindOf={kindOf} friend={friend} onDelete={onDelete} initialAddress={initialAddress} />
+      <ContactFormInner key={resetKey} title={contact ? t('contacts.editContact') : t('contacts.addContact')} contact={contact} onSave={onSave} onClose={onClose} kindOf={kindOf} friend={friend} onDelete={onDelete} initialAddress={initialAddress} />
     </BottomSheet>
   )
 }
 
-function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, initialAddress }: Pick<ContactFormModalProps, 'contact' | 'onSave' | 'onClose' | 'kindOf' | 'friend' | 'onDelete' | 'initialAddress'>) {
+function ContactFormInner({ title, contact, onSave, onClose, kindOf, friend, onDelete, initialAddress }: { title: string } & Pick<ContactFormModalProps, 'contact' | 'onSave' | 'onClose' | 'kindOf' | 'friend' | 'onDelete' | 'initialAddress'>) {
   const { t } = useTranslation()
   const { addressResolver } = useServiceRegistry()
   const [name, setName] = useState(contact?.name || '')
@@ -104,6 +103,7 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
   const [error, setError] = useState('')
   const [verifyStatus, setVerifyStatus] = useState<VerifyStatus>('idle')
   const [showAdd, setShowAdd] = useState(false)
+  const [scanning, setScanning] = useState(false)
 
   const isEdit = !!contact
 
@@ -152,102 +152,114 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
   }, [name, addresses, onSave, onClose, t])
 
   return (
-    <div className="space-y-4 px-5 pb-6">
-      {friend && contact && <FriendSectionView friend={friend} />}
-
-      {/* Name */}
-      <div>
-        <p className="text-caption font-semibold text-foreground-muted mb-1.5">
-          {t('contacts.name')} <span className="text-overline text-foreground-muted ml-1">{name.length}/{LIMITS.MAX_CONTACT_NAME_LENGTH}</span>
-        </p>
-        <div className={fieldClass}>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => { setName(e.target.value.slice(0, LIMITS.MAX_CONTACT_NAME_LENGTH)); setError('') }}
-            placeholder={t('contacts.namePlaceholder')}
-            maxLength={LIMITS.MAX_CONTACT_NAME_LENGTH}
-            className="flex-1 min-w-0 bg-transparent text-body text-foreground placeholder:text-foreground-muted focus:outline-none"
-          />
-        </div>
-      </div>
-
-      {/* Addresses */}
-      <div>
-        <p className="text-caption font-semibold text-foreground-muted mb-1.5">{t('contacts.address')}</p>
-        {addresses.map((value) => {
-          const kind = kindOf(value)
-          return (
-            <div key={value} className="flex items-center gap-2.5 rounded-card bg-background px-3 h-12 mb-2">
-              <RecipientEndpointIcon kind={kind === 'lnurl' ? 'lightning' : kind === 'other' ? 'generic' : 'zappi'} className="h-4 w-4 shrink-0" />
-              <span className="flex-1 min-w-0 truncate text-body text-foreground">{value}</span>
-              <span className="shrink-0 text-overline font-semibold text-foreground-muted">{KIND_LABEL[kind]}</span>
-              <button
-                onClick={() => setAddresses((prev) => prev.filter((v) => v !== value))}
-                aria-label={t('common.delete')}
-                className="shrink-0 text-foreground-muted active:opacity-60"
-              >
-                <X className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-              </button>
-            </div>
-          )
-        })}
-        <div className="flex items-center justify-end gap-2 mt-1 min-h-[28px]">
-          {verifyStatus === 'verifying' && (
-            <Loader2 className="w-3.5 h-3.5 text-foreground-muted animate-spin" />
-          )}
-          {verifyStatus === 'valid' && (
-            <CheckCircle2 className="w-3.5 h-3.5 text-accent-primary" />
-          )}
-          {verifyStatus === 'invalid' && (
-            <AlertCircle className="w-3.5 h-3.5 text-accent-danger" />
-          )}
-          <button
-            type="button"
-            onClick={() => setShowAdd(true)}
-            disabled={verifyStatus === 'verifying'}
-            className="flex items-center gap-1 text-body font-semibold text-brand disabled:opacity-40"
-          >
-            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-            {t('contacts.addAddress')}
-          </button>
-        </div>
-      </div>
-
-      {/* Error */}
-      {error && (
-        <p className="text-caption text-accent-danger">{error}</p>
+    <>
+      {/* The add view replaces the form inside this sheet; the form stays mounted underneath so nothing typed is lost. */}
+      {showAdd && (
+        <AddContactBody
+          title={t('contacts.addAddress')}
+          onClose={() => setShowAdd(false)}
+          onValue={(value) => { setShowAdd(false); void addAddress(value) }}
+          onScan={() => setScanning(true)}
+        />
       )}
+      <div className={showAdd ? 'hidden' : undefined}>
+      <ContactSheetHeader id="contact-form-title" title={title} onClose={onClose} />
+      <div className="space-y-4 px-5 pb-6">
+        {friend && contact && <FriendSectionView friend={friend} />}
 
-      {/* Actions */}
-      <div className="flex gap-2 pt-1">
-        {isEdit && onDelete ? (
-          <Button variant="secondary" size="lg" onClick={onDelete} icon={<Trash2 className="w-4 h-4 text-foreground" strokeWidth={1.5} absoluteStrokeWidth />} className={`flex-1 ${tintButton}`}>
-            {t('common.delete')}
-          </Button>
-        ) : (
-          <Button variant="secondary" size="lg" onClick={onClose} className={`flex-1 ${tintButton}`}>
-            {t('common.cancel')}
-          </Button>
+        {/* Name */}
+        <div>
+          <p className="text-caption font-semibold text-foreground-muted mb-1.5">
+            {t('contacts.name')} <span className="text-overline text-foreground-muted ml-1">{name.length}/{LIMITS.MAX_CONTACT_NAME_LENGTH}</span>
+          </p>
+          <div className={fieldClass}>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => { setName(e.target.value.slice(0, LIMITS.MAX_CONTACT_NAME_LENGTH)); setError('') }}
+              placeholder={t('contacts.namePlaceholder')}
+              maxLength={LIMITS.MAX_CONTACT_NAME_LENGTH}
+              className="flex-1 min-w-0 bg-transparent text-body text-foreground placeholder:text-foreground-muted focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Addresses */}
+        <div>
+          <p className="text-caption font-semibold text-foreground-muted mb-1.5">{t('contacts.address')}</p>
+          {addresses.map((value) => {
+            const kind = kindOf(value)
+            return (
+              <div key={value} className="flex items-center gap-2.5 rounded-card bg-background px-3 h-12 mb-2">
+                <RecipientEndpointIcon kind={kind === 'lnurl' ? 'lightning' : kind === 'other' ? 'generic' : 'zappi'} className="h-4 w-4 shrink-0" />
+                <span className="flex-1 min-w-0 truncate text-body text-foreground">{value}</span>
+                <span className="shrink-0 text-overline font-semibold text-foreground-muted">{KIND_LABEL[kind]}</span>
+                <button
+                  onClick={() => setAddresses((prev) => prev.filter((v) => v !== value))}
+                  aria-label={t('common.delete')}
+                  className="shrink-0 text-foreground-muted active:opacity-60"
+                >
+                  <X className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+                </button>
+              </div>
+            )
+          })}
+          <div className="flex items-center justify-end gap-2 mt-1 min-h-[28px]">
+            {verifyStatus === 'verifying' && (
+              <Loader2 className="w-3.5 h-3.5 text-foreground-muted animate-spin" />
+            )}
+            {verifyStatus === 'valid' && (
+              <CheckCircle2 className="w-3.5 h-3.5 text-accent-primary" />
+            )}
+            {verifyStatus === 'invalid' && (
+              <AlertCircle className="w-3.5 h-3.5 text-accent-danger" />
+            )}
+            <button
+              type="button"
+              onClick={() => setShowAdd(true)}
+              disabled={verifyStatus === 'verifying'}
+              className="flex items-center gap-1 text-body font-semibold text-brand disabled:opacity-40"
+            >
+              <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+              {t('contacts.addAddress')}
+            </button>
+          </div>
+        </div>
+
+        {/* Error */}
+        {error && (
+          <p className="text-caption text-accent-danger">{error}</p>
         )}
-        <Button
-          variant="brand"
-          size="lg"
-          onClick={handleSave}
-          loading={verifyStatus === 'verifying'}
-          className="flex-1 shadow-foreground/10"
-        >
-          {isEdit ? t('common.save') : t('common.add')}
-        </Button>
-      </div>
 
-      <AddContactSheet
-        isOpen={showAdd}
-        onClose={() => setShowAdd(false)}
-        title={t('contacts.addAddress')}
-        onValue={(value) => { setShowAdd(false); void addAddress(value) }}
+        {/* Actions */}
+        <div className="flex gap-2 pt-1">
+          {isEdit && onDelete ? (
+            <Button variant="secondary" size="lg" onClick={onDelete} icon={<Trash2 className="w-4 h-4 text-foreground" strokeWidth={1.5} absoluteStrokeWidth />} className={`flex-1 ${tintButton}`}>
+              {t('common.delete')}
+            </Button>
+          ) : (
+            <Button variant="secondary" size="lg" onClick={onClose} className={`flex-1 ${tintButton}`}>
+              {t('common.cancel')}
+            </Button>
+          )}
+          <Button
+            variant="brand"
+            size="lg"
+            onClick={handleSave}
+            loading={verifyStatus === 'verifying'}
+            className="flex-1 shadow-foreground/10"
+          >
+            {isEdit ? t('common.save') : t('common.add')}
+          </Button>
+        </div>
+        </div>
+      </div>
+      <ScannerPortal
+        isOpen={scanning}
+        onClose={() => setScanning(false)}
+        onScan={(result) => { setScanning(false); setShowAdd(false); if (result.trim()) void addAddress(result) }}
       />
-    </div>
+    </>
   )
 }
 
