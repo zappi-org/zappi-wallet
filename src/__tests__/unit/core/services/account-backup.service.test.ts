@@ -55,7 +55,7 @@ function setup(opts: {
   const c = fakeContacts(opts.contacts)
   const r = fakeRelations(opts.relations)
   const store = {
-    load: vi.fn(async (): Promise<Result<BackupSnapshot | null, BackupStoreError>> =>
+    load: vi.fn(async (_from?: { mnemonic: string }): Promise<Result<BackupSnapshot | null, BackupStoreError>> =>
       opts.loadError ? Err(opts.loadError) : Ok(opts.stored ?? null)),
     save: vi.fn(async (): Promise<Result<void, BackupStoreError>> => Ok(undefined)),
   }
@@ -275,6 +275,75 @@ describe('AccountBackupService.restore', () => {
     expect(relations.rows.get(PUB('1'))).toMatchObject({ state: 'friend', version: 9, closedAt: 2000, source: 'local' })
     // Same version: the higher change id ('f' over 'b') is this device's, so it stays.
     expect(relations.rows.get(PUB('2'))).toMatchObject({ state: 'blocked', changeId: 'f', source: 'local' })
+  })
+})
+
+describe('AccountBackupService.restoreFrom', () => {
+  it('merges the backup of another recovery phrase, the same way as restore', async () => {
+    const { service, store, contacts } = setup({
+      contacts: [contact('mine', 1, 'a')],
+      stored: remoteSnapshot([contact('theirs', 1, 'b')]),
+    })
+
+    const result = await service.restoreFrom('old phrase')
+
+    expect(store.load).toHaveBeenCalledWith({ mnemonic: 'old phrase' })
+    expect(result).toEqual({ ok: true, value: { found: true, contacts: 1, relations: 0 } })
+    expect([...contacts.rows.keys()].sort()).toEqual(['mine', 'theirs'])
+  })
+
+  it('takes the contacts and the blocks, not the friends and requests of the other wallet', async () => {
+    const theirs = (c: string, state: BackupRelation['state'], extra: Partial<BackupRelation> = {}): BackupRelation => ({
+      pubkey: PUB(c), state, version: 1, changeId: 'z', closedAt: 5, ...extra,
+    })
+    const { service, relations } = setup({
+      stored: remoteSnapshot([], [
+        theirs('1', 'friend'),
+        theirs('2', 'outgoing', { requestedAt: 3 }),
+        theirs('3', 'incoming', { receivedAt: 3 }),
+        theirs('4', 'none'),
+        theirs('5', 'blocked'),
+      ]),
+    })
+
+    const result = await service.restoreFrom('old phrase')
+
+    expect(result).toEqual({ ok: true, value: { found: true, contacts: 0, relations: 1 } })
+    expect([...relations.rows.keys()]).toEqual([PUB('5')])
+  })
+
+  it('counts the contacts it brought back, not the deletions', async () => {
+    const { service } = setup({ stored: remoteSnapshot([contact('a', 1, 'x'), mark('gone', 2, 'y')]) })
+
+    expect(await service.restoreFrom('old phrase')).toEqual({ ok: true, value: { found: true, contacts: 1, relations: 0 } })
+  })
+
+  it('a restore of the wallet\'s own backup still brings its friends', async () => {
+    const { service, relations } = setup({
+      stored: remoteSnapshot([], [{ pubkey: PUB('1'), state: 'friend', version: 1, changeId: 'z', closedAt: 0 }]),
+    })
+
+    await service.restore()
+
+    expect(relations.rows.get(PUB('1'))).toMatchObject({ state: 'friend' })
+  })
+
+  it('passes a refused phrase through and leaves the stores alone', async () => {
+    const { service, contacts } = setup({ loadError: 'invalid' })
+
+    expect(await service.restoreFrom('nope')).toEqual({ ok: false, error: 'invalid' })
+    expect(contacts.repo.saveAll).not.toHaveBeenCalled()
+  })
+
+  it('does not count as reading this wallet\'s own backup: the first save still reads it', async () => {
+    const { service, store } = setup({ stored: null })
+
+    await service.restoreFrom('old phrase')
+    await service.backupNow()
+
+    expect(store.load).toHaveBeenCalledTimes(2)
+    expect(store.load).toHaveBeenNthCalledWith(1, { mnemonic: 'old phrase' })
+    expect(store.load).toHaveBeenNthCalledWith(2, undefined)
   })
 })
 

@@ -14,3 +14,8 @@ export function deriveSeedKeyPair(
   const privateKeyHex = bytesToHex(sha256(combined))
   return { privateKeyHex, publicKeyHex: derivePublicKey(privateKeyHex) }
 }
+
+/** A recovery phrase as people type it: extra spaces and capitals do not change which wallet it is. */
+export function normalizeMnemonic(mnemonic: string): string {
+  return mnemonic.trim().toLowerCase().split(/\s+/).join(' ')
+}

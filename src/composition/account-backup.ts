@@ -1,0 +1,25 @@
+/**
+ * Composition root for AccountBackupUseCase.
+ */
+
+import { KeyManagerAdapter } from '@/adapters/crypto/key-manager.adapter'
+import { NostrBackupStore } from '@/adapters/nostr/nostr-backup-store.adapter'
+import { DexieRelationRepository } from '@/adapters/storage/dexie/dexie-relation.repository'
+import { AccountBackupService } from '@/core/services/account-backup.service'
+import type { ContactRepository } from '@/core/ports/driven/contact.repository.port'
+import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
+import type { AccountBackupUseCase } from '@/core/ports/driving/account-backup.usecase'
+
+export function createAccountBackup(deps: {
+  nostrGateway: NostrGateway
+  contactRepo: ContactRepository
+  bip39Seed: Uint8Array
+  /** Relays to look on when restoring from another wallet's recovery phrase. */
+  getDiscoveryRelays: () => string[]
+}): AccountBackupUseCase {
+  const store = new NostrBackupStore(deps.nostrGateway, new KeyManagerAdapter(), {
+    getSeed: () => deps.bip39Seed,
+    getRelays: deps.getDiscoveryRelays,
+  })
+  return new AccountBackupService(store, deps.contactRepo, new DexieRelationRepository())
+}

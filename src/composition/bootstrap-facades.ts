@@ -77,6 +77,7 @@ import type { DexiePendingOperationRepository } from "@/adapters/storage/dexie/d
 import type { DexieSettingsRepository } from "@/adapters/storage/dexie/dexie-settings.repository";
 import type { TransferLifecycleService } from "@/core/services/transfer-lifecycle.service";
 import type { PaymentService } from "@/core/services/payment.service";
+import type { AccountBackupUseCase } from "@/core/ports/driving/account-backup.usecase";
 import type { AddressResolverUseCase } from "@/core/ports/driving/address-resolver.usecase";
 import type { TokenReceiverAdapter } from "./token-receiver.adapter";
 
@@ -96,7 +97,8 @@ export function assembleFacadeServices(deps: {
   addressResolver: AddressResolverUseCase;
   externalMnemonicMintDiscovery: NostrExternalMnemonicMintDiscoveryAdapter;
   externalMnemonicRecovery: ExternalMnemonicRecoveryPort;
-  /** BIP-39 seed — used only to derive support-specific keys; never stored */
+  accountBackup: AccountBackupUseCase;
+  /** BIP-39 seed — derives the support keys and the account backup key; never stored */
   bip39Seed: Uint8Array;
   /**
    * Wallet nostr private key (hex). Used for push registration in identity mode
@@ -121,6 +123,7 @@ export function assembleFacadeServices(deps: {
     addressResolver,
     externalMnemonicMintDiscovery,
     externalMnemonicRecovery,
+    accountBackup,
     bip39Seed,
     nostrPrivateKeyHex,
   } = deps;
@@ -246,7 +249,8 @@ export function assembleFacadeServices(deps: {
     new SettingsTrustedAccountStoreAdapter(settingsRepo, (mints) =>
       useAppStore.getState().updateSettings({ mints })
     ),
-    eventBus
+    eventBus,
+    accountBackup
   );
   const support = createSupportService({ bip39Seed });
 

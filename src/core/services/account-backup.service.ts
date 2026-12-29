@@ -68,22 +68,33 @@ export class AccountBackupService implements AccountBackupUseCase {
     return this.inTurn(() => this.apply())
   }
 
+  restoreFrom(mnemonic: string): Promise<Result<RestoreReport, BackupStoreError>> {
+    return this.inTurn(() => this.apply({ mnemonic }))
+  }
+
   private inTurn<T>(task: () => Promise<T>): Promise<T> {
     const run = this.queue.then(task, task)
     this.queue = run.catch(() => undefined)
     return run
   }
 
-  private async apply(): Promise<Result<RestoreReport, BackupStoreError>> {
-    const loaded = await this.store.load()
+  /** With `from`, merges the contacts and blocks of another wallet's backup. That says nothing about this wallet's own backup, so `synced` stays as it is. */
+  private async apply(from?: { mnemonic: string }): Promise<Result<RestoreReport, BackupStoreError>> {
+    const loaded = await this.store.load(from)
     if (!loaded.ok) return loaded
     if (!loaded.value) {
-      this.synced = true
+      if (!from) this.synced = true
       return Ok({ found: false, contacts: 0, relations: 0 })
     }
 
     const local = await this.snapshot()
-    const merged = mergeSnapshots(local, loaded.value)
+    // The backup of another wallet knows who was my friend as that wallet's identity. This wallet is
+    // a new identity, so a friend or a request would point at someone who does not know it. Only a
+    // block still holds: it is my decision about that person, whoever I am.
+    const remote = from
+      ? { ...loaded.value, relations: loaded.value.relations.filter((r) => r.state === 'blocked') }
+      : loaded.value
+    const merged = mergeSnapshots(local, remote)
 
     const heldContacts = new Map(local.contacts.map((c) => [c.id, c]))
     const newContacts = merged.contacts.filter((c) => !sameStamp(c, heldContacts.get(c.id)))
@@ -106,8 +117,8 @@ export class AccountBackupService implements AccountBackupUseCase {
       if (written) relationsWritten++
     }
 
-    this.synced = true
-    return Ok({ found: true, contacts: newContacts.length, relations: relationsWritten })
+    if (!from) this.synced = true
+    return Ok({ found: true, contacts: newContacts.filter((c) => !c.deleted).length, relations: relationsWritten })
   }
 
   private async snapshot(): Promise<BackupSnapshot> {

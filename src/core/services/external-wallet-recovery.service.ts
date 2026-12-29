@@ -1,4 +1,5 @@
 import type { EventBus } from '@/core/events/event-bus'
+import type { AccountBackupUseCase } from '@/core/ports/driving/account-backup.usecase'
 import type { ExternalMnemonicMintDiscoveryPort } from '@/core/ports/driven/external-mnemonic-mint-discovery.port'
 import type {
   ExternalMnemonicRecoveryPort,
@@ -18,6 +19,7 @@ export class ExternalWalletRecoveryService implements ExternalWalletRecoveryUseC
     private readonly tokenReceiver: RecoveredTokenReceiver,
     private readonly trustedAccounts: TrustedAccountStore,
     private readonly eventBus: EventBus,
+    private readonly accountBackup?: AccountBackupUseCase,
   ) {}
 
   async recoverFromMnemonic(params: {
@@ -60,6 +62,8 @@ export class ExternalWalletRecoveryService implements ExternalWalletRecoveryUseC
       })
     }
 
+    const contacts = await this.restoreContacts(params.mnemonic)
+
     return {
       recovered,
       failed,
@@ -68,6 +72,17 @@ export class ExternalWalletRecoveryService implements ExternalWalletRecoveryUseC
       discoveredMintUrls: uniqueNormalizedUrls(discovery.mintUrls),
       trustedMintUrls,
       failedMints: recovery.failedMints,
+      ...(contacts && { contacts }),
+    }
+  }
+
+  private async restoreContacts(mnemonic: string): Promise<{ restored: number; error?: string } | undefined> {
+    if (!this.accountBackup) return undefined
+    try {
+      const result = await this.accountBackup.restoreFrom(mnemonic)
+      return result.ok ? { restored: result.value.contacts } : { restored: 0, error: result.error }
+    } catch {
+      return { restored: 0, error: 'failed' }
     }
   }
 }

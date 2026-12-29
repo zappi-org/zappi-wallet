@@ -14,7 +14,7 @@ import {
   getConversationKey,
   verifyEventSignature,
 } from './internal/nostr-crypto'
-import { deriveSeedKeyPair } from './internal/seed-key'
+import { deriveSeedKeyPair, normalizeMnemonic } from './internal/seed-key'
 
 // Interop domain separator used by Cashu.me/Macadamia for Nostr mint-list backups.
 const MINT_BACKUP_DOMAIN_SEPARATOR = 'cashu-mint-backup'
@@ -142,10 +142,6 @@ export class NostrExternalMnemonicMintDiscoveryAdapter implements ExternalMnemon
 
 function deriveMintBackupKeyPair(seed: Uint8Array): { privateKeyHex: string; publicKeyHex: string } {
   return deriveSeedKeyPair(seed, MINT_BACKUP_DOMAIN_SEPARATOR)
-}
-
-function normalizeMnemonic(mnemonic: string): string {
-  return mnemonic.trim().toLowerCase().split(/\s+/).join(' ')
 }
 
 function parseMintBackupPayload(content: string): { mintUrls: string[]; timestamp?: number } {

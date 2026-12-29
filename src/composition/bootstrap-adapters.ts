@@ -24,6 +24,12 @@ import { DEFAULT_RELAYS } from "@/core/constants";
 
 import type { NostrGatewayAdapter } from "@/adapters/nostr/nostr-gateway";
 
+/** Relays to look on when finding what another wallet's recovery phrase left behind. */
+export const discoveryRelays = (): string[] => [
+  ...DEFAULT_RELAYS,
+  ...(useAppStore.getState().settings.relays || []),
+]
+
 export function assembleEdgeAdapters(deps: {
   nostrGateway: NostrGatewayAdapter;
 }) {
@@ -41,10 +47,7 @@ export function assembleEdgeAdapters(deps: {
       nostrGateway,
       new KeyManagerAdapter(),
       {
-        getDiscoveryRelays: () => [
-          ...DEFAULT_RELAYS,
-          ...(useAppStore.getState().settings.relays || []),
-        ],
+        getDiscoveryRelays: discoveryRelays,
       }
     );
 

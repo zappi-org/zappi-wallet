@@ -55,8 +55,15 @@ const snapshot = (n = 2, generation = 'gen-1'): BackupSnapshot => ({
   relations: [],
 })
 
+/** The phrase "old wallet phrase" belongs to the wallet whose seed is SEED. */
+const PHRASE = 'old wallet phrase'
+const keyManager = {
+  validateMnemonic: vi.fn((m: string) => m === PHRASE),
+  deriveBip39Seed: vi.fn((_m: string) => SEED),
+}
+
 const make = (g: ReturnType<typeof fakeGateway>, extra: Record<string, unknown> = {}) =>
-  new NostrBackupStore(g.gateway, { getSeed: () => SEED, ...extra })
+  new NostrBackupStore(g.gateway, keyManager, { getSeed: () => SEED, ...extra })
 
 describe('NostrBackupStore', () => {
   it('reads back what it saved, through the relay as encrypted text', async () => {
@@ -86,26 +93,67 @@ describe('NostrBackupStore', () => {
     const g = fakeGateway()
     await make(g).save(snapshot())
 
-    const other = new NostrBackupStore(g.gateway, { getSeed: () => OTHER_SEED })
+    const other = new NostrBackupStore(g.gateway, keyManager, { getSeed: () => OTHER_SEED })
     expect(await other.load()).toEqual({ ok: true, value: null })
   })
 
   it('refuses both ways while locked', async () => {
     const g = fakeGateway()
-    const locked = new NostrBackupStore(g.gateway, { getSeed: () => null })
+    const locked = new NostrBackupStore(g.gateway, keyManager, { getSeed: () => null })
 
     expect(await locked.save(snapshot())).toEqual({ ok: false, error: 'locked' })
     expect(await locked.load()).toEqual({ ok: false, error: 'locked' })
     expect(g.raw.publishSigned).not.toHaveBeenCalled()
   })
 
-  it('connects to the restore relays before reading, and reports a failed connection instead of "no backup"', async () => {
-    const g = fakeGateway()
-    await make(g, { getRelays: () => ['wss://r'] }).load()
-    expect(g.raw.connect).toHaveBeenCalledWith(['wss://r'])
+  describe('reading the backup of another wallet by its recovery phrase', () => {
+    const fromPhrase = { mnemonic: PHRASE }
 
-    const down = fakeGateway({ failConnect: true })
-    expect(await make(down, { getRelays: () => ['wss://r'] }).load()).toEqual({ ok: false, error: 'unavailable' })
+    it('finds what that wallet saved, even though this wallet has a different seed', async () => {
+      const g = fakeGateway()
+      const snap = snapshot()
+      await make(g).save(snap)
+
+      const newWallet = new NostrBackupStore(g.gateway, keyManager, { getSeed: () => OTHER_SEED })
+
+      expect(await newWallet.load()).toEqual({ ok: true, value: null })
+      expect(await newWallet.load(fromPhrase)).toEqual({ ok: true, value: snap })
+    })
+
+    it('takes the phrase as typed: extra spaces and capitals', async () => {
+      const g = fakeGateway()
+      const snap = snapshot()
+      await make(g).save(snap)
+
+      keyManager.deriveBip39Seed.mockClear()
+      expect(await make(g).load({ mnemonic: '  Old  WALLET phrase ' })).toEqual({ ok: true, value: snap })
+      // The seed must come from the cleaned phrase: the typed one is a different wallet to the key derivation.
+      expect(keyManager.deriveBip39Seed).toHaveBeenCalledWith(PHRASE)
+    })
+
+    it('refuses a phrase that is not valid, without asking any relay', async () => {
+      const g = fakeGateway()
+
+      expect(await make(g).load({ mnemonic: 'not a phrase' })).toEqual({ ok: false, error: 'invalid' })
+      expect(g.raw.queryEvents).not.toHaveBeenCalled()
+      expect(g.raw.connect).not.toHaveBeenCalled()
+    })
+
+    it('connects to the restore relays first, and reports a failed connection instead of "no backup"', async () => {
+      const g = fakeGateway()
+      await make(g, { getRelays: () => ['wss://r'] }).load(fromPhrase)
+      expect(g.raw.connect).toHaveBeenCalledWith(['wss://r'])
+
+      const down = fakeGateway({ failConnect: true })
+      expect(await make(down, { getRelays: () => ['wss://r'] }).load(fromPhrase)).toEqual({ ok: false, error: 'unavailable' })
+    })
+
+    it('reading this wallet\'s own backup never reconnects, so the user\'s relays stay', async () => {
+      const g = fakeGateway()
+      await make(g, { getRelays: () => ['wss://r'] }).load()
+
+      expect(g.raw.connect).not.toHaveBeenCalled()
+    })
   })
 
   it('reports unavailable when a relay write fails', async () => {
