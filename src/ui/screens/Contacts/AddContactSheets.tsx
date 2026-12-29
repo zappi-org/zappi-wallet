@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Check, Copy, ScanLine, Share2, ChevronRight } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
@@ -36,7 +37,8 @@ export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
   const rowClass = 'flex w-full items-center gap-3 rounded-card bg-foreground/[0.04] px-3 py-3 text-left active:bg-foreground/[0.06]'
   return (
     <>
-      <BottomSheet isOpen={isOpen} onClose={onClose} title={t('contacts.add.title')} portal closeWhenCovered>
+      {/* The sheet is portalled above the screen, where the scanner modal lives, so it steps aside while scanning. */}
+      <BottomSheet isOpen={isOpen && !scanning} onClose={onClose} title={t('contacts.add.title')} portal closeWhenCovered>
         <div className="px-5 pb-6 space-y-3">
           <div className="flex items-center gap-2">
             <input
@@ -72,11 +74,15 @@ export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
           </button>
         </div>
       </BottomSheet>
-      <QrScannerModal
-        isOpen={scanning}
-        onClose={() => setScanning(false)}
-        onScan={(result) => { setScanning(false); submit(result) }}
-      />
+      {/* Portalled to the body: inside the screen it would sit under the tab dock, which lives outside the screen's stacking context. */}
+      {createPortal(
+        <QrScannerModal
+          isOpen={scanning}
+          onClose={() => setScanning(false)}
+          onScan={(result) => { setScanning(false); submit(result) }}
+        />,
+        document.body,
+      )}
     </>
   )
 }
