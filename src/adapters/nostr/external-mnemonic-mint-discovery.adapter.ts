@@ -1,5 +1,3 @@
-import { sha256 } from '@noble/hashes/sha2.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
 import type { NostrEvent } from '@/core/domain/nostr'
 import { parseNutZapInfo } from '@/core/domain/nutzap'
 import { NOSTR_KINDS } from '@/core/constants'
@@ -13,10 +11,10 @@ import type { KeyManager } from '@/core/ports/driven/key-manager.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import {
   decrypt,
-  derivePublicKey,
   getConversationKey,
   verifyEventSignature,
 } from './internal/nostr-crypto'
+import { deriveSeedKeyPair } from './internal/seed-key'
 
 // Interop domain separator used by Cashu.me/Macadamia for Nostr mint-list backups.
 const MINT_BACKUP_DOMAIN_SEPARATOR = 'cashu-mint-backup'
@@ -143,16 +141,7 @@ export class NostrExternalMnemonicMintDiscoveryAdapter implements ExternalMnemon
 }
 
 function deriveMintBackupKeyPair(seed: Uint8Array): { privateKeyHex: string; publicKeyHex: string } {
-  const separator = new TextEncoder().encode(MINT_BACKUP_DOMAIN_SEPARATOR)
-  const combined = new Uint8Array(seed.length + separator.length)
-  combined.set(seed)
-  combined.set(separator, seed.length)
-
-  const privateKeyHex = bytesToHex(sha256(combined))
-  return {
-    privateKeyHex,
-    publicKeyHex: derivePublicKey(privateKeyHex),
-  }
+  return deriveSeedKeyPair(seed, MINT_BACKUP_DOMAIN_SEPARATOR)
 }
 
 function normalizeMnemonic(mnemonic: string): string {

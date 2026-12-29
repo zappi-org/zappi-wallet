@@ -11,6 +11,8 @@ export interface NostrGateway {
   getRelayStatus(): RelayStatus[]
 
   publish(event: UnsignedNostrEvent): Promise<NostrEvent>
+  /** Publishes an event somebody else already signed (e.g. with a key derived from the seed). */
+  publishSigned(event: NostrEvent): Promise<NostrEvent>
   queryEvents(filters: NostrFilter[]): Promise<NostrEvent[]>
 
   subscribe(

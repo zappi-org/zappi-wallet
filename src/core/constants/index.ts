@@ -29,6 +29,7 @@ export const NOSTR_KINDS = {
   TEXT_NOTE: 1,
   NIP98_AUTH: 27235,
   PARAMETERIZED_REPLACEABLE: 30078,
+  ACCOUNT_BACKUP: 30470, // parameterized replaceable: the encrypted contacts + relations backup
   RELAY_LIST: 10002,
   DM_RELAY_LIST: 10050, // NIP-17 DM Relay List
   NUTZAP_INFO: 10019,

@@ -35,6 +35,12 @@ export interface ContactStamp {
   changeId: string
 }
 
+/** What stays of a deleted contact: only the mark, so a backup merge can tell "deleted" from "never had it". */
+export interface ContactTombstone extends ContactStamp {
+  id: string
+  deleted: true
+}
+
 /** Reads the address kind from the value alone; anything unrecognised is `custom`. */
 export function classifyAddress(value: string): ContactAddressType {
   const v = value.trim()

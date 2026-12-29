@@ -225,4 +225,20 @@ describe('DexieContactRepository', () => {
       expect(await getDatabase().contacts.get(id)).toMatchObject({ deleted: true, name: '' })
     })
   })
+
+  it('listAll returns live contacts and the marks of deleted ones, but list() hides the marks', async () => {
+    const repo = new DexieContactRepository()
+    const base = { createdAt: 1, updatedAt: 1, addresses: [] }
+    const live = { ...base, id: 'keep', name: 'Keep', version: 1, changeId: 'x' }
+    await repo.save(live)
+    await repo.save({ ...base, id: 'gone', name: 'Gone', version: 1, changeId: 'y' })
+    await repo.delete('gone', (c) => ({ version: c.version + 1, changeId: 'z' }))
+
+    const all = await repo.listAll()
+
+    expect(all).toHaveLength(2)
+    expect(all).toContainEqual({ id: 'gone', version: 2, changeId: 'z', deleted: true })
+    expect(all.find((c) => c.id === 'keep')).toMatchObject({ name: live.name })
+    expect((await repo.list()).map((c) => c.id)).toEqual(['keep'])
+  })
 })

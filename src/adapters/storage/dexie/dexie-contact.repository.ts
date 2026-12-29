@@ -1,7 +1,7 @@
 import type {
   ContactRepository,
 } from '@/core/ports/driven/contact.repository.port'
-import type { Contact, ContactStamp } from '@/core/domain/contact'
+import type { Contact, ContactStamp, ContactTombstone } from '@/core/domain/contact'
 import { getDatabase } from './schema'
 import { toContact, toRecord, toTombstone } from './contact-record'
 
@@ -22,6 +22,13 @@ export class DexieContactRepository implements ContactRepository {
   async list(): Promise<Contact[]> {
     const results = await this.table.orderBy('name').filter((r) => !r.deleted).toArray()
     return results.map(toContact)
+  }
+
+  async listAll(): Promise<(Contact | ContactTombstone)[]> {
+    const records = await this.table.orderBy('name').toArray()
+    return records.map((r) =>
+      r.deleted ? { id: r.id, version: r.version, changeId: r.changeId, deleted: true as const } : toContact(r),
+    )
   }
 
   update(id: string, change: (current: Contact) => Contact): Promise<void> {

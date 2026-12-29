@@ -1,4 +1,4 @@
-import type { Contact, ContactStamp } from '@/core/domain/contact'
+import type { Contact, ContactStamp, ContactTombstone } from '@/core/domain/contact'
 
 export type { Contact }
 
@@ -6,6 +6,8 @@ export interface ContactRepository {
   save(contact: Contact): Promise<void>
   getById(id: string): Promise<Contact | null>
   list(): Promise<Contact[]>
+  /** Every contact including the marks of deleted ones; for building a backup. Not for screens. */
+  listAll(): Promise<(Contact | ContactTombstone)[]>
   /**
    * Reads the contact, lets `change` make the new copy, and saves it, all in one transaction,
    * so two tabs cannot both build on the same version. `change` must be synchronous and must
