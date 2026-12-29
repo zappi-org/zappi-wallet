@@ -154,7 +154,9 @@ describe('ContactNameRow edit transition (frame 24)', () => {
     expect(JSON.parse(cancel.dataset.initial!)).toEqual({ opacity: 0, x: 4 })
     expect(moving(cancel).transition).toMatchObject({ duration: 0.12, delay: 0 })
     expect(moving(confirm).transition).toMatchObject({ duration: 0.12, delay: 0.03 })
-    expect(JSON.parse(confirm.dataset.exit!).transition).toEqual({ duration: 0.1 })
+    // both leave together, as one group, so the slot never changes size
+    expect(cancel.parentElement).toBe(confirm.parentElement)
+    expect(JSON.parse(cancel.parentElement!.dataset.exit!).transition).toEqual({ duration: 0.1 })
   })
 
   it('turns the label brand while editing', async () => {

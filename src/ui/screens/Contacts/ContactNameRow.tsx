@@ -182,20 +182,21 @@ export function ContactNameRow({ name, onNameChange, maxLength, startEditing, fr
         </div>
         {friendMenu && (editing ? label : <p className="text-caption text-foreground-muted">{t('contacts.relation.mutual')}</p>)}
       </div>
-      {/* The pencil (or ⋯) fades out in 80ms while ✕ ✓ come in; the leaving one is taken out of the flow so the row does not jump. */}
-      <div className="relative flex items-center">
-        <AnimatePresence initial={false} mode="popLayout">
+      {/* One fixed-width slot, as wide as ✕ ✓: the pencil (or ⋯) and ✕ ✓ share its single cell and only cross-fade, so
+          nothing in the row is measured or moved when they swap. */}
+      <div className="grid shrink-0 justify-items-end">
+        <AnimatePresence initial={false}>
           {editing ? (
-            <>
-              <motion.div key="cancel" initial={{ opacity: 0, x: slide }} animate={appear(0)} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+            <motion.div key="edit" exit={{ opacity: 0, transition: { duration: 0.1 } }} className="col-start-1 row-start-1 flex">
+              <motion.div initial={{ opacity: 0, x: slide }} animate={appear(0)}>
                 <RoundButton label={t('common.cancel')} onClick={cancel}><X {...icon} /></RoundButton>
               </motion.div>
-              <motion.div key="confirm" initial={{ opacity: 0, x: slide }} animate={appear(0.03)} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+              <motion.div initial={{ opacity: 0, x: slide }} animate={appear(0.03)}>
                 <RoundButton label={t('contacts.relation.nameConfirm')} onClick={confirm} disabled={!name.trim()} tone="brand"><Check {...icon} /></RoundButton>
               </motion.div>
-            </>
+            </motion.div>
           ) : (
-            <motion.div key="start" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.1 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
+            <motion.div key="start" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.1 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }} className="col-start-1 row-start-1">
               {friendMenu ? (
                 <FriendMenu onEditName={begin} onUnfriend={friendMenu.onUnfriend} onBlock={friendMenu.onBlock} />
               ) : (
