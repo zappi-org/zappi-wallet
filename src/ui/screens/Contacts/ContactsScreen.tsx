@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react'
-import { Plus, Search, Trash2, Pencil, ArrowUpRight, Loader2 } from 'lucide-react'
+import { Plus, Search, Pencil, ArrowUpRight, Loader2, UserPlus, UserCheck, Ban, X } from 'lucide-react'
 import { IdentificationIcon } from '@heroicons/react/24/outline'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
@@ -16,13 +16,10 @@ import { useContacts } from '@/ui/hooks/use-contacts'
 import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { ContactAddressIcon } from '@/ui/components/payment/RecipientEndpointIcon'
-
-function detectAddressType(address: string): 'lightning' | 'npub' | 'custom' {
-  const trimmed = address.trim()
-  if (trimmed.includes('@')) return 'lightning'
-  if (trimmed.startsWith('npub1') || trimmed.startsWith('nprofile1')) return 'npub'
-  return 'custom'
-}
+import { useRelations } from '@/ui/hooks/use-relations'
+import { FriendRequestSheet, IncomingRequestSheet, type RelationSheetTarget } from './RelationSheets'
+import { relationView, shortNpub } from '@/utils/contact-relation'
+import { RELATION } from '@/core/constants'
 
 export interface ContactsScreenProps {
   /** Called with validated data + contact name + selected mint when send is confirmed */
@@ -42,25 +39,103 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [sendingId, setSendingId] = useState<string | null>(null)
+  const rels = useRelations(contacts)
+  const [friendTarget, setFriendTarget] = useState<RelationSheetTarget | null>(null)
+  const [incomingTarget, setIncomingTarget] = useState<(RelationSheetTarget & { until: number; isContact: boolean }) | null>(null)
+  const [relationBusy, setRelationBusy] = useState(false)
   const [pendingSend, setPendingSend] = useState<{ data: ValidatedData; name: string; commonMintUrls?: string[] } | null>(null)
 
+  // A request from someone not in the address book gets a row of its own, named by short npub.
+  const orphanRows = useMemo<Contact[]>(() => rels.orphanIncoming.map((r) => {
+    const npub = rels.npubOf(r.pubkey)
+    return {
+      id: `incoming-${r.pubkey}`, name: shortNpub(npub), address: npub, addressType: 'npub',
+      addresses: [{ id: r.pubkey, value: npub, type: 'npub' }], createdAt: 0, updatedAt: 0,
+    }
+  }), [rels])
+
   const filtered = useMemo(() => {
-    if (!searchQuery.trim()) return contacts
+    if (!searchQuery.trim()) return [...orphanRows, ...contacts]
     const q = searchQuery.toLowerCase()
     return contacts.filter(
       (c) => c.name.toLowerCase().includes(q) || c.address.toLowerCase().includes(q)
     )
-  }, [contacts, searchQuery])
+  }, [contacts, orphanRows, searchQuery])
 
-  const handleSave = useCallback(async (data: { name: string; address: string }) => {
-    const addressType = detectAddressType(data.address)
+  const handleSave = useCallback(async (data: { name: string; addresses: string[] }) => {
     if (editingContact) {
-      await updateContact(editingContact.id, { ...data, addressType })
+      await updateContact(editingContact.id, data)
     } else {
-      await createContact({ ...data, addressType })
+      await createContact(data)
     }
     setEditingContact(null)
   }, [editingContact, createContact, updateContact])
+
+  const relationFailed = useCallback(
+    () => addToast({ type: 'error', message: t('contacts.relation.failed'), duration: 3000 }),
+    [addToast, t],
+  )
+
+  /** Runs one relation action; the row and the edit screen follow the refreshed state. */
+  const runAction = useCallback(async (pubkey: string, action: Parameters<typeof rels.act>[1]) => {
+    try {
+      const result = await rels.act(pubkey, action)
+      if (!result.ok) relationFailed()
+      return result.ok
+    } catch {
+      relationFailed()
+      return false
+    }
+  }, [rels, relationFailed])
+
+  const askFriend = useCallback((contact: Contact) => {
+    const pubkey = rels.pubkeyOf(contact)
+    if (!pubkey) return
+    // The edit screen sits above the sheet, so it closes first.
+    setShowForm(false)
+    setEditingContact(null)
+    setFriendTarget({ pubkey, name: contact.name, npub: rels.npubOf(pubkey) })
+  }, [rels])
+
+  const confirmFriend = useCallback(async () => {
+    if (!friendTarget) return
+    setRelationBusy(true)
+    try {
+      if (await runAction(friendTarget.pubkey, 'request')) {
+        addToast({ type: 'success', message: t('contacts.relation.sent'), duration: 3000 })
+      }
+    } finally {
+      setRelationBusy(false)
+      setFriendTarget(null)
+    }
+  }, [friendTarget, runAction, addToast, t])
+
+  const openIncoming = useCallback((contact: Contact) => {
+    const pubkey = rels.pubkeyOf(contact)
+    if (!pubkey) return
+    const r = rels.relationOf(pubkey)
+    setIncomingTarget({
+      pubkey, name: contact.name, npub: rels.npubOf(pubkey),
+      until: (r?.requestedAt ?? r?.receivedAt ?? Date.now()) + RELATION.REQUEST_TTL_MS,
+      isContact: !contact.id.startsWith('incoming-'),
+    })
+  }, [rels])
+
+  const answerIncoming = useCallback(async (accept: boolean) => {
+    if (!incomingTarget) return
+    const { pubkey, name, npub, isContact } = incomingTarget
+    setRelationBusy(true)
+    try {
+      if (!(await runAction(pubkey, accept ? 'accept' : 'decline'))) return
+      if (accept && !isContact) {
+        await createContact({ name, addresses: [npub] })
+        addToast({ type: 'success', message: t('contacts.relation.addedContact', { name }), duration: 3000 })
+      }
+    } finally {
+      setRelationBusy(false)
+      setIncomingTarget(null)
+    }
+  }, [incomingTarget, runAction, createContact, addToast, t])
 
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return
@@ -74,6 +149,12 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     setShowForm(true)
     setExpandedId(null)
   }, [])
+
+  const handleDeleteFromForm = useCallback(() => {
+    setDeleteTarget(editingContact)
+    setShowForm(false)
+    setEditingContact(null)
+  }, [editingContact])
 
   const handleAdd = useCallback(() => {
     setEditingContact(null)
@@ -169,6 +250,16 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     }
   }, [onSendToContact, addToast, t, inputParser, settings.mints, nostrDirectPayment])
 
+  const editFriendSection = (contact: Contact) => {
+    const pubkey = rels.pubkeyOf(contact)
+    return {
+      state: rels.stateOf(contact),
+      canRequest: !!pubkey,
+      onRequest: () => askFriend(contact),
+      onAct: (action: 'cancel' | 'unfriend' | 'block' | 'unblock') => { if (pubkey) void runAction(pubkey, action) },
+    }
+  }
+
   return (
     <div className="h-full bg-background text-foreground flex flex-col pt-safe">
       {/* Header */}
@@ -220,25 +311,40 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
             {filtered.map((contact) => {
               const isExpanded = expandedId === contact.id
               const isSending = sendingId === contact.id
+              const hasPubkey = !!rels.pubkeyOf(contact)
+              const view = relationView(rels.stateOf(contact), hasPubkey)
+              const isOrphan = contact.id.startsWith('incoming-')
               return (
                 <div key={contact.id} className="border-b border-border/40 last:border-b-0">
                   {/* Contact row */}
-                  <button
-                    onClick={() => handleToggle(contact.id)}
-                    className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-foreground/[0.02] transition-colors"
-                  >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center">
-                      <ContactAddressIcon type={contact.addressType} />
+                  <div className="flex items-center active:bg-foreground/[0.02] transition-colors">
+                    <button
+                      onClick={() => (isOrphan ? openIncoming(contact) : handleToggle(contact.id))}
+                      className="flex-1 min-w-0 flex items-center gap-3 pl-4 py-3.5 text-left"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center">
+                        <ContactAddressIcon type={hasPubkey ? 'npub' : contact.addressType} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-body font-medium text-foreground truncate">{contact.name}</p>
+                        <p className="text-caption text-foreground-muted truncate">{contact.address}</p>
+                      </div>
+                    </button>
+                    <div className="shrink-0 pl-2 pr-4 text-foreground-muted">
+                      {view.indicator === 'friend' && <UserCheck className="w-4 h-4" aria-label={t('contacts.relation.friend')} />}
+                      {view.indicator === 'blocked' && <Ban className="w-4 h-4" aria-label={t('contacts.relation.blocked')} />}
+                      {view.indicator === 'outgoing' && <span className="text-overline">{t('contacts.relation.pending')}</span>}
+                      {view.indicator === 'incoming' && (
+                        <button onClick={() => openIncoming(contact)} className="py-2 text-overline font-medium text-foreground active:opacity-60">
+                          {t('contacts.relation.checkRequest')}
+                        </button>
+                      )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-body font-medium text-foreground truncate">{contact.name}</p>
-                      <p className="text-caption text-foreground-muted truncate">{contact.address}</p>
-                    </div>
-                  </button>
+                  </div>
 
                   {/* Accordion actions */}
                   <AnimatePresence>
-                    {isExpanded && (
+                    {isExpanded && !isOrphan && (
                       <motion.div
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
@@ -250,7 +356,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
                           <button
                             onClick={() => handleSend(contact)}
                             disabled={isSending}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-brand text-white text-caption font-semibold active:opacity-80 transition-opacity disabled:opacity-40"
+                            className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-brand text-white text-caption font-semibold active:opacity-80 transition-opacity disabled:opacity-40 ${view.sendDimmed ? 'opacity-40' : ''}`}
                           >
                             {isSending ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -259,20 +365,36 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
                             )}
                             {t('common.send')}
                           </button>
+                          {view.showRequest && (
+                            <button
+                              onClick={() => askFriend(contact)}
+                              disabled={!view.canRequest}
+                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-foreground/[0.06] text-foreground text-caption font-semibold active:opacity-80 transition-opacity disabled:opacity-40"
+                            >
+                              <UserPlus className="w-3.5 h-3.5" />
+                              {t('contacts.relation.add')}
+                            </button>
+                          )}
+                          {view.canCancel && (
+                            <button
+                              onClick={() => { const pk = rels.pubkeyOf(contact); if (pk) void runAction(pk, 'cancel') }}
+                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-foreground/[0.06] text-foreground text-caption font-semibold active:opacity-80 transition-opacity"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              {t('contacts.relation.cancelRequest')}
+                            </button>
+                          )}
                           <button
                             onClick={() => handleEdit(contact)}
-                            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-foreground/[0.06] text-foreground text-caption font-semibold active:opacity-80 transition-opacity"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            {t('contacts.editContact')}
-                          </button>
-                          <button
-                            onClick={() => setDeleteTarget(contact)}
+                            aria-label={t('contacts.editContact')}
                             className="flex items-center justify-center w-10 h-10 rounded-card bg-foreground/[0.06] active:opacity-80 transition-opacity"
                           >
-                            <Trash2 className="w-3.5 h-3.5 text-accent-danger" />
+                            <Pencil className="w-3.5 h-3.5 text-foreground" />
                           </button>
                         </div>
+                        {view.showRequest && !view.canRequest && (
+                          <p className="px-4 pb-3 text-overline text-foreground-muted">{t('contacts.relation.needsZappi')}</p>
+                        )}
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -289,6 +411,19 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
         onClose={() => { setShowForm(false); setEditingContact(null) }}
         onSave={handleSave}
         contact={editingContact}
+        kindOf={rels.kindOf}
+        onDelete={handleDeleteFromForm}
+        friend={editingContact ? editFriendSection(editingContact) : undefined}
+      />
+
+      <FriendRequestSheet target={friendTarget} busy={relationBusy} onConfirm={confirmFriend} onClose={() => setFriendTarget(null)} />
+      <IncomingRequestSheet
+        target={incomingTarget}
+        until={incomingTarget?.until ?? 0}
+        busy={relationBusy}
+        onAccept={() => void answerIncoming(true)}
+        onDecline={() => void answerIncoming(false)}
+        onClose={() => setIncomingTarget(null)}
       />
 
       {/* Delete Confirm */}

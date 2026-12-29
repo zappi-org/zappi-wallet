@@ -148,6 +148,7 @@ describe('SendInputStep selection flows', () => {
       name: 'Alice',
       address: 'alice@example.com',
       addressType: 'lightning',
+      addresses: [],
       createdAt: 1,
       updatedAt: 1,
     })
@@ -178,6 +179,7 @@ describe('SendInputStep selection flows', () => {
       name: 'Alice',
       address: 'alice@example.com',
       addressType: 'lightning',
+      addresses: [],
       createdAt: 1,
       updatedAt: 1,
     })
@@ -256,6 +258,7 @@ describe('SendInputStep selection flows', () => {
       name: 'Alice',
       address: 'alice@example.com',
       addressType: 'lightning',
+      addresses: [],
       createdAt: 1,
       updatedAt: 1,
     })
@@ -299,6 +302,7 @@ describe('SendInputStep selection flows', () => {
       name: 'LNURL Shop',
       address: lnurl,
       addressType: 'custom',
+      addresses: [],
       createdAt: 1,
       updatedAt: 1,
     })
@@ -343,6 +347,7 @@ describe('SendInputStep selection flows', () => {
       name: 'Bob',
       address: npub,
       addressType: 'npub',
+      addresses: [],
       createdAt: 1,
       updatedAt: 1,
     })
@@ -389,6 +394,7 @@ describe('SendInputStep selection flows', () => {
       name: 'Alice',
       address: 'alice@example.com',
       addressType: 'lightning',
+      addresses: [],
       createdAt: 1,
       updatedAt: 1,
     })
