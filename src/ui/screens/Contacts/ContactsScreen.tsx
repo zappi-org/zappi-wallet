@@ -21,7 +21,7 @@ import { useRelations } from '@/ui/hooks/use-relations'
 import { RecentActionBar } from './RecentActionBar'
 import { useRecentAction } from '@/ui/hooks/use-recent-action'
 import { FriendRequestSheet, IncomingRequestSheet, UnblockSheet, type RelationSheetTarget } from './RelationSheets'
-import { contactPubkey, relationView, shortNpub } from '@/utils/contact-relation'
+import { actionOutcome, contactPubkey, relationView, shortNpub, type ActionOutcome } from '@/utils/contact-relation'
 import { defaultRoute, groupRoutes, preselectedRoute, type SendRoute } from '@/utils/send-routes'
 import { classifyScan, offersFriendRequest } from '@/utils/contact-add'
 import { SendRouteSheet, type RouteChoice, type RouteSheetTarget } from './SendRouteSheet'
@@ -106,16 +106,18 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   )
 
   /** Runs one relation action; the row and the edit screen follow the refreshed state. */
-  const runAction = useCallback(async (pubkey: string, action: Parameters<typeof rels.act>[1]) => {
+  const runAction = useCallback(async (pubkey: string, action: Parameters<typeof rels.act>[1]): Promise<ActionOutcome> => {
     try {
-      const result = await rels.act(pubkey, action)
-      if (!result.ok) relationFailed()
-      return result.ok
+      const outcome = actionOutcome(await rels.act(pubkey, action))
+      if (outcome === 'failed') relationFailed()
+      // The change is kept, so the screen shows it; the person is told it did not reach the other side.
+      else if (outcome === 'kept') addToast({ type: 'error', message: t('contacts.relation.notDelivered'), duration: 4000 })
+      return outcome
     } catch {
       relationFailed()
-      return false
+      return 'failed'
     }
-  }, [rels, relationFailed])
+  }, [rels, relationFailed, addToast, t])
 
   const askFriend = useCallback((contact: Contact) => {
     const pubkey = rels.pubkeyOf(contact)
@@ -129,7 +131,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     if (!friendTarget) return
     setRelationBusy(true)
     try {
-      if (await runAction(friendTarget.pubkey, 'request')) {
+      if (await runAction(friendTarget.pubkey, 'request') === 'sent') {
         showRecent(t('contacts.relation.sent', { name: friendTarget.name }))
       }
     } finally {
@@ -154,7 +156,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     const { pubkey, name, npub, isContact } = incomingTarget
     setRelationBusy(true)
     try {
-      if (!(await runAction(pubkey, accept ? 'accept' : 'decline'))) return
+      if (await runAction(pubkey, accept ? 'accept' : 'decline') === 'failed') return
       if (accept && !isContact) {
         await createContact({ name, addresses: [npub] })
         showRecent(t('contacts.relation.addedContact', { name }))
@@ -172,7 +174,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     // Deleting only removes the local record; a friend stays a friend unless the relation ends too.
     if (deleteIsFriend) {
       const pubkey = rels.pubkeyOf(deleteTarget)
-      if (pubkey && !(await runAction(pubkey, 'unfriend'))) return
+      if (pubkey && await runAction(pubkey, 'unfriend') === 'failed') return
     }
     await deleteContactById(deleteTarget.id)
     setDeleteTarget(null)
@@ -220,7 +222,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       const savedName = name.trim() || shortNpub(scanTarget.npub)
       const saved = await createContact({ name: savedName, addresses: [scanTarget.npub] })
       if (!saved) { relationFailed(); return }
-      if (request && await runAction(scanTarget.pubkey, 'request')) {
+      if (request && await runAction(scanTarget.pubkey, 'request') === 'sent') {
         showRecent(t('contacts.relation.sent', { name: savedName }))
       }
     } finally {
@@ -233,7 +235,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     if (!savedOffer) return
     setRelationBusy(true)
     try {
-      if (await runAction(savedOffer.pubkey, 'request')) {
+      if (await runAction(savedOffer.pubkey, 'request') === 'sent') {
         showRecent(t('contacts.relation.sent', { name: savedOffer.name }))
       }
     } finally {
@@ -398,7 +400,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     if (!blockedSend) return
     setRelationBusy(true)
     try {
-      if (!(await runAction(blockedSend.pubkey, 'unblock'))) return
+      if (await runAction(blockedSend.pubkey, 'unblock') === 'failed') return
       const { contact } = blockedSend
       setBlockedSend(null)
       void handleSend(contact, true)

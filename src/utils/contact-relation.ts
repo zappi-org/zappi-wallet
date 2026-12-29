@@ -96,3 +96,11 @@ export function blockedRows(
     })
     .sort((a, b) => b.blockedAt - a.blockedAt)
 }
+
+/** What an action did to the person: `sent` went out, `kept` changed the relation but the message did not reach them, `failed` changed nothing. */
+export type ActionOutcome = 'sent' | 'kept' | 'failed'
+
+export function actionOutcome(result: { ok: false } | { ok: true; value: { delivered: boolean } }): ActionOutcome {
+  if (!result.ok) return 'failed'
+  return result.value.delivered ? 'sent' : 'kept'
+}

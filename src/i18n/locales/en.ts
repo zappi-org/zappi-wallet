@@ -1526,6 +1526,7 @@ export default {
       decline: 'Decline',
       addedContact: 'Added {{name}} to your address book',
       failed: 'Something went wrong. Please try again.',
+      notDelivered: 'Saved, but it didn\'t reach them. Check your connection.',
     },
   },
 }

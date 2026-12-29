@@ -1526,6 +1526,7 @@ export default {
       decline: 'Tolak',
       addedContact: '{{name}} ditambahkan ke buku alamat',
       failed: 'Terjadi kesalahan. Silakan coba lagi.',
+      notDelivered: 'Tersimpan, tetapi tidak sampai ke mereka. Periksa koneksi Anda.',
     },
   },
 }

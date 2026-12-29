@@ -1536,6 +1536,7 @@ export default {
       decline: '거절',
       addedContact: '{{name}}님을 주소록에 추가했어요',
       failed: '문제가 생겼어요. 다시 시도해 주세요.',
+      notDelivered: '저장했지만 상대에게 전달하지 못했어요. 연결을 확인해 주세요.',
     },
   },
 }

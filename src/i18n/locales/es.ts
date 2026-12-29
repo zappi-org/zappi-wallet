@@ -1526,6 +1526,7 @@ export default {
       decline: 'Rechazar',
       addedContact: '{{name}} se añadió a tu libreta de direcciones',
       failed: 'Algo salió mal. Inténtalo de nuevo.',
+      notDelivered: 'Se guardó, pero no llegó a la otra persona. Revisa tu conexión.',
     },
   },
 }

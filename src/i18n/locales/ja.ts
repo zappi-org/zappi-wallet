@@ -1524,6 +1524,7 @@ export default {
       decline: '拒否',
       addedContact: '{{name}}さんをアドレス帳に追加しました',
       failed: '問題が発生しました。もう一度お試しください。',
+      notDelivered: '保存しましたが、相手に届きませんでした。接続を確認してください。',
     },
   },
 }
