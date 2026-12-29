@@ -1476,6 +1476,8 @@ export default {
       add: '友だちに追加',
       cancelRequest: 'リクエストを取り消す',
       unfriend: '友だちをやめる',
+      deleteFriendConfirm: '{{name}}は友だちです。連絡先を削除すると、友だちも解除されます。',
+      unfriendAndDelete: '解除して削除',
       block: 'ブロック',
       unblock: 'ブロック解除',
       needsZappi: '友だち追加は、zappiアドレス(npubまたはNIP-05)を持つ連絡先でのみ使えます。',

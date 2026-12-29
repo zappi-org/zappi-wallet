@@ -1478,6 +1478,8 @@ export default {
       add: 'Add friend',
       cancelRequest: 'Cancel request',
       unfriend: 'Unfriend',
+      deleteFriendConfirm: '{{name}} is a friend. Deleting the contact also ends the friendship.',
+      unfriendAndDelete: 'Unfriend and delete',
       block: 'Block',
       unblock: 'Unblock',
       needsZappi: 'Friend requests only work with a contact that has a zappi address (npub or NIP-05).',

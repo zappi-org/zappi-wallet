@@ -1478,6 +1478,8 @@ export default {
       add: 'Tambah teman',
       cancelRequest: 'Batalkan permintaan',
       unfriend: 'Hapus pertemanan',
+      deleteFriendConfirm: '{{name}} adalah teman. Menghapus kontak juga mengakhiri pertemanan.',
+      unfriendAndDelete: 'Putuskan dan hapus',
       block: 'Blokir',
       unblock: 'Buka blokir',
       needsZappi: 'Tambah teman hanya bisa untuk kontak yang punya alamat zappi (npub atau NIP-05).',

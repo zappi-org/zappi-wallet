@@ -154,12 +154,19 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     }
   }, [incomingTarget, runAction, createContact, addToast, t])
 
+  const deleteIsFriend = !!deleteTarget && rels.stateOf(deleteTarget) === 'friend'
+
   const handleDelete = useCallback(async () => {
     if (!deleteTarget) return
+    // Deleting only removes the local record; a friend stays a friend unless the relation ends too.
+    if (deleteIsFriend) {
+      const pubkey = rels.pubkeyOf(deleteTarget)
+      if (pubkey && !(await runAction(pubkey, 'unfriend'))) return
+    }
     await deleteContactById(deleteTarget.id)
     setDeleteTarget(null)
     setExpandedId(null)
-  }, [deleteTarget, deleteContactById])
+  }, [deleteTarget, deleteIsFriend, rels, runAction, deleteContactById])
 
   const handleEdit = useCallback((contact: Contact) => {
     setEditingContact(contact)
@@ -553,8 +560,8 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         title={deleteTarget?.name || ''}
-        description={t('contacts.deleteConfirm')}
-        confirmLabel={t('common.delete')}
+        description={deleteIsFriend ? t('contacts.relation.deleteFriendConfirm', { name: deleteTarget?.name }) : t('contacts.deleteConfirm')}
+        confirmLabel={deleteIsFriend ? t('contacts.relation.unfriendAndDelete') : t('common.delete')}
         cancelLabel={t('common.cancel')}
         confirmVariant="destructive"
       />

@@ -1478,6 +1478,8 @@ export default {
       add: 'Añadir amigo',
       cancelRequest: 'Cancelar solicitud',
       unfriend: 'Dejar de ser amigos',
+      deleteFriendConfirm: '{{name}} es un amigo. Al eliminar el contacto también se termina la amistad.',
+      unfriendAndDelete: 'Quitar amistad y eliminar',
       block: 'Bloquear',
       unblock: 'Desbloquear',
       needsZappi: 'La solicitud de amistad solo funciona con un contacto que tenga una dirección zappi (npub o NIP-05).',

@@ -1488,6 +1488,8 @@ export default {
       add: '친구 추가',
       cancelRequest: '요청 취소',
       unfriend: '친구 끊기',
+      deleteFriendConfirm: '{{name}}은 친구예요. 삭제하면 친구도 함께 끊어져요.',
+      unfriendAndDelete: '끊고 삭제',
       block: '차단',
       unblock: '차단 해제',
       needsZappi: '친구 추가는 zappi 주소(npub · NIP-05)가 있는 연락처만 쓸 수 있어요.',
