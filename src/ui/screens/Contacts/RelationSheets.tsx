@@ -3,6 +3,7 @@ import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
 import { shortNpub } from '@/utils/contact-relation'
 import { tintButton } from './contact-styles'
+import { ContactSheetHeader } from './ContactSheetHeader'
 
 export interface RelationSheetTarget {
   pubkey: string
@@ -34,19 +35,22 @@ export function FriendRequestSheet({ target, busy, onConfirm, onClose }: {
 }) {
   const { t } = useTranslation()
   return (
-    <BottomSheet isOpen={!!target} onClose={onClose} title={t('contacts.relation.confirmTitle')} portal closeWhenCovered>
+    <BottomSheet isOpen={!!target} onClose={onClose} ariaLabelledBy="friend-request-title" portal closeWhenCovered>
       {target && (
+        <>
+        <ContactSheetHeader id="friend-request-title" title={t('contacts.relation.confirmTitle')} onClose={onClose} />
         <div className="px-5 pb-6 space-y-4">
           <Person name={target.name} npub={target.npub} />
           <p className="text-body font-semibold text-foreground">{t('contacts.relation.confirmQuestion', { name: target.name })}</p>
           <p className="text-caption text-foreground-muted">{t('contacts.relation.confirmBody', { name: target.name })}</p>
           <div className="flex gap-2">
             <Button variant="secondary" size="lg" onClick={onClose} className={`flex-1 ${tintButton}`}>{t('common.cancel')}</Button>
-            <Button variant="brand" size="lg" loading={busy} onClick={onConfirm} className="flex-1">
+            <Button variant="brand" size="lg" loading={busy} onClick={onConfirm} className="flex-1 shadow-foreground/10">
               {t('contacts.relation.send')}
             </Button>
           </div>
         </div>
+        </>
       )}
     </BottomSheet>
   )
