@@ -334,11 +334,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
                       {view.indicator === 'friend' && <UserCheck className="w-4 h-4" aria-label={t('contacts.relation.friend')} />}
                       {view.indicator === 'blocked' && <Ban className="w-4 h-4" aria-label={t('contacts.relation.blocked')} />}
                       {view.indicator === 'outgoing' && <span className="text-overline">{t('contacts.relation.pending')}</span>}
-                      {view.indicator === 'incoming' && (
-                        <button onClick={() => openIncoming(contact)} className="py-2 text-overline font-medium text-foreground active:opacity-60">
-                          {t('contacts.relation.checkRequest')}
-                        </button>
-                      )}
+                      {view.indicator === 'incoming' && <span className="text-overline">{t('contacts.relation.received')}</span>}
                     </div>
                   </div>
 
@@ -373,6 +369,15 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
                             >
                               <UserPlus className="w-3.5 h-3.5" />
                               {t('contacts.relation.add')}
+                            </button>
+                          )}
+                          {view.indicator === 'incoming' && (
+                            <button
+                              onClick={() => openIncoming(contact)}
+                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-foreground/[0.06] text-foreground text-caption font-semibold active:opacity-80 transition-opacity"
+                            >
+                              <UserPlus className="w-3.5 h-3.5" />
+                              {t('contacts.relation.review')}
                             </button>
                           )}
                           {view.canCancel && (
