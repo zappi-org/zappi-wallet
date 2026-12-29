@@ -440,6 +440,17 @@ export default {
 
     // Privacy
     privacy: 'Privacidad',
+    blockedPeople: 'Personas bloqueadas',
+    blockedEmptyTitle: 'No hay personas bloqueadas',
+    blockedEmptyDescription: 'Puedes bloquear a alguien desde un token recibido o desde la edición del contacto.',
+    blockedCount: '{{count}} bloqueadas',
+    blockedNoteContact: 'Contactos · Bloqueado el {{date}}',
+    blockedNoteOther: 'No está en contactos · Bloqueado el {{date}}',
+    unblockTitle: '¿Desbloquear a {{name}}?',
+    unblockBody: 'Al desbloquear, volverás a recibir los tokens y solicitudes de {{name}}. Los tokens ya eliminados no se recuperan.',
+    blockedSendTitle: '{{name}} está bloqueado',
+    blockedSendBody: 'Desbloquea para enviar eCash. Mientras esté bloqueado, tampoco aceptarás las solicitudes de {{name}}.',
+    blockedSendClose: 'Cerrar',
     senderPrivacyMode: 'Modo de privacidad de envío',
     senderPrivacyModeDescription: 'Preferir rutas donde el mint no pueda vincular remitente y destinatario, aunque las tarifas sean mayores',
 

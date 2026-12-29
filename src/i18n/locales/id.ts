@@ -440,6 +440,17 @@ export default {
 
     // Privacy
     privacy: 'Privasi',
+    blockedPeople: 'Orang yang diblokir',
+    blockedEmptyTitle: 'Tidak ada orang yang diblokir',
+    blockedEmptyDescription: 'Anda bisa memblokir seseorang dari token yang diterima atau layar ubah kontak.',
+    blockedCount: '{{count}} diblokir',
+    blockedNoteContact: 'Kontak · Diblokir {{date}}',
+    blockedNoteOther: 'Tidak ada di kontak · Diblokir {{date}}',
+    unblockTitle: 'Buka blokir {{name}}?',
+    unblockBody: 'Setelah dibuka, token dan permintaan dari {{name}} diterima lagi. Token yang sudah dihapus tidak kembali.',
+    blockedSendTitle: '{{name}} diblokir',
+    blockedSendBody: 'Buka blokir untuk mengirim eCash. Selama diblokir, permintaan dari {{name}} juga tidak diterima.',
+    blockedSendClose: 'Tutup',
     senderPrivacyMode: 'Mode Privasi Pengirim',
     senderPrivacyModeDescription: 'Pilih rute di mana mint tidak dapat menghubungkan pengirim dan penerima, meskipun biaya lebih tinggi',
 

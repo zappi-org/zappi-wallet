@@ -27,6 +27,7 @@ import {
 } from '@/ui/services/passkey'
 import { POSSettingPage } from './pages/POSSettingPage'
 import { PrivacySettingPage } from './pages/PrivacySettingPage'
+import { BlockedPeoplePage } from './pages/BlockedPeoplePage'
 import { PushNotificationSettingPage } from './pages/PushNotificationSettingPage'
 import { ProfileCategoryPage } from './pages/ProfileCategoryPage'
 import { PreferencesCategoryPage } from './pages/PreferencesCategoryPage'
@@ -44,7 +45,7 @@ function normalizeRecoveryPhraseWords(value: string): string[] {
 export type SettingsPage =
   | 'category-profile' | 'category-preferences' | 'category-security' | 'category-wallet'
   | 'language' | 'unitDisplay' | 'fiat' | 'pos' | 'privacy' | 'support'
-  | 'diagnostics' | 'pushNotifications'
+  | 'diagnostics' | 'pushNotifications' | 'blockedPeople'
 
 export interface SettingsScreenProps {
   onBack: () => void
@@ -578,6 +579,8 @@ export function SettingsScreen({
         )
       case 'privacy':
         return <PrivacySettingPage onBack={closeDetail} saveSettings={saveSettings} />
+      case 'blockedPeople':
+        return <BlockedPeoplePage onBack={closeDetail} />
       case 'pushNotifications':
         return (
           <PushNotificationSettingPage

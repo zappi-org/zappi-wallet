@@ -4,6 +4,7 @@ import { getCurrentLanguage, SUPPORTED_LANGUAGES } from '@/i18n'
 import { FIAT_CURRENCY_MAP } from '@/utils/format'
 import { SettingsDetailPage } from '../components/SettingsDetailPage'
 import { SettingsRow } from '../components/SettingsRow'
+import { useBlockedPeople } from '@/ui/hooks/use-blocked-people'
 import type { SettingsPage } from '../SettingsScreen'
 
 interface PreferencesCategoryPageProps {
@@ -17,6 +18,7 @@ export function PreferencesCategoryPage({
 }: PreferencesCategoryPageProps) {
   const { t } = useTranslation()
   const settings = useAppStore((s) => s.settings)
+  const blockedCount = useBlockedPeople().rows.length
 
   const currentLang = getCurrentLanguage()
   const langName = SUPPORTED_LANGUAGES.find(l => l.code === currentLang)?.nativeName || 'English'
@@ -52,6 +54,11 @@ export function PreferencesCategoryPage({
           <SettingsRow
             label={t('settings.privacy')}
             onPress={() => onNavigate('privacy')}
+          />
+          <SettingsRow
+            label={t('settings.blockedPeople')}
+            value={String(blockedCount)}
+            onPress={() => onNavigate('blockedPeople')}
           />
           <SettingsRow
             label={t('settings.pushNotifications')}

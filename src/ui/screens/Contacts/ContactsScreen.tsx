@@ -17,8 +17,8 @@ import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { ContactAddressIcon } from '@/ui/components/payment/RecipientEndpointIcon'
 import { useRelations } from '@/ui/hooks/use-relations'
-import { FriendRequestSheet, IncomingRequestSheet, type RelationSheetTarget } from './RelationSheets'
-import { relationView, shortNpub } from '@/utils/contact-relation'
+import { FriendRequestSheet, IncomingRequestSheet, UnblockSheet, type RelationSheetTarget } from './RelationSheets'
+import { blockedSendNeedsUnblock, relationView, shortNpub } from '@/utils/contact-relation'
 import { RELATION } from '@/core/constants'
 
 export interface ContactsScreenProps {
@@ -42,6 +42,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   const rels = useRelations(contacts)
   const [friendTarget, setFriendTarget] = useState<RelationSheetTarget | null>(null)
   const [incomingTarget, setIncomingTarget] = useState<(RelationSheetTarget & { until: number; isContact: boolean }) | null>(null)
+  const [blockedSend, setBlockedSend] = useState<(RelationSheetTarget & { contact: Contact }) | null>(null)
   const [relationBusy, setRelationBusy] = useState(false)
   const [pendingSend, setPendingSend] = useState<{ data: ValidatedData; name: string; commonMintUrls?: string[] } | null>(null)
 
@@ -165,8 +166,15 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     setExpandedId((prev) => prev === id ? null : id)
   }, [])
 
-  const handleSend = useCallback(async (contact: Contact) => {
+  const handleSend = useCallback(async (contact: Contact, skipBlockedCheck = false) => {
     if (!onSendToContact) return
+    const pubkey = rels.pubkeyOf(contact)
+    // T3: a blocked person cannot be paid by zappi address. A contact that also has LNURL is the later address-choice sheet.
+    if (!skipBlockedCheck && pubkey && rels.stateOf(contact) === 'blocked'
+      && blockedSendNeedsUnblock(contact.addresses.map((a) => rels.kindOf(a.value)))) {
+      setBlockedSend({ pubkey, name: contact.name, npub: rels.npubOf(pubkey), contact })
+      return
+    }
     setSendingId(contact.id)
     try {
       if (contact.addressType === 'npub') {
@@ -248,7 +256,20 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     } finally {
       setSendingId(null)
     }
-  }, [onSendToContact, addToast, t, inputParser, settings.mints, nostrDirectPayment])
+  }, [onSendToContact, rels, addToast, t, inputParser, settings.mints, nostrDirectPayment])
+
+  const unblockAndSend = useCallback(async () => {
+    if (!blockedSend) return
+    setRelationBusy(true)
+    try {
+      if (!(await runAction(blockedSend.pubkey, 'unblock'))) return
+      const { contact } = blockedSend
+      setBlockedSend(null)
+      void handleSend(contact, true)
+    } finally {
+      setRelationBusy(false)
+    }
+  }, [blockedSend, runAction, handleSend])
 
   const editFriendSection = (contact: Contact) => {
     const pubkey = rels.pubkeyOf(contact)
@@ -429,6 +450,16 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
         onAccept={() => void answerIncoming(true)}
         onDecline={() => void answerIncoming(false)}
         onClose={() => setIncomingTarget(null)}
+      />
+
+      <UnblockSheet
+        target={blockedSend}
+        title={t('settings.blockedSendTitle', { name: blockedSend?.name })}
+        body={t('settings.blockedSendBody', { name: blockedSend?.name })}
+        cancelLabel={t('settings.blockedSendClose')}
+        busy={relationBusy}
+        onConfirm={() => void unblockAndSend()}
+        onClose={() => setBlockedSend(null)}
       />
 
       {/* Delete Confirm */}

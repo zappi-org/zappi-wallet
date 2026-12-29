@@ -444,6 +444,17 @@ export default {
 
     // Privacy
     privacy: 'Privacy',
+    blockedPeople: 'Blocked people',
+    blockedEmptyTitle: 'No blocked people',
+    blockedEmptyDescription: 'You can block someone from a received token or the address book edit screen.',
+    blockedCount: '{{count}} blocked',
+    blockedNoteContact: 'Address book · Blocked {{date}}',
+    blockedNoteOther: 'Not in address book · Blocked {{date}}',
+    unblockTitle: 'Unblock {{name}}?',
+    unblockBody: 'Unblocking lets {{name}} send you tokens and requests again. Tokens you already deleted do not come back.',
+    blockedSendTitle: '{{name}} is blocked',
+    blockedSendBody: 'Unblock to send eCash. While blocked, requests from {{name}} are not accepted either.',
+    blockedSendClose: 'Close',
     senderPrivacyMode: 'Sender Privacy Mode',
     senderPrivacyModeDescription: 'Prefer routes where the mint cannot link sender and receiver, even if fees are higher',
 

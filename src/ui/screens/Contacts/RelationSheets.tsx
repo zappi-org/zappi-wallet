@@ -90,3 +90,31 @@ export function IncomingRequestSheet({ target, until, busy, onAccept, onDecline,
     </BottomSheet>
   )
 }
+
+/** V3 / T3: unblock a person; `cancelLabel` is 취소 or 닫기. */
+export function UnblockSheet({ target, title, body, cancelLabel, busy, onConfirm, onClose }: {
+  target: RelationSheetTarget | null
+  title: string
+  body: string
+  cancelLabel: string
+  busy: boolean
+  onConfirm: () => void
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <BottomSheet isOpen={!!target} onClose={onClose} title={title} portal closeWhenCovered>
+      {target && (
+        <div className="px-5 pb-6 space-y-4">
+          <p className="text-caption text-foreground-muted">{body}</p>
+          <div className="space-y-2">
+            <Button variant="brand" size="lg" loading={busy} onClick={onConfirm} className="w-full">
+              {t('contacts.relation.unblock')}
+            </Button>
+            <Button variant="secondary" size="lg" disabled={busy} onClick={onClose} className="w-full">{cancelLabel}</Button>
+          </div>
+        </div>
+      )}
+    </BottomSheet>
+  )
+}

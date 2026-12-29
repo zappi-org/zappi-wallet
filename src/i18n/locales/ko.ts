@@ -444,6 +444,17 @@ export default {
 
     // Privacy
     privacy: '프라이버시',
+    blockedPeople: '차단한 사람',
+    blockedEmptyTitle: '차단한 사람이 없어요',
+    blockedEmptyDescription: '받은 토큰이나 연락처 수정 화면에서 차단할 수 있어요.',
+    blockedCount: '{{count}}명',
+    blockedNoteContact: '주소록 · {{date}} 차단',
+    blockedNoteOther: '주소록에 없음 · {{date}} 차단',
+    unblockTitle: '{{name}} 차단을 풀까요?',
+    unblockBody: '풀면 {{name}}가 보내는 토큰과 요청을 다시 받아요. 이미 지운 토큰은 돌아오지 않아요.',
+    blockedSendTitle: '{{name}}는 차단한 사람이에요',
+    blockedSendBody: '차단을 풀면 이캐시로 보낼 수 있어요. 차단하는 동안에는 {{name}}의 요청도 받지 않아요.',
+    blockedSendClose: '닫기',
     senderPrivacyMode: '보내기 프라이버시 모드',
     senderPrivacyModeDescription: '수수료가 높더라도 민트가 송수신자를 연결할 수 없는 경로를 선택합니다',
 

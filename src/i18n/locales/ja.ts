@@ -440,6 +440,17 @@ export default {
 
     // Privacy
     privacy: 'プライバシー',
+    blockedPeople: 'ブロックした人',
+    blockedEmptyTitle: 'ブロックした人はいません',
+    blockedEmptyDescription: '受け取ったトークンまたは連絡先の編集画面からブロックできます。',
+    blockedCount: '{{count}}人',
+    blockedNoteContact: '連絡先 · {{date}}にブロック',
+    blockedNoteOther: '連絡先にいません · {{date}}にブロック',
+    unblockTitle: '{{name}}のブロックを解除しますか?',
+    unblockBody: '解除すると、{{name}}からのトークンとリクエストを再び受け取ります。すでに削除したトークンは戻りません。',
+    blockedSendTitle: '{{name}}はブロックした人です',
+    blockedSendBody: 'ブロックを解除すると eCash を送れます。ブロック中は{{name}}からのリクエストも受け付けません。',
+    blockedSendClose: '閉じる',
     senderPrivacyMode: '送金プライバシーモード',
     senderPrivacyModeDescription: '手数料が高くてもミントが送受信者をリンクできない経路を選択します',
 

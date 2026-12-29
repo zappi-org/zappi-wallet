@@ -70,3 +70,34 @@ export function relationView(state: RelationState | undefined, hasPubkey: boolea
 export function shortNpub(npub: string): string {
   return npub.length > 18 ? `${npub.slice(0, 10)}…${npub.slice(-5)}` : npub
 }
+
+export interface BlockedRow {
+  pubkey: string
+  /** Contact name, or the short npub when no contact holds this pubkey. */
+  name: string
+  npub: string
+  isContact: boolean
+  /** ms the person was blocked (a blocked relation's closedAt). */
+  blockedAt: number
+}
+
+/** Blocked relations, newest block first, named after the contact that holds the pubkey if there is one. */
+export function blockedRows(
+  relations: Iterable<{ pubkey: string; state: RelationState; closedAt: number }>,
+  contactNameOf: (pubkey: string) => string | undefined,
+  npubOf: (pubkey: string) => string,
+): BlockedRow[] {
+  return [...relations]
+    .filter((r) => r.state === 'blocked')
+    .map((r) => {
+      const npub = npubOf(r.pubkey)
+      const contact = contactNameOf(r.pubkey)
+      return { pubkey: r.pubkey, name: contact ?? shortNpub(npub), npub, isContact: contact !== undefined, blockedAt: r.closedAt }
+    })
+    .sort((a, b) => b.blockedAt - a.blockedAt)
+}
+
+/** Send to a blocked contact stops at the unblock sheet only when every address is a zappi one (npub / NIP-05). */
+export function blockedSendNeedsUnblock(kinds: AddressKind[]): boolean {
+  return kinds.length > 0 && kinds.every((k) => k === 'npub' || k === 'nip05')
+}
