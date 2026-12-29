@@ -1,13 +1,11 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { Loader2, CheckCircle2, AlertCircle, Plus, X, UserMinus, Ban, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { createPortal } from 'react-dom'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { ContactSheetHeader } from './ContactSheetHeader'
 import { fieldClass, tintButton } from './contact-styles'
+import { AddContactSheet } from './AddContactSheets'
 import { Button } from '@/ui/components/common/Button'
-import { QrScannerModal } from '@/ui/components/common/QrScannerModal'
-import { CameraFilled } from '@/ui/components/icons/CameraFilled'
 import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import type { ContactListAddressType as ContactAddressType } from '@/ui/hooks/use-contacts'
 import { LIMITS } from '@/core/constants'
@@ -103,22 +101,20 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
   const { addressResolver } = useServiceRegistry()
   const [name, setName] = useState(contact?.name || '')
   const [addresses, setAddresses] = useState<string[]>(contact?.addresses.map((a) => a.value) ?? [])
-  // What is typed in the add field; it joins the list on + or on save.
-  const [address, setAddress] = useState(initialAddress ?? '')
   const [error, setError] = useState('')
   const [verifyStatus, setVerifyStatus] = useState<VerifyStatus>('idle')
-  const [showScanner, setShowScanner] = useState(false)
+  const [showAdd, setShowAdd] = useState(false)
 
   const isEdit = !!contact
 
-  /** The list with the typed address verified and added; null (with the error shown) when it is not good. */
-  const withPending = useCallback(async (): Promise<string[] | null> => {
-    const trimmed = address.trim()
-    if (!trimmed) return addresses
+  /** Verifies an address typed, pasted or scanned in the add sheet, then adds it to the list. */
+  const addAddress = useCallback(async (raw: string) => {
+    const trimmed = raw.trim()
+    if (!trimmed) return
     const addrType = detectAddressType(trimmed)
     if (addrType !== 'lightning' && addrType !== 'npub') {
       setError(t('contacts.onlyLightningOrNpub'))
-      return null
+      return
     }
     setVerifyStatus('verifying')
     setError('')
@@ -127,45 +123,33 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
       setVerifyStatus('invalid')
       const errorKey = result.errorCode ? (`contacts.verify.${result.errorCode}` as const) : 'contacts.verificationFailed'
       setError(t(errorKey))
-      return null
+      return
     }
     setVerifyStatus('valid')
-    return addresses.includes(trimmed) ? addresses : [...addresses, trimmed]
-  }, [address, addresses, addressResolver, t])
+    setAddresses((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]))
+  }, [addressResolver, t])
 
-  const handleAddAddress = useCallback(async () => {
-    const next = await withPending()
-    if (!next) return
-    setAddresses(next)
-    setAddress('')
-    setVerifyStatus('idle')
-  }, [withPending])
+  // An address given before the form (typed, pasted or scanned) joins the list like one from the add sheet.
+  // Deferred a tick so the verification's state updates do not run inside the effect itself.
+  useEffect(() => {
+    if (!initialAddress) return
+    const id = setTimeout(() => void addAddress(initialAddress), 0)
+    return () => clearTimeout(id)
+  }, [initialAddress, addAddress])
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(() => {
     const trimmedName = name.trim()
     if (!trimmedName) {
       setError(t('contacts.nameRequired'))
       return
     }
-    const next = await withPending()
-    if (!next) return
-    if (next.length === 0) {
+    if (addresses.length === 0) {
       setError(t('contacts.addressRequired'))
       return
     }
-    onSave({ name: trimmedName, addresses: next })
+    onSave({ name: trimmedName, addresses })
     onClose()
-  }, [name, withPending, onSave, onClose, t])
-
-  const handleScan = useCallback((result: string) => {
-    setShowScanner(false)
-    const trimmed = result.trim()
-    if (trimmed) {
-      setAddress(trimmed)
-      setError('')
-      setVerifyStatus('idle')
-    }
-  }, [])
+  }, [name, addresses, onSave, onClose, t])
 
   return (
     <div className="space-y-4 px-5 pb-6">
@@ -208,23 +192,7 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
             </div>
           )
         })}
-        <div className={fieldClass}>
-          <input
-            type="text"
-            value={address}
-            onChange={(e) => { setAddress(e.target.value); setError(''); setVerifyStatus('idle') }}
-            placeholder={t('contacts.addressPlaceholder')}
-            className="flex-1 min-w-0 bg-transparent text-body text-foreground placeholder:text-foreground-muted focus:outline-none"
-          />
-          <button
-            onClick={() => setShowScanner(true)}
-            aria-label={t('scanner.title')}
-            className="-mr-2 w-10 h-10 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] transition-colors shrink-0"
-          >
-            <CameraFilled className="text-foreground-muted" />
-          </button>
-        </div>
-        <div className="flex items-center justify-end gap-2 mt-2 min-h-[20px]">
+        <div className="flex items-center justify-end gap-2 mt-1 min-h-[28px]">
           {verifyStatus === 'verifying' && (
             <Loader2 className="w-3.5 h-3.5 text-foreground-muted animate-spin" />
           )}
@@ -235,8 +203,9 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
             <AlertCircle className="w-3.5 h-3.5 text-accent-danger" />
           )}
           <button
-            onClick={handleAddAddress}
-            disabled={!address.trim() || verifyStatus === 'verifying'}
+            type="button"
+            onClick={() => setShowAdd(true)}
+            disabled={verifyStatus === 'verifying'}
             className="flex items-center gap-1 text-body font-semibold text-brand disabled:opacity-40"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
@@ -272,11 +241,12 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
         </Button>
       </div>
 
-      {/* Portalled to the body: inside the sheet, its transform would pin the fixed scanner to the sheet. */}
-      {createPortal(
-        <QrScannerModal isOpen={showScanner} onClose={() => setShowScanner(false)} onScan={handleScan} />,
-        document.body,
-      )}
+      <AddContactSheet
+        isOpen={showAdd}
+        onClose={() => setShowAdd(false)}
+        title={t('contacts.addAddress')}
+        onValue={(value) => { setShowAdd(false); void addAddress(value) }}
+      />
     </div>
   )
 }

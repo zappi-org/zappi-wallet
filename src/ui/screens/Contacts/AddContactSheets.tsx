@@ -13,11 +13,13 @@ import { ContactSheetHeader } from './ContactSheetHeader'
 import { fieldClass, tintButton } from './contact-styles'
 
 /** W1: the ways to add a contact. A typed, pasted or scanned value goes to `onValue`. */
-export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
+export function AddContactSheet({ isOpen, onClose, onValue, onShareMine, title }: {
   isOpen: boolean
   onClose: () => void
   onValue: (value: string) => void
-  onShareMine: () => void
+  /** Without it the "share mine" row is left out (adding an address to an existing contact). */
+  onShareMine?: () => void
+  title?: string
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
@@ -42,7 +44,7 @@ export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
     <>
       {/* The sheet is portalled above the screen, where the scanner modal lives, so it steps aside while scanning. */}
       <BottomSheet isOpen={isOpen && !scanning} onClose={onClose} ariaLabelledBy="add-contact-title" portal closeWhenCovered>
-        <ContactSheetHeader id="add-contact-title" title={t('contacts.add.title')} onClose={onClose} />
+        <ContactSheetHeader id="add-contact-title" title={title ?? t('contacts.add.title')} onClose={onClose} />
         <div className="px-5 pb-6 space-y-3">
           <div className="flex items-stretch gap-2">
             <input
@@ -68,14 +70,16 @@ export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" />
           </button>
-          <button type="button" onClick={onShareMine} className={rowClass}>
-            <span className={iconWrap}><Share2 className="h-4 w-4 text-brand" strokeWidth={1.5} absoluteStrokeWidth /></span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-body font-medium text-foreground">{t('contacts.add.shareMine')}</span>
-              <span className="block text-caption text-foreground-muted">{t('contacts.add.shareMineHint')}</span>
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" />
-          </button>
+          {onShareMine && (
+            <button type="button" onClick={onShareMine} className={rowClass}>
+              <span className={iconWrap}><Share2 className="h-4 w-4 text-brand" strokeWidth={1.5} absoluteStrokeWidth /></span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-body font-medium text-foreground">{t('contacts.add.shareMine')}</span>
+                <span className="block text-caption text-foreground-muted">{t('contacts.add.shareMineHint')}</span>
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" />
+            </button>
+          )}
         </div>
       </BottomSheet>
       {/* Portalled to the body: inside the screen it would sit under the tab dock, which lives outside the screen's stacking context. */}
