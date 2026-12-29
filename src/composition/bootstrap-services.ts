@@ -95,7 +95,7 @@ export function assembleCoreServices(deps: {
   const tokenReceiver = new TokenReceiverAdapter(payment);
   const balance = createBalanceService(modules);
   const swap = createSwapService(modules, txRepo, eventBus);
-  const contact = createContactService(contactRepo);
+  const contact = createContactService(contactRepo, eventBus);
   const profile = createProfileService(nostrGateway, settingsRepo);
   const inputRouter = createInputRouter(lnurlAdapter);
   const addressResolver = createAddressResolver(

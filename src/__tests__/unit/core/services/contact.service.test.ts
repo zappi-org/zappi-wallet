@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { EventBus } from '@/core/events/event-bus'
 import { ContactService } from '@/core/services/contact.service'
 import type { ContactRepository } from '@/core/ports/driven/contact.repository.port'
 import { classifyAddress, type Contact } from '@/core/domain/contact'
@@ -214,5 +215,37 @@ describe('classifyAddress', () => {
     ['', 'custom'],
   ])('%j is %s', (value, type) => {
     expect(classifyAddress(value)).toBe(type)
+  })
+
+  describe('telling the account backup', () => {
+    const withBus = () => {
+      const emit = vi.fn()
+      const r = createMockRepo()
+      return { emit, service: new ContactService(r, { emit } as unknown as EventBus), repo: r }
+    }
+
+    it('says contacts changed after a create, an edit and a delete', async () => {
+      const { emit, service } = withBus()
+
+      await service.create({ name: 'Alice', addresses: [] })
+      await service.update('a', { name: 'Alicia' })
+      await service.delete('a')
+
+      expect(emit).toHaveBeenCalledTimes(3)
+      expect(emit).toHaveBeenCalledWith({ type: 'contacts:changed', payload: {} })
+    })
+
+    it('says nothing when the change did not get stored', async () => {
+      const { emit, service, repo: r } = withBus()
+      ;(r.save as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('quota'))
+
+      await expect(service.create({ name: 'Alice', addresses: [] })).rejects.toThrow('quota')
+
+      expect(emit).not.toHaveBeenCalled()
+    })
+
+    it('works without a bus', async () => {
+      await expect(new ContactService(createMockRepo()).create({ name: 'Alice', addresses: [] })).resolves.toBeDefined()
+    })
   })
 })
