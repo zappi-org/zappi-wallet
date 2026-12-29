@@ -27,7 +27,7 @@ interface CardSource {
 const fingerprint = (source: CardSource): string => {
   const card = buildContactCard(
     { mints: source.mints ?? [], relays: source.relays ?? [], inboxPub: source.inboxPub, pushTarget: source.pushTarget },
-    0,
+    Date.now(),
   )
   const parts: unknown[] = [card.mints, [...card.relays].sort(), card.inboxPub ?? null]
   if (card.pushTarget) parts.push(card.pushTarget)

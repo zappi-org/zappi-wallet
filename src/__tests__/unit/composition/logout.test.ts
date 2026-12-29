@@ -370,6 +370,7 @@ describe('wipeAccountData', () => {
     localStorage.setItem('zappi-mint-backup-sent', '["https://m.example"]')
     localStorage.setItem('zappi-nutzap-info-retired', '1')
     localStorage.setItem('zappi-inbox-epoch', '3')
+    localStorage.setItem('zappi-push-target', '{"identity":"i","target":"t"}')
     localStorage.setItem('zappi-myaddress-cache:deadbeef', '{"address":"old@zappi.link"}')
     localStorage.setItem('zappi-myaddress-cache:beefdead', '{"address":"other@zappi.link"}')
     // To be kept
@@ -388,6 +389,7 @@ describe('wipeAccountData', () => {
     expect(localStorage.getItem('zappi-mint-backup-sent')).toBeNull()
     expect(localStorage.getItem('zappi-nutzap-info-retired')).toBeNull()
     expect(localStorage.getItem('zappi-inbox-epoch')).toBeNull()
+    expect(localStorage.getItem('zappi-push-target')).toBeNull()
     expect(localStorage.getItem('zappi-myaddress-cache:deadbeef')).toBeNull()
     expect(localStorage.getItem('zappi-myaddress-cache:beefdead')).toBeNull()
     expect(localStorage.getItem('zappi-swapout-intro-seen')).toBeNull()

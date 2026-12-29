@@ -376,6 +376,8 @@ export class WebPushAdapter {
   private readonly persistIntent: (opts: PushDevOptions | null) => Promise<void>
   private readonly readIntent: () => Promise<PushDevOptions | null>
   private readonly pushTargetCache: PushTargetCache | null
+  /** Raised when the target is dropped, so a seal that was already running does not bring it back. */
+  private pushTargetGeneration = 0
   /** Last registered message (this session) — dev readout keys on it. */
   private lastMessage: string | null = null
 
@@ -426,20 +428,21 @@ export class WebPushAdapter {
   }
 
   async sync(relays?: string[]): Promise<void> {
-    if (!this.supported) return
-    if (this.browser.permission() !== 'granted') {
-      this.pushTargetCache?.clear() // permission was taken back: friends must stop being offered a way to wake me
+    if (!this.supported || this.browser.permission() !== 'granted') {
+      // Push is not configured here any more, or the permission was taken back: friends must stop
+      // being offered a way to wake me.
+      this.dropPushTarget()
       return
     }
     // Activate마다 재등록할 때는 영속된 의도(dev 모드)를 따르고, 없으면 프로덕션 기본값.
     const intent = await this.readIntent()
-    await this.register(relays, intent ?? {})
-    await this.refreshPushTarget()
+    // A server that refused the registration will not wake the device, so no target is made for it.
+    if ((await this.register(relays, intent ?? {})) === 'ok') await this.refreshPushTarget()
   }
 
   async disable(): Promise<void> {
+    this.dropPushTarget() // even when push is not configured: an old target must not stay on my card
     if (!this.supported) return
-    this.pushTargetCache?.clear()
     const registration = await this.browser.getRegistration()
     const subscription = await registration?.pushManager?.getSubscription()
     if (subscription) await subscription.unsubscribe()
@@ -515,18 +518,37 @@ export class WebPushAdapter {
    */
   private async refreshPushTarget(): Promise<void> {
     const cache = this.pushTargetCache
+    if (!cache) return
     const serverPubkey = this.config?.serverPubkey
-    if (!cache || !serverPubkey) return
+    if (!serverPubkey) return cache.clear() // no server key (a build without it): nothing to offer
+    const generation = this.pushTargetGeneration
+    let push: PushMaterial | null
+    let identity: string
     try {
-      const push = await this.currentPushMaterial()
-      if (!push) return cache.clear()
-      const identity = await sha256Hex(`${push.endpoint}\n${push.keys.p256dh}\n${push.keys.auth}`)
-      if (cache.getFor(identity)) return
-      cache.set(identity, await this.sdk.sealPushTarget(serverPubkey, push))
+      push = await this.currentPushMaterial()
+      // The target is for this server, this wallet and this subscription; any of them changing means a new one.
+      identity = push
+        ? await sha256Hex(`${serverPubkey}\n${getPublicKey(this.identitySecretKey)}\n${push.endpoint}\n${push.keys.p256dh}\n${push.keys.auth}`)
+        : ''
+    } catch (error) {
+      console.warn('[push] push target lookup failed:', error)
+      return // a one-off failure must not cost every friend two card sends
+    }
+    if (!push) return cache.clear()
+    if (cache.getFor(identity)) return
+    try {
+      const target = await this.sdk.sealPushTarget(serverPubkey, push)
+      // Push was turned off while this was sealing: the target would be for a subscription that is gone.
+      if (generation === this.pushTargetGeneration) cache.set(identity, target)
     } catch (error) {
       console.warn('[push] push target failed:', error)
-      cache.clear()
+      cache.clear() // the one held is for another subscription
     }
+  }
+
+  private dropPushTarget(): void {
+    this.pushTargetGeneration++
+    this.pushTargetCache?.clear()
   }
 
   private async currentPushMaterial(): Promise<PushMaterial | null> {

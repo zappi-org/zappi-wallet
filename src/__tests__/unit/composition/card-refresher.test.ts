@@ -342,10 +342,10 @@ describe('CardRefresher and my push target', () => {
   afterEach(() => vi.useRealTimers())
 
   const TARGET = 'A'.repeat(1446) + '=='
-  const OTHER = 'B'.repeat(1446) + '=='
+  const OTHER = 'B'.repeat(1445) + 'A=='
 
-  function setup(stored: string | null) {
-    let source: { mints: string[]; relays: string[]; pushTarget?: string } = { ...A }
+  function setup(stored: string | null, pushTarget?: string) {
+    let source: { mints: string[]; relays: string[]; pushTarget?: string } = { ...A, pushTarget }
     let onChange: () => void = () => {}
     const send = sendMock()
     const store = memoryStore(stored)
@@ -399,9 +399,14 @@ describe('CardRefresher and my push target', () => {
     await wait()
     const sent = first.store.peek()
 
-    const closed = setup(sent)
+    // restarted with the same target: nothing to send, even after the delay
+    const same = setup(sent, TARGET)
+    same.refresher.start()
+    await wait()
+    expect(same.send).not.toHaveBeenCalled()
+
+    const closed = setup(sent, TARGET)
     closed.refresher.start()
-    expect(closed.send).not.toHaveBeenCalled() // same as what friends hold
     closed.set(OTHER)
     await wait()
     expect(closed.send).toHaveBeenCalledTimes(1)

@@ -59,6 +59,7 @@ import {
 import { SwapOutActiveError } from '@/core/errors/swap-out'
 import { deleteLegacyGraceDatabase } from '@/adapters/storage/legacy-grace-cleanup'
 import { AnchorStoreAdapter } from '@/adapters/storage/anchor-store.adapter'
+import { PushTargetCache } from '@/adapters/runtime/push-target-cache'
 import { LocalInboxEpochStore } from '@/adapters/storage/inbox-epoch.store.adapter'
 import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, NUTZAP_INFO_RETIRED_KEY, SentFingerprintStore } from '@/adapters/storage/sent-fingerprint.store.adapter'
 import { LocalStorageBalanceCache } from '@/adapters/cache/local-storage-balance-cache.adapter'
@@ -157,6 +158,8 @@ export async function wipeAccountData(deps: WipeAccountDeps): Promise<void> {
     new LocalStorageBalanceCache().clear()
     // What friends and the mint backup were last sent: a new account must not skip its first send because of it.
     new SentFingerprintStore(CARD_SENT_KEY).clear()
+    // The sealed push target is for this account's subscription: a new account must not put it on its own card.
+    new PushTargetCache().clear()
     new SentFingerprintStore(MINT_BACKUP_SENT_KEY).clear()
     // The number of my receive key: a new account starts at the first key, not the old one's.
     new LocalInboxEpochStore().clear()

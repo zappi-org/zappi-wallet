@@ -142,7 +142,8 @@ describe('push target on the card', () => {
   it('puts a well-formed target on my card and leaves it off otherwise', () => {
     expect(buildContactCard({ ...source, pushTarget: TARGET }, NOW).pushTarget).toBe(TARGET)
     expect(buildContactCard(source, NOW)).not.toHaveProperty('pushTarget')
-    for (const bad of ['', 'abc', TARGET + 'A', 'A'.repeat(1448), 'A'.repeat(1445) + '$==', TARGET.replace('==', '=A')]) {
+    // the last one has a stray bit set in the final data character: not what any sealer writes
+    for (const bad of ['', 'abc', TARGET + 'A', 'A'.repeat(1448), 'A'.repeat(1445) + '$==', TARGET.replace('==', '=A'), 'A'.repeat(1445) + 'B==']) {
       expect(buildContactCard({ ...source, pushTarget: bad }, NOW)).not.toHaveProperty('pushTarget')
     }
   })

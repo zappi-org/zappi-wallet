@@ -198,15 +198,28 @@ describe('WebPushAdapter push target', () => {
     return new PushTargetCache({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) })
   }
   const make = (over: Partial<Spec> = {}) => {
-    const cache = memory()
-    return { cache, h: harness({ name: 'x', config: WITH_KEY, cache, browser: { existing: true }, sub: 0, ...over }) }
+    const cache = over.cache ?? memory()
+    const h = harness({ name: 'x', config: WITH_KEY, cache, browser: { existing: true }, sub: 0, ...over })
+    // Like the real sealer, the result depends on the key and the subscription it is given.
+    ;(h.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockImplementation(async (key: string, push: PushMaterial) => sealedFor(key, push.endpoint))
+    return { cache, h }
+  }
+  const sealedFor = (key: string, endpoint: string) => `sealed:${key.slice(0, 2)}:${endpoint}`
+  const CHANGED = {
+    pushManager: {
+      getSubscription: async () => ({
+        toJSON: () => ({ ...MATERIAL, endpoint: 'https://push.example/other' }),
+        unsubscribe: vi.fn(),
+        options: { applicationServerKey: urlBase64ToUint8Array(CONFIG.vapidPublicKey) },
+      }),
+    },
   }
 
   it('seals the subscription to the server key when push is enabled', async () => {
     const { cache, h } = make()
     await expect(h.adapter.enable()).resolves.toBe(true)
     expect(h.sdk.sealPushTarget).toHaveBeenCalledWith(SERVER_KEY, MATERIAL)
-    expect(cache.get()).toBe('sealed')
+    expect(cache.get()).toBe(sealedFor(SERVER_KEY, MATERIAL.endpoint))
   })
 
   it('keeps the same sealed string while the subscription is the same', async () => {
@@ -223,20 +236,92 @@ describe('WebPushAdapter push target', () => {
   it('seals again when the browser subscription changed', async () => {
     const { cache, h } = make()
     await h.adapter.enable()
-    ;(h.browser.getRegistration as ReturnType<typeof vi.fn>).mockResolvedValue({
-      pushManager: {
-        getSubscription: async () => ({
-          toJSON: () => ({ ...MATERIAL, endpoint: 'https://push.example/other' }),
-          unsubscribe: vi.fn(),
-          options: { applicationServerKey: urlBase64ToUint8Array(CONFIG.vapidPublicKey) },
-        }),
-      },
-    })
+    const before = cache.get()
+    ;(h.browser.getRegistration as ReturnType<typeof vi.fn>).mockResolvedValue(CHANGED)
     ;(h.sdk.parsePushMaterial as ReturnType<typeof vi.fn>).mockImplementation(async (v: unknown) => v as PushMaterial)
     await h.adapter.sync()
     expect(h.sdk.sealPushTarget).toHaveBeenCalledTimes(2)
-    expect(h.sdk.sealPushTarget).toHaveBeenLastCalledWith(SERVER_KEY, { ...MATERIAL, endpoint: 'https://push.example/other' })
-    expect(cache.get()).toBe('sealed')
+    expect(cache.get()).toBe(sealedFor(SERVER_KEY, 'https://push.example/other'))
+    expect(cache.get()).not.toBe(before)
+  })
+
+  it('keeps the held target through a one-off lookup failure, so friends are not sent two cards', async () => {
+    const { cache, h } = make()
+    await h.adapter.enable()
+    const held = cache.get()
+    const parse = h.sdk.parsePushMaterial as ReturnType<typeof vi.fn>
+    parse.mockResolvedValueOnce(MATERIAL).mockRejectedValueOnce(new Error('lookup'))
+    await h.adapter.sync()
+    expect(cache.get()).toBe(held)
+  })
+
+  it('drops the held target when a new subscription cannot be sealed', async () => {
+    const { cache, h } = make()
+    await h.adapter.enable()
+    ;(h.browser.getRegistration as ReturnType<typeof vi.fn>).mockResolvedValue(CHANGED)
+    ;(h.sdk.parsePushMaterial as ReturnType<typeof vi.fn>).mockImplementation(async (v: unknown) => v as PushMaterial)
+    ;(h.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'))
+    await h.adapter.sync()
+    expect(cache.get()).toBeUndefined() // the held one is for the old subscription
+  })
+
+  it('makes a new target when the server key changed, and drops it when the key is gone', async () => {
+    const first = make()
+    await first.h.adapter.enable()
+    expect(first.cache.get()).toBe(sealedFor(SERVER_KEY, MATERIAL.endpoint))
+
+    const rotated = make({ cache: first.cache, config: { ...CONFIG, serverPubkey: 'cd'.repeat(32) } })
+    await rotated.h.adapter.sync()
+    expect(first.cache.get()).toBe(sealedFor('cd'.repeat(32), MATERIAL.endpoint)) // the old one would not open on the new server
+
+    const removed = make({ cache: first.cache, config: CONFIG }) // a build without the key
+    await removed.h.adapter.sync()
+    expect(first.cache.get()).toBeUndefined()
+  })
+
+  it('a different wallet on the same subscription does not reuse the target', async () => {
+    const { cache, h } = make()
+    await h.adapter.enable()
+    const other = harness({ name: 'x', config: WITH_KEY, cache, browser: { existing: true }, sub: 0 })
+    ;(other.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockResolvedValue('for-the-other-wallet')
+    // harness fixes the identity key; build the second adapter with another one
+    const adapter = new WebPushAdapter({
+      config: WITH_KEY, identitySecretKey: new Uint8Array(32).fill(7), browser: other.browser, sdk: other.sdk, pushTargetCache: cache,
+      labelToken: async () => 't', storeLabel: async () => undefined, persistIntent: async () => undefined, readIntent: async () => null,
+    })
+    await adapter.sync()
+    expect(cache.get()).toBe('for-the-other-wallet')
+  })
+
+  it('makes none on sync when the server refused the registration', async () => {
+    const { cache, h } = make({ sdk: { status: 401 } })
+    await h.adapter.sync()
+    expect(h.sdk.sealPushTarget).not.toHaveBeenCalled()
+    expect(cache.get()).toBeUndefined()
+  })
+
+  it('drops it even when push is not configured here, and when disable is called', async () => {
+    const cache = memory()
+    cache.set('i', 'old-target')
+    const unconfigured = make({ cache, config: null })
+    await unconfigured.h.adapter.disable()
+    expect(cache.get()).toBeUndefined()
+
+    cache.set('i', 'old-target')
+    await unconfigured.h.adapter.sync()
+    expect(cache.get()).toBeUndefined()
+  })
+
+  it('a seal that finishes after push was turned off does not bring the target back', async () => {
+    const { cache, h } = make()
+    let release: (target: string) => void = () => {}
+    ;(h.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise<string>((resolve) => { release = resolve }))
+    const enabling = h.adapter.enable()
+    await vi.waitFor(() => expect(h.sdk.sealPushTarget).toHaveBeenCalled())
+    await h.adapter.disable()
+    release('late-target')
+    await enabling
+    expect(cache.get()).toBeUndefined()
   })
 
   it('makes none without the server key, and none when sealing fails', async () => {

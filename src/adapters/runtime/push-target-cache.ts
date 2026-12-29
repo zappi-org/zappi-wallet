@@ -47,19 +47,22 @@ export class PushTargetCache {
     try {
       this.storage?.setItem(KEY, JSON.stringify({ identity, target }))
     } catch {
-      return // storage full or blocked: the card goes without a push target
+      // Storage full or blocked: the card goes without a push target. Keeping the old one would offer
+      // friends a subscription that is no longer the browser's.
+      this.clear()
+      return
     }
     this.notify()
   }
 
   clear(): void {
-    if (this.read() === null) return
+    const held = this.read() !== null
     try {
-      this.storage?.removeItem(KEY)
+      this.storage?.removeItem(KEY) // also takes out an entry that cannot be read
     } catch {
       return
     }
-    this.notify()
+    if (held) this.notify()
   }
 
   /** Calls `listener` whenever the target changes; returns how to stop. */

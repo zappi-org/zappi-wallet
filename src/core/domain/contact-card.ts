@@ -49,8 +49,8 @@ export interface StoredFriendCard {
 export type CardError = 'too-large' | 'malformed' | 'newer-version' | 'expired' | 'invalid-field'
 
 const HEX64 = /^[0-9a-f]{64}$/
-/** 1,084 bytes as standard base64 with padding: 1,446 characters and `==`. */
-const PUSH_TARGET = /^[A-Za-z0-9+/]{1446}==$/
+/** 1,084 bytes as standard base64 with padding; the last data character carries 2 bits, so only A, Q, g, w. */
+const PUSH_TARGET = /^[A-Za-z0-9+/]{1445}[AQgw]==$/
 
 /**
  * My card from the mints and relays I use. Anything a friend's reader would reject (an http

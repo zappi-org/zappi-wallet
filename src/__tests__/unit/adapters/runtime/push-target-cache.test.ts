@@ -54,4 +54,27 @@ describe('PushTargetCache', () => {
     none.set('s', 't')
     expect(none.get()).toBeUndefined()
   })
+
+  it('drops the old target when a new one cannot be stored, instead of offering a dead subscription', () => {
+    const storage = memory()
+    const cache = new PushTargetCache(storage)
+    cache.set('sub-a', 'target-a')
+    const onChange = vi.fn()
+    cache.subscribe(onChange)
+    storage.setItem = () => { throw new Error('quota') }
+    cache.set('sub-b', 'target-b')
+    expect(cache.get()).toBeUndefined()
+    expect(onChange).toHaveBeenCalledTimes(1) // the card changes, so friends are told
+  })
+
+  it('clear removes an entry that cannot be read, without calling it a change', () => {
+    const storage = memory()
+    storage.data.set('zappi-push-target', 'not json')
+    const cache = new PushTargetCache(storage)
+    const onChange = vi.fn()
+    cache.subscribe(onChange)
+    cache.clear()
+    expect(storage.data.has('zappi-push-target')).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
 })
