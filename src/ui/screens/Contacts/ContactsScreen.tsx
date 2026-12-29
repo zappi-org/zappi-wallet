@@ -461,7 +461,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
                             <button
                               onClick={() => askFriend(contact)}
                               disabled={!view.canRequest}
-                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-foreground/[0.06] text-foreground text-caption font-semibold active:opacity-80 transition-opacity disabled:opacity-40"
+                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-brand-50 text-foreground text-caption font-semibold active:opacity-80 transition-opacity disabled:opacity-40"
                             >
                               <UserPlus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
                               {t('contacts.relation.add')}
@@ -470,7 +470,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
                           {view.indicator === 'incoming' && (
                             <button
                               onClick={() => openIncoming(contact)}
-                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-foreground/[0.06] text-foreground text-caption font-semibold active:opacity-80 transition-opacity"
+                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-brand-50 text-foreground text-caption font-semibold active:opacity-80 transition-opacity"
                             >
                               <UserPlus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
                               {t('contacts.relation.review')}
@@ -479,7 +479,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
                           {view.canCancel && (
                             <button
                               onClick={() => { const pk = rels.pubkeyOf(contact); if (pk) void runAction(pk, 'cancel') }}
-                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-foreground/[0.06] text-foreground text-caption font-semibold active:opacity-80 transition-opacity"
+                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-brand-50 text-foreground text-caption font-semibold active:opacity-80 transition-opacity"
                             >
                               <X className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
                               {t('contacts.relation.cancelRequest')}
@@ -488,7 +488,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
                           <button
                             onClick={() => handleEdit(contact)}
                             aria-label={t('contacts.editContact')}
-                            className="flex items-center justify-center w-10 h-10 rounded-card bg-foreground/[0.06] active:opacity-80 transition-opacity"
+                            className="flex items-center justify-center w-10 h-10 rounded-card bg-brand-50 active:opacity-80 transition-opacity"
                           >
                             <Pencil className="w-3.5 h-3.5 text-foreground" strokeWidth={1.5} absoluteStrokeWidth />
                           </button>

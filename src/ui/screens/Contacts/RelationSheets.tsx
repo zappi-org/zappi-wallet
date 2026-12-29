@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
 import { shortNpub } from '@/utils/contact-relation'
+import { tintButton } from './contact-styles'
 
 export interface RelationSheetTarget {
   pubkey: string
@@ -40,7 +41,7 @@ export function FriendRequestSheet({ target, busy, onConfirm, onClose }: {
           <p className="text-body font-semibold text-foreground">{t('contacts.relation.confirmQuestion', { name: target.name })}</p>
           <p className="text-caption text-foreground-muted">{t('contacts.relation.confirmBody', { name: target.name })}</p>
           <div className="flex gap-2">
-            <Button variant="secondary" size="lg" onClick={onClose} className="flex-1">{t('common.cancel')}</Button>
+            <Button variant="secondary" size="lg" onClick={onClose} className={`flex-1 ${tintButton}`}>{t('common.cancel')}</Button>
             <Button variant="brand" size="lg" loading={busy} onClick={onConfirm} className="flex-1">
               {t('contacts.relation.send')}
             </Button>
@@ -78,7 +79,7 @@ export function IncomingRequestSheet({ target, until, busy, onAccept, onDecline,
           <Person name={target.name} npub={target.npub} aside={t('contacts.relation.until', { when })} />
           <p className="text-caption text-foreground-muted">{t('contacts.relation.incomingBody', { name: target.name })}</p>
           <div className="flex gap-2">
-            <Button variant="secondary" size="lg" disabled={busy} onClick={onDecline} className="flex-1">
+            <Button variant="secondary" size="lg" disabled={busy} onClick={onDecline} className={`flex-1 ${tintButton}`}>
               {t('contacts.relation.decline')}
             </Button>
             <Button variant="brand" size="lg" loading={busy} onClick={onAccept} className="flex-1">
@@ -111,7 +112,7 @@ export function UnblockSheet({ target, title, body, cancelLabel, busy, onConfirm
             <Button variant="brand" size="lg" loading={busy} onClick={onConfirm} className="w-full">
               {t('contacts.relation.unblock')}
             </Button>
-            <Button variant="secondary" size="lg" disabled={busy} onClick={onClose} className="w-full">{cancelLabel}</Button>
+            <Button variant="secondary" size="lg" disabled={busy} onClick={onClose} className={`w-full ${tintButton}`}>{cancelLabel}</Button>
           </div>
         </div>
       )}

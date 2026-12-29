@@ -1,7 +1,10 @@
 import { useState, useCallback } from 'react'
 import { Loader2, CheckCircle2, AlertCircle, Plus, X, UserMinus, Ban, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Modal } from '@/ui/components/common'
+import { createPortal } from 'react-dom'
+import { BottomSheet } from '@/ui/components/common/BottomSheet'
+import { ContactSheetHeader } from './ContactSheetHeader'
+import { fieldClass, tintButton } from './contact-styles'
 import { Button } from '@/ui/components/common/Button'
 import { QrScannerModal } from '@/ui/components/common/QrScannerModal'
 import { CameraFilled } from '@/ui/components/icons/CameraFilled'
@@ -88,13 +91,10 @@ export function ContactFormModal({ isOpen, onClose, onSave, contact, kindOf, fri
   const resetKey = `${isOpen}-${contact?.id ?? 'new'}`
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title={contact ? t('contacts.editContact') : t('contacts.addContact')}
-    >
+    <BottomSheet isOpen={isOpen} onClose={onClose} ariaLabelledBy="contact-form-title" portal closeWhenCovered>
+      <ContactSheetHeader id="contact-form-title" title={contact ? t('contacts.editContact') : t('contacts.addContact')} onClose={onClose} />
       <ContactFormInner key={resetKey} contact={contact} onSave={onSave} onClose={onClose} kindOf={kindOf} friend={friend} onDelete={onDelete} initialAddress={initialAddress} />
-    </Modal>
+    </BottomSheet>
   )
 }
 
@@ -168,34 +168,36 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
   }, [])
 
   return (
-    <div className="space-y-5 py-2">
+    <div className="space-y-4 px-5 pb-6">
+      {friend && contact && <FriendSectionView friend={friend} />}
+
       {/* Name */}
       <div>
-        <p className="text-caption font-medium text-foreground-muted mb-1">
+        <p className="text-caption font-semibold text-foreground-muted mb-1.5">
           {t('contacts.name')} <span className="text-overline text-foreground-muted ml-1">{name.length}/{LIMITS.MAX_CONTACT_NAME_LENGTH}</span>
         </p>
-        <div className="flex items-center border-b border-border focus-within:border-foreground/20 transition-colors">
+        <div className={fieldClass}>
           <input
             type="text"
             value={name}
             onChange={(e) => { setName(e.target.value.slice(0, LIMITS.MAX_CONTACT_NAME_LENGTH)); setError('') }}
             placeholder={t('contacts.namePlaceholder')}
             maxLength={LIMITS.MAX_CONTACT_NAME_LENGTH}
-            className="flex-1 min-w-0 bg-transparent py-2 text-body font-medium text-foreground placeholder:text-foreground-muted placeholder:font-medium focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-body text-foreground placeholder:text-foreground-muted focus:outline-none"
           />
         </div>
       </div>
 
       {/* Addresses */}
       <div>
-        <p className="text-caption font-medium text-foreground-muted mb-1">{t('contacts.address')}</p>
+        <p className="text-caption font-semibold text-foreground-muted mb-1.5">{t('contacts.address')}</p>
         {addresses.map((value) => {
           const kind = kindOf(value)
           return (
-            <div key={value} className="flex items-center gap-2 rounded-card bg-foreground/[0.04] px-3 py-2.5 mb-2">
+            <div key={value} className="flex items-center gap-2.5 rounded-card bg-background px-3 h-12 mb-2">
               <RecipientEndpointIcon kind={kind === 'lnurl' ? 'lightning' : kind === 'other' ? 'generic' : 'zappi'} className="h-4 w-4 shrink-0" />
-              <span className="flex-1 min-w-0 truncate text-caption text-foreground">{value}</span>
-              <span className="shrink-0 text-overline text-foreground-muted">{KIND_LABEL[kind]}</span>
+              <span className="flex-1 min-w-0 truncate text-body text-foreground">{value}</span>
+              <span className="shrink-0 text-overline font-semibold text-foreground-muted">{KIND_LABEL[kind]}</span>
               <button
                 onClick={() => setAddresses((prev) => prev.filter((v) => v !== value))}
                 aria-label={t('common.delete')}
@@ -206,31 +208,23 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
             </div>
           )
         })}
-        <div className="flex items-center border-b border-border focus-within:border-foreground/20 transition-colors">
+        <div className={fieldClass}>
           <input
             type="text"
             value={address}
             onChange={(e) => { setAddress(e.target.value); setError(''); setVerifyStatus('idle') }}
             placeholder={t('contacts.addressPlaceholder')}
-            className="flex-1 min-w-0 bg-transparent py-2 text-body font-medium text-foreground placeholder:text-foreground-muted placeholder:font-medium focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-body text-foreground placeholder:text-foreground-muted focus:outline-none"
           />
           <button
             onClick={() => setShowScanner(true)}
             aria-label={t('scanner.title')}
-            className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] transition-colors shrink-0"
+            className="-mr-2 w-10 h-10 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] transition-colors shrink-0"
           >
             <CameraFilled className="text-foreground-muted" />
           </button>
         </div>
-        <div className="flex items-center gap-2 mt-1.5 min-h-[20px]">
-          <button
-            onClick={handleAddAddress}
-            disabled={!address.trim() || verifyStatus === 'verifying'}
-            className="flex items-center gap-1 text-caption font-medium text-brand disabled:opacity-40"
-          >
-            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
-            {t('contacts.addAddress')}
-          </button>
+        <div className="flex items-center justify-end gap-2 mt-2 min-h-[20px]">
           {verifyStatus === 'verifying' && (
             <Loader2 className="w-3.5 h-3.5 text-foreground-muted animate-spin" />
           )}
@@ -240,10 +234,16 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
           {verifyStatus === 'invalid' && (
             <AlertCircle className="w-3.5 h-3.5 text-accent-danger" />
           )}
+          <button
+            onClick={handleAddAddress}
+            disabled={!address.trim() || verifyStatus === 'verifying'}
+            className="flex items-center gap-1 text-body font-semibold text-brand disabled:opacity-40"
+          >
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+            {t('contacts.addAddress')}
+          </button>
         </div>
       </div>
-
-      {friend && contact && <FriendSectionView friend={friend} />}
 
       {/* Error */}
       {error && (
@@ -253,11 +253,11 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
       {/* Actions */}
       <div className="flex gap-2 pt-1">
         {isEdit && onDelete ? (
-          <Button variant="secondary" size="lg" onClick={onDelete} icon={<Trash2 className="w-4 h-4 text-accent-danger" />} className="flex-1">
+          <Button variant="secondary" size="lg" onClick={onDelete} icon={<Trash2 className="w-4 h-4 text-foreground" strokeWidth={1.5} absoluteStrokeWidth />} className={`flex-1 ${tintButton}`}>
             {t('common.delete')}
           </Button>
         ) : (
-          <Button variant="secondary" size="lg" onClick={onClose} className="flex-1">
+          <Button variant="secondary" size="lg" onClick={onClose} className={`flex-1 ${tintButton}`}>
             {t('common.cancel')}
           </Button>
         )}
@@ -272,7 +272,11 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
         </Button>
       </div>
 
-      <QrScannerModal isOpen={showScanner} onClose={() => setShowScanner(false)} onScan={handleScan} />
+      {/* Portalled to the body: inside the sheet, its transform would pin the fixed scanner to the sheet. */}
+      {createPortal(
+        <QrScannerModal isOpen={showScanner} onClose={() => setShowScanner(false)} onScan={handleScan} />,
+        document.body,
+      )}
     </div>
   )
 }
@@ -287,25 +291,27 @@ function FriendSectionView({ friend }: { friend: FriendSection }) {
     friend: t('contacts.relation.mutual'),
     blocked: t('contacts.relation.blockedHint'),
   }
+  const isFriend = state === 'friend'
   return (
-    <div className="rounded-card bg-foreground/[0.04] p-3">
+    <div className="rounded-card bg-background p-3">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-body font-semibold text-foreground">{t('contacts.relation.friend')}</p>
-          <p className="text-caption text-foreground-muted">{status[state]}</p>
+          <p className="text-body font-bold text-foreground">{t('contacts.relation.friend')}</p>
+          {!isFriend && <p className="text-caption text-foreground-muted">{status[state]}</p>}
         </div>
+        {isFriend && <p className="text-caption text-foreground-muted">{status[state]}</p>}
         {state === 'none' && (
-          <Button variant="brand" size="sm" disabled={!friend.canRequest} onClick={friend.onRequest}>
+          <Button variant="brand" size="sm" disabled={!friend.canRequest} onClick={friend.onRequest} className="rounded-full shadow-none">
             {t('contacts.relation.add')}
           </Button>
         )}
         {state === 'outgoing' && (
-          <Button variant="secondary" size="sm" onClick={() => friend.onAct('cancel')}>
+          <Button variant="secondary" size="sm" onClick={() => friend.onAct('cancel')} className={tintButton}>
             {t('contacts.relation.cancelRequest')}
           </Button>
         )}
         {state === 'blocked' && (
-          <Button variant="secondary" size="sm" onClick={() => friend.onAct('unblock')}>
+          <Button variant="secondary" size="sm" onClick={() => friend.onAct('unblock')} className={tintButton}>
             {t('contacts.relation.unblock')}
           </Button>
         )}
@@ -313,12 +319,12 @@ function FriendSectionView({ friend }: { friend: FriendSection }) {
       {state === 'none' && !friend.canRequest && (
         <p className="mt-2 text-overline text-foreground-muted">{t('contacts.relation.needsZappi')}</p>
       )}
-      {state === 'friend' && (
+      {isFriend && (
         <div className="flex gap-2 mt-3">
-          <Button variant="secondary" size="md" icon={<UserMinus className="w-3.5 h-3.5" />} onClick={() => friend.onAct('unfriend')} className="flex-1">
+          <Button variant="secondary" size="lg" icon={<UserMinus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />} onClick={() => friend.onAct('unfriend')} className={`flex-1 ${tintButton}`}>
             {t('contacts.relation.unfriend')}
           </Button>
-          <Button variant="secondary" size="md" icon={<Ban className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />} onClick={() => friend.onAct('block')} className="flex-1">
+          <Button variant="secondary" size="lg" icon={<Ban className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />} onClick={() => friend.onAct('block')} className={`flex-1 ${tintButton}`}>
             {t('contacts.relation.block')}
           </Button>
         </div>

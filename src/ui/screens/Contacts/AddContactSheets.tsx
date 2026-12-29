@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, ScanLine, Share2, ChevronRight, X } from 'lucide-react'
+import { Check, Copy, ScanLine, Share2, ChevronRight } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
 import { QRCodeDisplay } from '@/ui/components/common/QRCodeDisplay'
@@ -9,6 +9,8 @@ import { QrScannerModal } from '@/ui/components/common/QrScannerModal'
 import { useCopyFeedback } from '@/ui/hooks/use-copy-feedback'
 import { LIMITS } from '@/core/constants'
 import { shortNpub } from '@/utils/contact-relation'
+import { ContactSheetHeader } from './ContactSheetHeader'
+import { fieldClass, tintButton } from './contact-styles'
 
 /** W1: the ways to add a contact. A typed, pasted or scanned value goes to `onValue`. */
 export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
@@ -40,17 +42,7 @@ export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
     <>
       {/* The sheet is portalled above the screen, where the scanner modal lives, so it steps aside while scanning. */}
       <BottomSheet isOpen={isOpen && !scanning} onClose={onClose} ariaLabelledBy="add-contact-title" portal closeWhenCovered>
-        <div className="flex items-center justify-between gap-3 px-5 pb-3">
-          <h3 id="add-contact-title" className="text-subtitle font-semibold text-foreground">{t('contacts.add.title')}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-foreground-muted active:opacity-80"
-          >
-            <X className="h-4 w-4" strokeWidth={1.5} absoluteStrokeWidth />
-          </button>
-        </div>
+        <ContactSheetHeader id="add-contact-title" title={t('contacts.add.title')} onClose={onClose} />
         <div className="px-5 pb-6 space-y-3">
           <div className="flex items-stretch gap-2">
             <input
@@ -66,7 +58,7 @@ export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
               enterKeyHint="go"
               className="flex-1 min-w-0 rounded-card border-[1.25px] border-brand bg-background-card px-3 py-3 text-body text-foreground placeholder:text-foreground-muted focus:outline-none"
             />
-            <Button variant="secondary" size="md" onClick={() => void paste()} className="h-auto bg-brand-50 font-semibold hover:bg-brand-100">{t('common.paste')}</Button>
+            <Button variant="secondary" size="md" onClick={() => void paste()} className={`h-auto ${tintButton}`}>{t('common.paste')}</Button>
           </div>
           <button type="button" onClick={() => setScanning(true)} className={rowClass}>
             <span className={iconWrap}><ScanLine className="h-4 w-4 text-brand" strokeWidth={1.5} absoluteStrokeWidth /></span>
@@ -118,7 +110,7 @@ export function MyQrSheet({ isOpen, onClose, name, npub, link }: {
         <p className="text-caption text-foreground-muted">{shortNpub(npub)}</p>
         <p className="text-caption text-foreground-muted text-center">{t('contacts.add.myQrBody')}</p>
         <div className="flex w-full gap-2">
-          <Button variant="secondary" size="lg" disabled={!link} icon={isCopied() ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} onClick={() => void copy(link)} className="flex-1">
+          <Button variant="secondary" size="lg" disabled={!link} icon={isCopied() ? <Check className={`w-4 h-4 ${tintButton}`} /> : <Copy className="w-4 h-4" />} onClick={() => void copy(link)} className="flex-1">
             {isCopied() ? t('common.copied') : t('contacts.add.copyLink')}
           </Button>
           {/* shortcut: share() falls back to copy where Web Share is missing, so the button always works */}
@@ -149,7 +141,7 @@ export function ScanConfirmSheet({ target, busy, onSave, onClose }: {
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-body font-semibold text-foreground">?</div>
             <p className="min-w-0 truncate text-body font-semibold text-foreground">{shortNpub(target.npub)}</p>
           </div>
-          <label className="flex items-center gap-3 rounded-card bg-foreground/[0.04] px-3">
+          <label className={`${fieldClass} gap-3`}>
             <span className="text-caption text-foreground-muted">{t('contacts.name')}</span>
             <input
               type="text"
@@ -162,7 +154,7 @@ export function ScanConfirmSheet({ target, busy, onSave, onClose }: {
           <Button variant="brand" size="lg" loading={busy} onClick={() => onSave(name, true)} className="w-full">
             {t('contacts.add.saveAndRequest')}
           </Button>
-          <Button variant="secondary" size="lg" disabled={busy} onClick={() => onSave(name, false)} className="w-full">
+          <Button variant="secondary" size="lg" disabled={busy} onClick={() => onSave(name, false)} className={`w-full ${tintButton}`}>
             {t('contacts.add.saveOnly')}
           </Button>
         </div>
@@ -185,7 +177,7 @@ export function SavedOfferSheet({ target, busy, onSend, onClose }: {
         <div className="px-5 pb-6 space-y-3">
           <p className="text-caption text-foreground-muted">{t('contacts.add.savedBody')}</p>
           <Button variant="brand" size="lg" loading={busy} onClick={onSend} className="w-full">{t('contacts.add.sendRequest')}</Button>
-          <Button variant="secondary" size="lg" disabled={busy} onClick={onClose} className="w-full">{t('contacts.add.later')}</Button>
+          <Button variant="secondary" size="lg" disabled={busy} onClick={onClose} className={`w-full ${tintButton}`}>{t('contacts.add.later')}</Button>
         </div>
       )}
     </BottomSheet>
