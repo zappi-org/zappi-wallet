@@ -34,7 +34,11 @@ vi.mock('@/composition/send-token-observer', () => ({ connectSendTokenObserver: 
 vi.mock('@/composition/transfer-sdk-bridge', () => ({ connectTransferSdkBridge: observers.connectTransferSdkBridge }))
 vi.mock('@/composition/coco-event-bridge', () => ({ connectCocoEventBridge: observers.connectCocoEventBridge }))
 
-function harness(withScheduler = true, relation?: { expireStaleRequests: () => Promise<number> }) {
+function harness(
+  withScheduler = true,
+  relation?: { expireStaleRequests: () => Promise<number> },
+  paymentRequests?: { expireStale: () => Promise<number> },
+) {
   const scheduler = { start: vi.fn(), flush: vi.fn().mockResolvedValue(undefined), stop: vi.fn().mockResolvedValue(undefined) }
   const watcher = { start: vi.fn().mockResolvedValue(undefined), stop: vi.fn(), waitForIdle: vi.fn().mockResolvedValue(undefined) }
   const incoming = { start: vi.fn(), stop: vi.fn() }
@@ -58,6 +62,7 @@ function harness(withScheduler = true, relation?: { expireStaleRequests: () => P
     nostrGateway: gateway,
     getAccountBackupScheduler: withScheduler ? () => scheduler : undefined,
     getRelation: relation ? () => relation : undefined,
+    getFriendPaymentRequests: paymentRequests ? () => paymentRequests : undefined,
   } as unknown as Parameters<typeof createLifecycle>[0])
   return { lifecycle, scheduler }
 }
@@ -146,6 +151,17 @@ describe('lifecycle and the account backup scheduler', () => {
     await expect(lifecycle.activate()).resolves.not.toThrow()
     await Promise.resolve()
 
+    expect(scheduler.start).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends payment requests nobody answered each time the wallet activates, and still activates when that fails', async () => {
+    const paymentRequests = { expireStale: vi.fn().mockRejectedValueOnce(new Error('disk full')).mockResolvedValue(0) }
+    const { lifecycle, scheduler } = harness(true, undefined, paymentRequests)
+
+    await expect(lifecycle.activate()).resolves.not.toThrow()
+    await Promise.resolve()
+
+    expect(paymentRequests.expireStale).toHaveBeenCalledTimes(1)
     expect(scheduler.start).toHaveBeenCalledTimes(1)
   })
 })

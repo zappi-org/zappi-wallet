@@ -1,0 +1,18 @@
+import type { IncomingPaymentRequest, PaymentRequestError } from '@/core/domain/friend-payment-request'
+import type { Result } from '@/core/domain/result'
+
+export type ReceivePaymentRequestError = PaymentRequestError | 'duplicate' | 'full'
+
+export interface FriendPaymentRequestUseCase {
+  /** A friend's message arrived. `sentAt` is the message's own time in ms. */
+  receive(from: string, content: unknown, sentAt: number): Promise<Result<IncomingPaymentRequest, ReceivePaymentRequestError>>
+  /** Requests waiting for me to pay or decline, newest first. A lapsed one is left out even before expireStale ends it. */
+  listPending(): Promise<IncomingPaymentRequest[]>
+  get(id: string): Promise<IncomingPaymentRequest | null>
+  /** I paid it. Returns false when it was not pending. */
+  markPaid(id: string): Promise<boolean>
+  /** I said no. Returns false when it was not pending. */
+  decline(id: string): Promise<boolean>
+  /** Ends requests nobody answered. Returns how many ended. */
+  expireStale(): Promise<number>
+}

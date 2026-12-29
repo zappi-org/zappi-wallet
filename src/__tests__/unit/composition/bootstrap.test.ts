@@ -165,6 +165,14 @@ describe('bootstrap', () => {
     expect(result.relation.expireStaleRequests).toBeTypeOf('function')
   })
 
+  it('should provide FriendPaymentRequestUseCase with correct interface', () => {
+    expect(result.friendPaymentRequest.receive).toBeTypeOf('function')
+    expect(result.friendPaymentRequest.listPending).toBeTypeOf('function')
+    expect(result.friendPaymentRequest.markPaid).toBeTypeOf('function')
+    expect(result.friendPaymentRequest.decline).toBeTypeOf('function')
+    expect(result.friendPaymentRequest.expireStale).toBeTypeOf('function')
+  })
+
   it('should provide ContactUseCase with correct interface', () => {
     expect(result.contact.list).toBeTypeOf('function')
     expect(result.contact.create).toBeTypeOf('function')

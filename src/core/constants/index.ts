@@ -40,6 +40,8 @@ export const NOSTR_KINDS = {
   CONTACT_CARD: 14471,
   PUSH_TRIGGER: 14472,
   CARD_REQUEST: 14473,
+  /** A friend asks me to pay: the rumor holds one NUT-18 payment request (creq). */
+  PAYMENT_REQUEST: 14474,
 } as const
 
 /**
@@ -142,7 +144,8 @@ export const DATABASE = {
   // v28: added relations table (friend state per Nostr identity)
   // v29: contacts carry version + changeId; a deleted contact stays as a mark (for backup merge)
   // v30: added friendCards table (the latest contact card each friend sent)
-  VERSION: 30,
+  // v31: added friendPaymentRequests table (payment requests friends sent me)
+  VERSION: 31,
 } as const
 
 /**
@@ -153,6 +156,16 @@ export const RELATION = {
   REQUEST_TTL_MS: 7 * 24 * 60 * 60 * 1000,
   /** Most requests waiting in the inbox; past it new ones are not kept. */
   INBOX_LIMIT: 200,
+} as const
+
+/**
+ * Payment requests friends send me
+ */
+export const PAYMENT_REQUEST = {
+  /** A request nobody paid or declined ends after this long, counted from when it was sent (7 days). */
+  TTL_MS: 7 * 24 * 60 * 60 * 1000,
+  /** Most requests one friend may have waiting; past it their new ones are not kept. */
+  PENDING_PER_FRIEND: 20,
 } as const
 
 /**

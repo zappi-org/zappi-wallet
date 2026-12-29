@@ -4,6 +4,11 @@
  * one card each instead of answering each other's cards forever.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { nip19 } from 'nostr-tools'
+import { TokenCodecAdapter } from '@/adapters/codec/token-codec.adapter'
+import { FriendPaymentRequestHandler } from '@/adapters/nostr/friend-payment-request-handler'
+import { FriendPaymentRequestService } from '@/core/services/friend-payment-request.service'
+import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 import { CardRequestHandler } from '@/adapters/nostr/card-request-handler'
 import { ContactCardHandler } from '@/adapters/nostr/contact-card-handler'
 import { NostrRelationMessenger } from '@/adapters/nostr/nostr-relation-messenger'
@@ -23,6 +28,8 @@ class Device {
   readonly relations = new Map<string, Relation>()
   readonly cards = new Map<string, StoredFriendCard>()
   readonly processed = new Map<string, ProcessedRecord>()
+  readonly paymentRequests = new Map<string, IncomingPaymentRequest>()
+  readonly requestService: FriendPaymentRequestService
   readonly service: RelationService
   readonly route: (msg: UnwrappedMessage, ctx: { source: 'live' | 'recovery' }) => Promise<void>
 
@@ -62,6 +69,17 @@ class Device {
       buildContactCard({ mints: [mint], relays: [`wss://${pubkey.slice(0, 4)}.example`] }, relay.clock),
     )
     this.service = new RelationService(repo, messenger, { now: () => relay.clock, cards })
+    this.requestService = new FriendPaymentRequestService(
+      {
+        addIfNew: async (r) => (this.paymentRequests.has(r.id) ? false : (this.paymentRequests.set(r.id, r), true)),
+        get: async (id) => this.paymentRequests.get(id) ?? null,
+        listByStatus: async (s) => [...this.paymentRequests.values()].filter((r) => r.status === s),
+        settle: async () => false,
+      },
+      new TokenCodecAdapter(),
+      { now: () => relay.clock },
+    )
+    const paymentRequestHandler = new FriendPaymentRequestHandler(this.service, this.requestService, processedStore as never, () => relay.clock)
     const relationHandler = new RelationMessageHandler(this.service, processedStore as never)
     const cardHandler = new ContactCardHandler(this.service, cards, processedStore as never, () => relay.clock)
     const cardRequestHandler = new CardRequestHandler(this.service, cards, messenger, processedStore as never, () => relay.clock)
@@ -70,6 +88,7 @@ class Device {
         { matches: (m) => relationHandler.matches(m), handle: (m) => relationHandler.handle(m) },
         { matches: (m) => cardHandler.matches(m), handle: (m) => cardHandler.handle(m) },
         { matches: (m) => cardRequestHandler.matches(m), handle: (m) => cardRequestHandler.handle(m) },
+        { matches: (m) => paymentRequestHandler.matches(m), handle: (m) => paymentRequestHandler.handle(m) },
       ],
       createSeenFallback(processedStore as never),
     )
@@ -202,6 +221,58 @@ describe('adding a friend, end to end', () => {
       await relay.drain()
 
       expect(relay.sent.filter((s) => s.kind === NOSTR_KINDS.CONTACT_CARD)).toHaveLength(0)
+    })
+  })
+
+  describe('a payment request', () => {
+    const codec = new TokenCodecAdapter()
+    const creqFrom = (hex: string, amount = 50) =>
+      codec.createNostrPaymentRequest({ amount, unit: 'sat', mints: ['https://alice-mint.example'], pubkey: nip19.nprofileEncode({ pubkey: hex, relays: [] }), description: 'dinner' })
+
+    const befriend = async () => {
+      await alice.service.act(BOB, 'request')
+      await relay.drain()
+      relay.tick()
+      await bob.service.act(ALICE, 'accept')
+      await relay.drain()
+    }
+
+    it('a friend’s creq lands in my pending list, ready to pay', async () => {
+      await befriend()
+      const made = creqFrom(ALICE)
+
+      relay.post(BOB, { content: made.request, sender: ALICE, kind: NOSTR_KINDS.PAYMENT_REQUEST })
+      await relay.drain()
+
+      const [pending] = await bob.requestService.listPending()
+      expect(pending).toMatchObject({ from: ALICE, requestId: made.id, amount: 50, description: 'dinner', status: 'pending', creq: made.request })
+    })
+
+    it('is not kept from someone who is not my friend', async () => {
+      relay.post(BOB, { content: creqFrom(ALICE).request, sender: ALICE, kind: NOSTR_KINDS.PAYMENT_REQUEST })
+      await relay.drain()
+
+      expect(bob.paymentRequests.size).toBe(0)
+    })
+
+    it('is not kept when it would pay someone other than the friend who sent it', async () => {
+      await befriend()
+
+      relay.post(BOB, { content: creqFrom('d'.repeat(64)).request, sender: ALICE, kind: NOSTR_KINDS.PAYMENT_REQUEST })
+      await relay.drain()
+
+      expect(bob.paymentRequests.size).toBe(0)
+    })
+
+    it('is kept once when the same message comes twice', async () => {
+      await befriend()
+      const made = creqFrom(ALICE)
+
+      relay.post(BOB, { content: made.request, sender: ALICE, kind: NOSTR_KINDS.PAYMENT_REQUEST })
+      relay.post(BOB, { content: made.request, sender: ALICE, kind: NOSTR_KINDS.PAYMENT_REQUEST })
+      await relay.drain()
+
+      expect(bob.paymentRequests.size).toBe(1)
     })
   })
 

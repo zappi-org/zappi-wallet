@@ -4,6 +4,7 @@ import type { Transaction, WalletSettings, MintMetadata, ExchangeRateCache } fro
 import type { ProcessedRecord, SyncAnchor } from '@/core/types'
 import type { Relation } from '@/core/domain/relation'
 import type { StoredFriendCard } from '@/core/domain/contact-card'
+import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 import type { GiftwrapCursorRecord } from '@/core/domain/giftwrap-cursor'
 import type { LightningReceiptCursor } from '@/core/domain/lightning-receipt-cursor'
 import type {
@@ -288,6 +289,7 @@ export class ZappiDatabase extends Dexie {
   contacts!: Table<ContactRecord, string>
   relations!: Table<Relation, string>
   friendCards!: Table<StoredFriendCard, string>
+  friendPaymentRequests!: Table<IncomingPaymentRequest, string>
   supportTickets!: Table<SupportTicketRecord, string>
   supportMessages!: Table<SupportMessageRecord, string>
   pendingTransfers!: Table<PendingTransferRecord, string>
@@ -358,6 +360,9 @@ export class ZappiDatabase extends Dexie {
 
       // Friend cards: the latest contact card each friend sent (v30)
       friendCards: 'pubkey',
+
+      // Payment requests friends sent me (v31)
+      friendPaymentRequests: 'id, from, status',
 
       // Customer support cache: scoped by derived customer support identity + support agent
       supportTickets: 'id, customerId, agentPubkey, updatedAt',
