@@ -147,6 +147,7 @@ describe('EcashTokenReceiver', () => {
       content: 'cashuAeyJt...',
       sender: 'sender-pubkey',
       kind: 14,
+      createdAt: 0,
     }
 
     const received: Array<{ type: string; payload: unknown }> = []
@@ -183,7 +184,7 @@ describe('EcashTokenReceiver', () => {
       mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
       () => 'req-open',
     )
-    const raw = (eventId: string): UnwrappedMessage => ({ eventId, content: 'cashuAeyJt...', sender: 'sender-pubkey', kind: 14 })
+    const raw = (eventId: string): UnwrappedMessage => ({ eventId, content: 'cashuAeyJt...', sender: 'sender-pubkey', kind: 14, createdAt: 0 })
 
     await withOpenRequest.handleMessage(raw('live-1'), { source: 'live' })
     await withOpenRequest.handleMessage(raw('replay-1'), { source: 'recovery' })
@@ -203,6 +204,7 @@ describe('EcashTokenReceiver', () => {
       content: 'cashuAeyJt...',
       sender: 'sender-pubkey',
       kind: 14,
+      createdAt: 0,
     }
 
     await giftWrapHandler?.(msg)
@@ -219,6 +221,7 @@ describe('EcashTokenReceiver', () => {
       content: 'cashuAeyJt...',
       sender: 'sender-pubkey',
       kind: 14,
+      createdAt: 0,
     }
 
     await giftWrapHandler?.(msg)
@@ -237,6 +240,7 @@ describe('EcashTokenReceiver', () => {
       content: 'cashuAeyJt...',
       sender: 'sender-pubkey',
       kind: 14,
+      createdAt: 0,
     }
 
     await giftWrapHandler?.(msg)
@@ -269,6 +273,7 @@ describe('EcashTokenReceiver', () => {
       content: 'just some text',
       sender: 'sender-pubkey',
       kind: 14,
+      createdAt: 0,
     }
 
     await giftWrapHandler?.(msg)
@@ -278,14 +283,14 @@ describe('EcashTokenReceiver', () => {
   })
 
   it('matches ecash tokens and nothing else', () => {
-    expect(receiver.matches({ eventId: 'e', content: 'cashuAeyJt...', sender: 's', kind: 14 })).toBe(true)
-    expect(receiver.matches({ eventId: 'e', content: 'just some text', sender: 's', kind: 14 })).toBe(false)
+    expect(receiver.matches({ eventId: 'e', content: 'cashuAeyJt...', sender: 's', kind: 14, createdAt: 0 })).toBe(true)
+    expect(receiver.matches({ eventId: 'e', content: 'just some text', sender: 's', kind: 14, createdAt: 0 })).toBe(false)
   })
 
   it('records an unrecognised payload as seen, not skipped, so a later handler can take it', async () => {
     incoming.start('test-pubkey')
 
-    await giftWrapHandler?.({ eventId: 'event-seen', content: 'just some text', sender: 'sender-pubkey', kind: 14 })
+    await giftWrapHandler?.({ eventId: 'event-seen', content: 'just some text', sender: 'sender-pubkey', kind: 14, createdAt: 0 })
 
     expect(mockProcessedStore.save).toHaveBeenCalledWith(
       expect.objectContaining({ externalId: 'event-seen', result: 'seen' }),
@@ -303,6 +308,7 @@ describe('EcashTokenReceiver', () => {
       }),
       sender: 'sender-pubkey',
       kind: 14,
+      createdAt: 0,
     }
 
     await giftWrapHandler?.(msg)

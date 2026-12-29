@@ -498,6 +498,7 @@ export class NostrGatewayAdapter implements NostrGateway {
           content: unwrapped.content,
           sender: unwrapped.sender,
           kind: unwrapped.kind,
+          createdAt: unwrapped.createdAt,
         })
       } catch {
         // Not our message or decryption failed
@@ -578,6 +579,7 @@ export class NostrGatewayAdapter implements NostrGateway {
               content: unwrapped.content,
               sender: unwrapped.sender,
               kind: unwrapped.kind,
+              createdAt: unwrapped.createdAt,
             })
             if (result instanceof Promise) {
               inflightHandlers.add(result)
@@ -639,6 +641,7 @@ export class NostrGatewayAdapter implements NostrGateway {
           content: unwrapped.content,
           sender: unwrapped.sender,
           kind: unwrapped.kind,
+          createdAt: unwrapped.createdAt,
         })
       } catch {
         // Not our message or decryption failed — skip

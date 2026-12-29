@@ -83,6 +83,19 @@ describe('unwrapEvent — gift wrap sender authentication', () => {
     expect(result.content).toBe('hello')
   })
 
+  it('returns the rumor time in milliseconds', () => {
+    const wrap = sealAndWrap(makeRumor(alicePub, 'hello'), aliceSk, recipientPub)
+
+    expect(unwrapEvent(wrap, recipientSkHex).createdAt).toBe(AT * 1000)
+  })
+
+  it('rejects a rumor without a numeric created_at', () => {
+    const rumor = { ...makeRumor(alicePub, 'hello'), created_at: 'soon' as unknown as number }
+    const wrap = sealAndWrap(rumor, aliceSk, recipientPub)
+
+    expect(() => unwrapEvent(wrap, recipientSkHex)).toThrow('Gift wrap rumor has an invalid created_at')
+  })
+
   it('rejects a rumor that claims an author other than the seal signer', () => {
     // Mallory seals with her own key but has the rumor claim to be Alice.
     const wrap = sealAndWrap(makeRumor(alicePub, 'pay me'), mallorySk, recipientPub)
@@ -159,6 +172,7 @@ describe('unwrapEvent — gift wrap sender authentication', () => {
       content: 'hello',
       sender: alicePub,
       kind: DM_KIND,
+      createdAt: expect.any(Number),
     })
   })
 
@@ -172,6 +186,7 @@ describe('unwrapEvent — gift wrap sender authentication', () => {
       content: '{"a":1}',
       sender: alicePub,
       kind: 14470,
+      createdAt: expect.any(Number),
     })
   })
 })

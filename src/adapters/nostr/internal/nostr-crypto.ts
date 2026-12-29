@@ -133,7 +133,7 @@ const SEAL_KIND = 13
 export function unwrapEvent(
   event: NostrEvent,
   recipientPrivkeyHex: string,
-): { content: string; sender: string; kind: number } {
+): { content: string; sender: string; kind: number; createdAt: number } {
   const seal = JSON.parse(
     decrypt(event.content, getConversationKey(recipientPrivkeyHex, event.pubkey)),
   ) as NostrEvent
@@ -157,9 +157,14 @@ export function unwrapEvent(
     throw new Error('Gift wrap rumor has an invalid kind')
   }
 
+  if (typeof rumor.created_at !== 'number') {
+    throw new Error('Gift wrap rumor has an invalid created_at')
+  }
+
   return {
     content: rumor.content,
     sender: rumor.pubkey,
     kind: rumor.kind,
+    createdAt: rumor.created_at * 1000,
   }
 }
