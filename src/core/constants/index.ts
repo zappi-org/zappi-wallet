@@ -132,7 +132,8 @@ export const DATABASE = {
   // v24: added paymentAliasProcessedQuotes table (npubcash payment alias dedup)
   // v25: added lightningReceiptCursors table (npubcash paid-quote cursor)
   // v26: added paymentAliasPendingQuotes table (npubcash paid-quote retry persistence)
-  VERSION: 26,
+  // v27: added receiveOffers table (reusable BOLT12 offers)
+  VERSION: 27,
 } as const
 
 /**

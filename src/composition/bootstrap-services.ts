@@ -18,6 +18,9 @@ import { createAddressResolver } from "./address-resolver";
 import { TokenReceiverAdapter } from "./token-receiver.adapter";
 import { resolveIncomingReview } from "./incoming-review";
 
+import { ReceiveOfferService } from "@/core/services/receive-offer.service";
+import { createReusableOffer } from "@/modules/cashu";
+import type { DexieReceiveOfferRepository } from "@/adapters/storage/dexie/dexie-receive-offer.repository";
 import { ReceiveRequestFacadeService } from "@/core/services/receive-request-facade.service";
 import { RecoverySchedulerService } from "@/core/services/recovery-scheduler.service";
 
@@ -57,6 +60,7 @@ export function assembleCoreServices(deps: {
   processedStore: DexieProcessedRepository;
   settingsRepo: DexieSettingsRepository;
   receiveRequestRepo: DexieReceiveRequestRepository;
+  receiveOfferRepo: DexieReceiveOfferRepository;
   incomingReviewQueue: DexieIncomingReviewQueue;
   eventBus: EventBus;
   killSwitches: KillSwitches;
@@ -75,6 +79,7 @@ export function assembleCoreServices(deps: {
     processedStore,
     settingsRepo,
     receiveRequestRepo,
+    receiveOfferRepo,
     incomingReviewQueue,
     eventBus,
     killSwitches,
@@ -104,6 +109,13 @@ export function assembleCoreServices(deps: {
     lnurlAdapter
   );
   const receiveRequest = new ReceiveRequestFacadeService(receiveRequestRepo);
+  // The issuer is the only place that knows an offer is a Cashu mint quote.
+  const receiveOffer = new ReceiveOfferService(receiveOfferRepo, {
+    issue: async ({ accountId, description }) => {
+      const { quote, request } = await createReusableOffer(accountId, description);
+      return { encoded: request, ref: quote };
+    },
+  });
 
   // RecoveryScheduler — decomposes recoverAll into per-behavior actions. Every
   // action is function-injected: the service only gates and composes; the
@@ -208,6 +220,7 @@ export function assembleCoreServices(deps: {
     inputRouter,
     addressResolver,
     receiveRequest,
+    receiveOffer,
     recoveryScheduler,
   };
 }
