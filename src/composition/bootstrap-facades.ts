@@ -17,6 +17,7 @@ import { MintHealthCheckerAdapter } from "@/adapters/health/mint-health-checker.
 import { MintMetadataStoreAdapter } from "@/adapters/metadata/mint-metadata-store.adapter";
 import { CrossTabSyncNotifierAdapter } from "@/adapters/runtime/cross-tab-sync-notifier.adapter";
 import { WebPushAdapter, readKkachiConfig } from "@/adapters/runtime/web-push.adapter";
+import type { PushTargetCache } from "@/adapters/runtime/push-target-cache";
 import { PushDevToolsAdapter } from "@/adapters/runtime/push-dev-tools.adapter";
 import { isSameMintUrl } from "@/utils/url";
 import { hexToBytes } from "@noble/hashes/utils.js";
@@ -83,6 +84,8 @@ import type { AddressResolverUseCase } from "@/core/ports/driving/address-resolv
 import type { TokenReceiverAdapter } from "./token-receiver.adapter";
 
 export function assembleFacadeServices(deps: {
+  /** Where the adapter keeps my sealed push target; the card reads it. */
+  pushTargetCache: PushTargetCache;
   killSwitches: KillSwitches;
   eventBus: EventBus;
   cashuBackend: CashuModuleBackend;
@@ -267,7 +270,11 @@ export function assembleFacadeServices(deps: {
   // ReceiveRequest inbox path ships.
   const identitySecretKey = hexToBytes(nostrPrivateKeyHex);
   const kkachiConfig = readKkachiConfig();
-  const pushNotifications = new WebPushAdapter({ config: kkachiConfig, identitySecretKey });
+  const pushNotifications = new WebPushAdapter({
+    config: kkachiConfig,
+    identitySecretKey,
+    pushTargetCache: deps.pushTargetCache,
+  });
 
   // Push diagnostics section (relay, register, self 1059). Opt-in via
   // VITE_KKACHI_DEV_TOOLS=1 — preview builds must show it too, so it can't be

@@ -16,7 +16,7 @@ export function createRelation(deps: {
   nostrGateway: Pick<NostrGateway, 'sendGiftWrap' | 'queryEvents'>
   eventBus: EventBus
   /** The mints and relays I use now; the card I send is made from them each time. */
-  getSettings: () => { mints: string[]; relays: string[] }
+  getSettings: () => { mints: string[]; relays: string[]; pushTarget?: string }
   /** Public half of the key friends may write to; left out of the card when there is none. */
   getInboxPub?: () => string | undefined
   friendCards: FriendCardRepository

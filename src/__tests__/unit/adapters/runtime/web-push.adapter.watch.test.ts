@@ -49,6 +49,7 @@ function harness(opts: { permission?: PushPermission; putStatuses?: number[]; co
     subscribe: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
     unsubscribe: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
     parsePushMaterial: vi.fn(async (value: unknown) => value as PushMaterial),
+    sealPushTarget: vi.fn(async () => 'sealed'),
     getSubscription: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
     putWatch: vi.fn(async () => new Response('{}', { status: statuses.shift() ?? 201 })),
     putWatchOnlySubscription: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),

@@ -336,3 +336,75 @@ describe('CardRefresher', () => {
     })
   })
 })
+
+describe('CardRefresher and my push target', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const TARGET = 'A'.repeat(1446) + '=='
+  const OTHER = 'B'.repeat(1446) + '=='
+
+  function setup(stored: string | null) {
+    let source: { mints: string[]; relays: string[]; pushTarget?: string } = { ...A }
+    let onChange: () => void = () => {}
+    const send = sendMock()
+    const store = memoryStore(stored)
+    const refresher = new CardRefresher({ sendCardToFriends: send }, () => source, (cb) => { onChange = cb; return () => {} }, store)
+    return { send, store, refresher, set: (pushTarget?: string) => { source = { ...A, pushTarget }; onChange() } }
+  }
+
+  // What an app that did not know push targets recorded as sent.
+  const BEFORE = JSON.stringify([A.mints, [...A.relays].sort()])
+
+  it('sends the card when push is turned on, replaced, and turned off', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    expect(send).not.toHaveBeenCalled() // upgrading alone sends nothing
+
+    set(TARGET)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(1)
+
+    set(OTHER)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(2)
+
+    set(undefined)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it('sends nothing when the same target is set again', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    set(TARGET)
+    await wait()
+    set(TARGET)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a target that is not well formed: the card would not carry it', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    set('not a push target')
+    await wait()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('sends after a restart if the target changed while the app was closed', async () => {
+    const first = setup(BEFORE)
+    first.refresher.start()
+    first.set(TARGET)
+    await wait()
+    const sent = first.store.peek()
+
+    const closed = setup(sent)
+    closed.refresher.start()
+    expect(closed.send).not.toHaveBeenCalled() // same as what friends hold
+    closed.set(OTHER)
+    await wait()
+    expect(closed.send).toHaveBeenCalledTimes(1)
+  })
+})
+

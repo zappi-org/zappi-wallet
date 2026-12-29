@@ -133,3 +133,52 @@ describe('buildContactCard', () => {
     expect(parseContactCard(serializeContactCard(built), NOW).ok).toBe(true)
   })
 })
+
+describe('push target on the card', () => {
+  // 1,084 bytes as base64: 1,446 characters and "=="
+  const TARGET = 'A'.repeat(1446) + '=='
+  const source = { mints: ['https://mint.example'], relays: ['wss://relay.example'] }
+
+  it('puts a well-formed target on my card and leaves it off otherwise', () => {
+    expect(buildContactCard({ ...source, pushTarget: TARGET }, NOW).pushTarget).toBe(TARGET)
+    expect(buildContactCard(source, NOW)).not.toHaveProperty('pushTarget')
+    for (const bad of ['', 'abc', TARGET + 'A', 'A'.repeat(1448), 'A'.repeat(1445) + '$==', TARGET.replace('==', '=A')]) {
+      expect(buildContactCard({ ...source, pushTarget: bad }, NOW)).not.toHaveProperty('pushTarget')
+    }
+  })
+
+  it('gives up the target before the card would be too large for a friend to read', () => {
+    const room = (n: number) => ({ mints: [`https://mint.example/p${'p'.repeat(n)}`], relays: source.relays })
+    const base = serializeContactCard(buildContactCard(room(0), NOW)).length
+    const extra = serializeContactCard(buildContactCard({ ...room(0), pushTarget: TARGET }, NOW)).length - base
+    // just enough room: the target stays; one character short: it goes and the card still fits
+    const fits = buildContactCard({ ...room(CARD_LIMITS.content - base - extra), pushTarget: TARGET }, NOW)
+    expect(fits.pushTarget).toBe(TARGET)
+    expect(serializeContactCard(fits).length).toBe(CARD_LIMITS.content)
+    const over = buildContactCard({ ...room(CARD_LIMITS.content - base - extra + 1), pushTarget: TARGET }, NOW)
+    expect(over).not.toHaveProperty('pushTarget')
+    expect(serializeContactCard(over).length).toBeLessThanOrEqual(CARD_LIMITS.content)
+  })
+
+  it('reads a friend\'s target, and ignores a malformed one without refusing the card', () => {
+    const ok = parse(card({ pushTarget: TARGET }))
+    expect((ok as { value: ContactCard }).value.pushTarget).toBe(TARGET)
+    for (const bad of ['short', 5, null, TARGET + 'A', ['x']]) {
+      const read = parse(card({ pushTarget: bad }))
+      expect(read.ok).toBe(true)
+      expect((read as { value: ContactCard }).value).not.toHaveProperty('pushTarget')
+    }
+  })
+
+  it('reads a card from an app that does not know the field the same as before', () => {
+    const read = parse(card())
+    expect((read as { value: ContactCard }).value).not.toHaveProperty('pushTarget')
+  })
+
+  it('round trips through serialize and parse', () => {
+    const mine = buildContactCard({ ...source, pushTarget: TARGET }, NOW)
+    const again = parse(serializeContactCard(mine))
+    expect((again as { value: ContactCard }).value).toEqual(mine)
+  })
+})
+

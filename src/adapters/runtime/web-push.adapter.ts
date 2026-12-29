@@ -6,6 +6,7 @@
  * device and the SDK is loaded lazily.
  */
 
+import type { PushTargetCache } from './push-target-cache'
 import { getPublicKey } from 'nostr-tools'
 import type { InboxSigner } from 'kkachi/register'
 import type { PushMaterial, WatchKind, WatchStage } from 'kkachi/protocol'
@@ -59,11 +60,15 @@ export interface KkachiEnv {
   VITE_KKACHI_SERVER_URL?: string
   VITE_KKACHI_VAPID_PUBLIC_KEY?: string
   VITE_KKACHI_DEV_TOOLS?: string
+  /** The notification server's Nostr public key (64 hex): push targets are sealed to it. */
+  VITE_KKACHI_SERVER_PUBKEY?: string
 }
 
 export interface KkachiConfig {
   serverUrl: string
   vapidPublicKey: string
+  /** Without it a push target is not made, so friends cannot be given one. */
+  serverPubkey?: string
   /** Show the push diagnostics section (relay/register/self-1059) in Settings. */
   devTools: boolean
 }
@@ -75,7 +80,13 @@ export function readKkachiConfig(
   const vapidPublicKey = env.VITE_KKACHI_VAPID_PUBLIC_KEY?.trim()
   if (!serverUrl || !vapidPublicKey) return null
   const devTools = env.VITE_KKACHI_DEV_TOOLS
-  return { serverUrl, vapidPublicKey, devTools: devTools === '1' || devTools === 'true' }
+  const pubkey = env.VITE_KKACHI_SERVER_PUBKEY?.trim().toLowerCase()
+  return {
+    serverUrl,
+    vapidPublicKey,
+    ...(pubkey && /^[0-9a-f]{64}$/.test(pubkey) ? { serverPubkey: pubkey } : {}),
+    devTools: devTools === '1' || devTools === 'true',
+  }
 }
 
 /** The subset of the browser Push/Notification APIs the adapter needs. */
@@ -138,6 +149,8 @@ export interface PushSdk {
   unsubscribe(baseUrl: string, signer: InboxSigner): Promise<Response>
   /** Returns the validated material, or null when the payload is malformed. */
   parsePushMaterial(value: unknown): Promise<PushMaterial | null>
+  /** The subscription sealed to the notification server, safe to hand to a friend. */
+  sealPushTarget(serverPubkey: string, push: PushMaterial): Promise<string>
   /** Server-side subscription read-back (dev diagnostics). */
   getSubscription(baseUrl: string, signer: InboxSigner): Promise<Response>
   /** A throwaway inbox that only owns watches (the server never polls relays for it). */
@@ -170,6 +183,8 @@ export interface WebPushAdapterDeps {
   persistIntent?: (opts: PushDevOptions | null) => Promise<void>
   /** Read the persisted intent; null = production defaults. */
   readIntent?: () => Promise<PushDevOptions | null>
+  /** Where the sealed push target for my card is kept; without it none is made. */
+  pushTargetCache?: PushTargetCache
 }
 
 function createBrowserPush(): PushBrowser {
@@ -196,6 +211,11 @@ function createBrowserPush(): PushBrowser {
   }
 }
 
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 function createSdk(): PushSdk {
   return {
     async subscribe(baseUrl, signer, push, opts) {
@@ -209,6 +229,10 @@ function createSdk(): PushSdk {
     async parsePushMaterial(value) {
       const { isPushMaterial } = await import('kkachi/protocol')
       return isPushMaterial(value) ? value : null
+    },
+    async sealPushTarget(serverPubkey, push) {
+      const { sealPushTarget } = await import('kkachi/push-target')
+      return sealPushTarget(serverPubkey, push)
     },
     async getSubscription(baseUrl, signer) {
       const { getSubscription } = await import('kkachi/register')
@@ -351,6 +375,7 @@ export class WebPushAdapter {
   private readonly storeLabel: (token: string, title: string | null, extra?: { tag?: string }) => Promise<void>
   private readonly persistIntent: (opts: PushDevOptions | null) => Promise<void>
   private readonly readIntent: () => Promise<PushDevOptions | null>
+  private readonly pushTargetCache: PushTargetCache | null
   /** Last registered message (this session) — dev readout keys on it. */
   private lastMessage: string | null = null
 
@@ -364,6 +389,7 @@ export class WebPushAdapter {
     this.storeLabel = deps.storeLabel ?? defaultStoreLabel
     this.persistIntent = deps.persistIntent ?? defaultPersistIntent
     this.readIntent = deps.readIntent ?? defaultReadIntent
+    this.pushTargetCache = deps.pushTargetCache ?? null
   }
 
   get supported(): boolean {
@@ -393,19 +419,27 @@ export class WebPushAdapter {
     if (result !== 'ok') {
       console.warn(`[push] enable failed: ${result}`)
       await this.disable().catch(() => undefined)
+    } else {
+      await this.refreshPushTarget()
     }
     return result
   }
 
   async sync(relays?: string[]): Promise<void> {
-    if (!this.supported || this.browser.permission() !== 'granted') return
+    if (!this.supported) return
+    if (this.browser.permission() !== 'granted') {
+      this.pushTargetCache?.clear() // permission was taken back: friends must stop being offered a way to wake me
+      return
+    }
     // Activate마다 재등록할 때는 영속된 의도(dev 모드)를 따르고, 없으면 프로덕션 기본값.
     const intent = await this.readIntent()
     await this.register(relays, intent ?? {})
+    await this.refreshPushTarget()
   }
 
   async disable(): Promise<void> {
     if (!this.supported) return
+    this.pushTargetCache?.clear()
     const registration = await this.browser.getRegistration()
     const subscription = await registration?.pushManager?.getSubscription()
     if (subscription) await subscription.unsubscribe()
@@ -472,6 +506,26 @@ export class WebPushAdapter {
       await this.sdk.deleteSubscription(this.config.serverUrl, signer)
     } catch (error) {
       console.warn('[push] unwatch failed:', error)
+    }
+  }
+
+  /**
+   * Keep the sealed push target in step with the browser's subscription: made when there is a
+   * subscription and none sealed for it, reused while it stays the same, dropped when it goes.
+   */
+  private async refreshPushTarget(): Promise<void> {
+    const cache = this.pushTargetCache
+    const serverPubkey = this.config?.serverPubkey
+    if (!cache || !serverPubkey) return
+    try {
+      const push = await this.currentPushMaterial()
+      if (!push) return cache.clear()
+      const identity = await sha256Hex(`${push.endpoint}\n${push.keys.p256dh}\n${push.keys.auth}`)
+      if (cache.getFor(identity)) return
+      cache.set(identity, await this.sdk.sealPushTarget(serverPubkey, push))
+    } catch (error) {
+      console.warn('[push] push target failed:', error)
+      cache.clear()
     }
   }
 

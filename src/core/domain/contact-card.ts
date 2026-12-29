@@ -30,6 +30,12 @@ export interface ContactCard {
   relays: string[]
   /** Pseudonymous receive key (64 hex) friends send to instead of my npub. */
   inboxPub?: string
+  /**
+   * My push subscription sealed to the notification server (base64, 1,084 bytes): a friend carries it
+   * so the server can wake my device, and cannot read it. Push is a hint, so a malformed one is
+   * dropped from the card rather than failing it.
+   */
+  pushTarget?: string
 }
 
 /** A friend's card as held on this device. */
@@ -43,6 +49,8 @@ export interface StoredFriendCard {
 export type CardError = 'too-large' | 'malformed' | 'newer-version' | 'expired' | 'invalid-field'
 
 const HEX64 = /^[0-9a-f]{64}$/
+/** 1,084 bytes as standard base64 with padding: 1,446 characters and `==`. */
+const PUSH_TARGET = /^[A-Za-z0-9+/]{1446}==$/
 
 /**
  * My card from the mints and relays I use. Anything a friend's reader would reject (an http
@@ -51,10 +59,10 @@ const HEX64 = /^[0-9a-f]{64}$/
  * `inboxPub` is offered only when given, and only if it is a key (64 hex).
  */
 export function buildContactCard(
-  source: { mints: string[]; relays: string[]; inboxPub?: string },
+  source: { mints: string[]; relays: string[]; inboxPub?: string; pushTarget?: string },
   now: number,
 ): ContactCard {
-  return {
+  const card: ContactCard = {
     version: CARD_VERSION,
     seq: now,
     expiresAt: now + CARD_TTL_MS,
@@ -62,6 +70,12 @@ export function buildContactCard(
     relays: readLenient(source.relays, readRelay, (r) => r.toLowerCase()).slice(0, CARD_LIMITS.relays),
     ...(source.inboxPub && HEX64.test(source.inboxPub) ? { inboxPub: source.inboxPub } : {}),
   }
+  if (source.pushTarget !== undefined && PUSH_TARGET.test(source.pushTarget)) {
+    // A friend rejects a card over the limit whole, so the push hint is the first thing to give up.
+    const withPush = { ...card, pushTarget: source.pushTarget }
+    if (serializeContactCard(withPush).length <= CARD_LIMITS.content) return withPush
+  }
+  return card
 }
 
 export function serializeContactCard(card: ContactCard): string {
@@ -110,6 +124,7 @@ export function parseContactCard(content: string, now: number): Result<ContactCa
     ...(preferredMint ? { preferredMint } : {}),
     relays,
     ...(inboxPub ? { inboxPub } : {}),
+    ...(typeof raw.pushTarget === 'string' && PUSH_TARGET.test(raw.pushTarget) ? { pushTarget: raw.pushTarget } : {}),
   })
 }
 

@@ -25,6 +25,7 @@ import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { createRelation } from "./relation";
 import { CardRefresher } from "./card-refresher";
+import { PushTargetCache } from "@/adapters/runtime/push-target-cache";
 import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
 import { NostrMintBackupStore } from "@/adapters/nostr/nostr-mint-backup-store.adapter";
 import { MintBackupRefresher } from "./mint-backup-refresher";
@@ -302,24 +303,32 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
   const inboxKeys = createInboxKeys({ getSeed: () => deps.bip39Seed, epoch: inboxEpoch });
 
   // The friend relations, before the incoming pipeline: its router sends friend messages to them.
+  // The sealed push target is made by the push adapter and carried on my card.
+  const pushTargetCache = new PushTargetCache();
+  const cardSource = () => ({
+    ...useAppStore.getState().settings,
+    pushTarget: pushTargetCache.get(),
+  });
   const { relation, messenger: relationMessenger } = createRelation({
     friendCards,
     nostrGateway,
     eventBus,
-    getSettings: () => useAppStore.getState().settings,
+    getSettings: cardSource,
     getInboxPub: () => inboxKeys.expose()?.publicKeyHex,
   });
 
   const cardRefresher = new CardRefresher(
     relation,
-    () => ({ ...useAppStore.getState().settings, inboxPub: inboxKeys.current()?.publicKeyHex }),
+    () => ({ ...cardSource(), inboxPub: inboxKeys.current()?.publicKeyHex }),
     (onChange) => {
       // A friend ending replaces my receive key, which the card names, so the friends that remain are told.
       const offSettings = useAppStore.subscribe((s) => s.settings, onChange);
       const offFriend = eventBus.on("relation:friend-ended", onChange);
+      const offPush = pushTargetCache.subscribe(onChange);
       return () => {
         offSettings();
         offFriend();
+        offPush();
       };
     },
     new SentFingerprintStore(CARD_SENT_KEY),
@@ -396,6 +405,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     pushNotifications,
     pushDevTools,
   } = assembleFacadeServices({
+    pushTargetCache,
     killSwitches,
     eventBus,
     cashuBackend,
