@@ -17,7 +17,7 @@ export function createRelation(deps: {
   eventBus: EventBus
   /** The mints and relays I use now; the card I send is made from them each time. */
   getSettings: () => { mints: string[]; relays: string[] }
-}): { relation: RelationUseCase; friendCards: DexieFriendCardRepository } {
+}): { relation: RelationUseCase; friendCards: DexieFriendCardRepository; messenger: NostrRelationMessenger } {
   const friendCards = new DexieFriendCardRepository()
   const messenger = new NostrRelationMessenger(deps.nostrGateway, friendCards, () =>
     buildContactCard(deps.getSettings(), Date.now()),
@@ -26,5 +26,5 @@ export function createRelation(deps: {
     eventBus: deps.eventBus,
     cards: friendCards,
   })
-  return { relation, friendCards }
+  return { relation, friendCards, messenger }
 }

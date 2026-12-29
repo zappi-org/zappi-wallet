@@ -6,11 +6,11 @@ import type { AccountBackupUseCase } from '@/core/ports/driving/account-backup.u
 
 const DELAY = 30_000
 
-function setup() {
+function setup(afterSave?: () => Promise<unknown>) {
   const bus = createEventBus()
   const backupNow = vi.fn(async () => Ok(undefined) as ReturnType<AccountBackupUseCase['backupNow']> extends Promise<infer R> ? R : never)
   const backup = { backupNow, restore: vi.fn(), restoreFrom: vi.fn() } as unknown as AccountBackupUseCase
-  const scheduler = new AccountBackupScheduler(backup, bus, DELAY)
+  const scheduler = new AccountBackupScheduler(backup, bus, DELAY, afterSave)
   return { bus, backupNow, scheduler }
 }
 const changed = (bus: ReturnType<typeof createEventBus>, type: 'contacts:changed' | 'relations:changed' = 'contacts:changed') =>
@@ -202,6 +202,40 @@ describe('AccountBackupScheduler', () => {
     changed(bus)
     await scheduler.flush()
     await vi.advanceTimersByTimeAsync(BACKUP_RETRY_MS * 2)
+    expect(backupNow).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs the follow-up after a save that worked, so friends the backup brought can be asked for their cards', async () => {
+    const afterSave = vi.fn().mockResolvedValue(0)
+    const { scheduler } = setup(afterSave)
+
+    scheduler.start()
+    await vi.advanceTimersByTimeAsync(DELAY)
+
+    expect(afterSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips the follow-up when the save did not work', async () => {
+    const afterSave = vi.fn().mockResolvedValue(0)
+    const { scheduler, backupNow } = setup(afterSave)
+    backupNow.mockResolvedValue(Err('invalid'))
+
+    scheduler.start()
+    await vi.advanceTimersByTimeAsync(DELAY)
+
+    expect(afterSave).not.toHaveBeenCalled()
+  })
+
+  it('keeps saving when the follow-up fails', async () => {
+    const afterSave = vi.fn().mockRejectedValue(new Error('relays down'))
+    const { scheduler, bus, backupNow } = setup(afterSave)
+    scheduler.start()
+    await vi.advanceTimersByTimeAsync(DELAY)
+    backupNow.mockClear()
+
+    changed(bus)
+    await vi.advanceTimersByTimeAsync(DELAY)
+
     expect(backupNow).toHaveBeenCalledTimes(1)
   })
 })

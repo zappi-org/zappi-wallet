@@ -26,6 +26,8 @@ export class AccountBackupScheduler {
     private readonly backup: AccountBackupUseCase,
     private readonly eventBus: EventBus,
     private readonly delayMs: number = BACKUP_DELAY_MS,
+    /** Runs after a save that worked: the backup may just have brought friends this device has no cards for. */
+    private readonly afterSave?: () => Promise<unknown>,
   ) {}
 
   start(): void {
@@ -73,7 +75,10 @@ export class AccountBackupScheduler {
     this.running = this.backup
       .backupNow()
       .then((result) => {
-        if (result.ok) return
+        if (result.ok) {
+          void this.afterSave?.().catch(() => console.warn('[AccountBackup] follow-up after save failed'))
+          return
+        }
         console.warn('[AccountBackup] save skipped:', result.error)
         if (RETRYABLE.has(result.error)) this.schedule(BACKUP_RETRY_MS)
       })

@@ -15,6 +15,8 @@ import { RecoveryStoreAdapter } from "@/adapters/storage/recovery-store.adapter"
 import { EcashTokenReceiver } from "@/adapters/nostr/ecash-token-receiver";
 import { RelationMessageHandler } from "@/adapters/nostr/relation-message-handler";
 import { ContactCardHandler } from "@/adapters/nostr/contact-card-handler";
+import { CardRequestHandler } from "@/adapters/nostr/card-request-handler";
+import type { RelationMessenger } from "@/core/ports/driven/relation-messenger.port";
 import type { RelationUseCase } from "@/core/ports/driving/relation.usecase";
 import type { FriendCardRepository } from "@/core/ports/driven/friend-card.repository.port";
 
@@ -60,10 +62,12 @@ export function assembleIncomingPipeline(deps: {
   modules: WalletModule[];
   relation: RelationUseCase;
   friendCards: FriendCardRepository;
+  relationMessenger: Pick<RelationMessenger, 'sendCard'>;
 }) {
   const {
     relation,
     friendCards,
+    relationMessenger,
     nostrGateway,
     pendingTransferStore,
     eventBus,
@@ -97,6 +101,7 @@ export function assembleIncomingPipeline(deps: {
 
   const relationHandler = new RelationMessageHandler(relation, processedStore);
   const cardHandler = new ContactCardHandler(relation, friendCards, processedStore);
+  const cardRequestHandler = new CardRequestHandler(relation, friendCards, relationMessenger, processedStore);
 
   // One router for live and recovery messages; handlers for other message kinds register here.
   const route = createIncomingRouter(
@@ -104,6 +109,7 @@ export function assembleIncomingPipeline(deps: {
       // Friend messages are told apart by their rumor kind, so they go before the token receiver.
       { matches: (msg) => relationHandler.matches(msg), handle: (msg) => relationHandler.handle(msg) },
       { matches: (msg) => cardHandler.matches(msg), handle: (msg) => cardHandler.handle(msg) },
+      { matches: (msg) => cardRequestHandler.matches(msg), handle: (msg) => cardRequestHandler.handle(msg) },
       {
         matches: (msg) => ecashTokenReceiver.matches(msg),
         handle: (msg, ctx) => ecashTokenReceiver.handleMessage(msg, ctx),

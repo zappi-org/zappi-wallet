@@ -286,7 +286,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
   });
 
   // The friend relations, before the incoming pipeline: its router sends friend messages to them.
-  const { relation, friendCards } = createRelation({
+  const { relation, friendCards, messenger: relationMessenger } = createRelation({
     nostrGateway,
     eventBus,
     getSettings: () => useAppStore.getState().settings,
@@ -311,6 +311,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       modules,
       relation,
       friendCards,
+      relationMessenger,
     });
 
   // The one account backup service: the restore from a phrase and the automatic saves share its queue.
@@ -322,7 +323,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     getDiscoveryRelays: discoveryRelays,
   });
   if (!killSwitches["account-backup"]) {
-    accountBackupScheduler = new AccountBackupScheduler(accountBackup, eventBus);
+    accountBackupScheduler = new AccountBackupScheduler(accountBackup, eventBus, undefined, () => relation.requestMissingCards());
   }
 
   // 13. New services

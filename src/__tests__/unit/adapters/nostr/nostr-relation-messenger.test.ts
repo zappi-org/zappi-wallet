@@ -40,6 +40,16 @@ describe('NostrRelationMessenger', () => {
     expect(parseContactCard(sent.content, NOW)).toEqual({ ok: true, value: myCard })
   })
 
+  it('asks for a card with 14473 that carries my card, so they know where to answer', async () => {
+    const { gateway, messenger } = setup()
+
+    await messenger.requestCard(PEER)
+
+    const sent = gateway.sendGiftWrap.mock.calls[0][0]
+    expect(sent.kind).toBe(NOSTR_KINDS.CARD_REQUEST)
+    expect(parseContactCard(sent.content, NOW)).toEqual({ ok: true, value: myCard })
+  })
+
   it('uses the relays in the card a friend gave me before looking them up', async () => {
     const { gateway, messenger } = setup({ card: held(['wss://their-card.example']) })
 

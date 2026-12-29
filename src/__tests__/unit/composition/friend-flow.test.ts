@@ -4,6 +4,7 @@
  * one card each instead of answering each other's cards forever.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { CardRequestHandler } from '@/adapters/nostr/card-request-handler'
 import { ContactCardHandler } from '@/adapters/nostr/contact-card-handler'
 import { NostrRelationMessenger } from '@/adapters/nostr/nostr-relation-messenger'
 import { RelationMessageHandler } from '@/adapters/nostr/relation-message-handler'
@@ -63,10 +64,12 @@ class Device {
     this.service = new RelationService(repo, messenger, { now: () => relay.clock, cards })
     const relationHandler = new RelationMessageHandler(this.service, processedStore as never)
     const cardHandler = new ContactCardHandler(this.service, cards, processedStore as never, () => relay.clock)
+    const cardRequestHandler = new CardRequestHandler(this.service, cards, messenger, processedStore as never, () => relay.clock)
     this.route = createIncomingRouter(
       [
         { matches: (m) => relationHandler.matches(m), handle: (m) => relationHandler.handle(m) },
         { matches: (m) => cardHandler.matches(m), handle: (m) => cardHandler.handle(m) },
+        { matches: (m) => cardRequestHandler.matches(m), handle: (m) => cardRequestHandler.handle(m) },
       ],
       createSeenFallback(processedStore as never),
     )
@@ -155,6 +158,51 @@ describe('adding a friend, end to end', () => {
 
     expect(alice.state(BOB)).toBe('none')
     expect(bob.state(ALICE)).toBe('none')
+  })
+
+  describe('a device restored from the backup', () => {
+    const befriend = async () => {
+      await alice.service.act(BOB, 'request')
+      await relay.drain()
+      relay.tick()
+      await bob.service.act(ALICE, 'accept')
+      await relay.drain()
+    }
+
+    it('asks its friends for their cards, gets them, and the exchange stops there', async () => {
+      await befriend()
+      alice.cards.clear() // the relations came back with the backup, the cards did not
+      relay.sent = []
+      relay.tick()
+
+      expect(await alice.service.requestMissingCards()).toBe(1)
+      await relay.drain()
+
+      expect(alice.cards.get(BOB)?.card.mints).toEqual(['https://bob-mint.example'])
+      expect(bob.cards.get(ALICE)?.card.seq).toBe(relay.clock)
+      expect(relay.sent.map((s) => s.kind)).toEqual([NOSTR_KINDS.CARD_REQUEST, NOSTR_KINDS.CONTACT_CARD])
+    })
+
+    it('does not ask again once the card is back, or while the friend stays silent', async () => {
+      await befriend()
+      alice.cards.clear()
+      await alice.service.requestMissingCards()
+
+      expect(await alice.service.requestMissingCards()).toBe(0)
+      await relay.drain()
+      expect(await alice.service.requestMissingCards()).toBe(0)
+    })
+
+    it('is answered by nobody who is not my friend', async () => {
+      await alice.service.act(BOB, 'request')
+      await relay.drain()
+      relay.sent = []
+
+      relay.post(BOB, { content: JSON.stringify(buildContactCard({ mints: [], relays: [] }, relay.clock)), sender: ALICE, kind: NOSTR_KINDS.CARD_REQUEST })
+      await relay.drain()
+
+      expect(relay.sent.filter((s) => s.kind === NOSTR_KINDS.CONTACT_CARD)).toHaveLength(0)
+    })
   })
 
   it('we ask each other at the same time: we are friends, trade cards once each and stop', async () => {

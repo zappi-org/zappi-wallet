@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import type { DomainEvent } from '@/core/events/domain-events'
+import type { StoredFriendCard } from '@/core/domain/contact-card'
 import { RelationService } from '@/core/services/relation.service'
 import { RELATION } from '@/core/constants'
 import type { Relation, RelationState } from '@/core/domain/relation'
@@ -29,6 +30,7 @@ describe('RelationService', () => {
     sendRequest: ReturnType<typeof vi.fn>
     sendAccept: ReturnType<typeof vi.fn>
     sendCard: ReturnType<typeof vi.fn>
+    requestCard: ReturnType<typeof vi.fn>
   }
   let clock: number
   let ids: number
@@ -40,6 +42,7 @@ describe('RelationService', () => {
       sendRequest: vi.fn().mockResolvedValue(undefined),
       sendAccept: vi.fn().mockResolvedValue(undefined),
       sendCard: vi.fn().mockResolvedValue(undefined),
+      requestCard: vi.fn().mockResolvedValue(undefined),
     }
     clock = 10_000_000
     ids = 0
@@ -236,18 +239,21 @@ describe('RelationService', () => {
 describe('RelationService events and cards', () => {
   let repo: ReturnType<typeof memoryRepo>
   let emit: Mock<(event: DomainEvent) => void>
-  let cards: { delete: Mock<(pubkey: string) => Promise<void>> }
+  let cards: { get: Mock<(pubkey: string) => Promise<StoredFriendCard | null>>; delete: Mock<(pubkey: string) => Promise<void>> }
   let service: RelationService
   let clock: number
 
   beforeEach(() => {
     repo = memoryRepo()
     emit = vi.fn<(event: DomainEvent) => void>()
-    cards = { delete: vi.fn<(pubkey: string) => Promise<void>>().mockResolvedValue(undefined) }
+    cards = {
+      get: vi.fn<(pubkey: string) => Promise<StoredFriendCard | null>>().mockResolvedValue(null),
+      delete: vi.fn<(pubkey: string) => Promise<void>>().mockResolvedValue(undefined),
+    }
     clock = 10_000_000
     service = new RelationService(
       repo,
-      { sendRequest: vi.fn(), sendAccept: vi.fn(), sendCard: vi.fn() } as unknown as RelationMessenger,
+      { sendRequest: vi.fn(), sendAccept: vi.fn(), sendCard: vi.fn(), requestCard: vi.fn() } as unknown as RelationMessenger,
       { now: () => clock, eventBus: { emit }, cards },
     )
   })
@@ -300,5 +306,87 @@ describe('RelationService events and cards', () => {
     const result = await service.act(key(5), 'unfriend')
 
     expect(result).toMatchObject({ ok: true, value: { relation: { state: 'none' } } })
+  })
+})
+
+describe('RelationService.requestMissingCards', () => {
+  const held = { pubkey: key(1), receivedAt: 1, card: {} } as unknown as StoredFriendCard
+  let repo: ReturnType<typeof memoryRepo>
+  let messenger: { [K in keyof RelationMessenger]: Mock<RelationMessenger[K]> }
+  let cards: { get: Mock<(pubkey: string) => Promise<StoredFriendCard | null>>; delete: Mock<(pubkey: string) => Promise<void>> }
+  let service: RelationService
+
+  const withState = (n: number, state: RelationState) =>
+    repo.rows.set(key(n), { pubkey: key(n), state, version: 1, changeId: 'c', source: 'local', closedAt: 0 } as Relation)
+
+  beforeEach(() => {
+    repo = memoryRepo()
+    messenger = {
+      sendRequest: vi.fn().mockResolvedValue(undefined),
+      sendAccept: vi.fn().mockResolvedValue(undefined),
+      sendCard: vi.fn().mockResolvedValue(undefined),
+      requestCard: vi.fn().mockResolvedValue(undefined),
+    }
+    cards = { get: vi.fn().mockResolvedValue(null), delete: vi.fn().mockResolvedValue(undefined) }
+    service = new RelationService(repo, messenger, { cards })
+  })
+
+  it('asks only the friends whose card I do not hold', async () => {
+    withState(1, 'friend')
+    withState(2, 'friend')
+    withState(3, 'incoming')
+    withState(4, 'outgoing')
+    withState(5, 'blocked')
+    cards.get.mockImplementation(async (p) => (p === key(1) ? held : null))
+
+    expect(await service.requestMissingCards()).toBe(1)
+
+    expect(messenger.requestCard).toHaveBeenCalledExactlyOnceWith(key(2))
+  })
+
+  it('asks a friend once per run, even when they stay silent', async () => {
+    withState(1, 'friend')
+    await service.requestMissingCards()
+
+    expect(await service.requestMissingCards()).toBe(0)
+
+    expect(messenger.requestCard).toHaveBeenCalledOnce()
+  })
+
+  it('asks a friend once when two saves finish together', async () => {
+    withState(1, 'friend')
+    let release!: () => void
+    messenger.requestCard.mockImplementationOnce(() => new Promise<void>((r) => { release = r }))
+
+    const first = service.requestMissingCards()
+    await vi.waitFor(() => expect(messenger.requestCard).toHaveBeenCalledOnce())
+    const second = service.requestMissingCards()
+    release()
+
+    expect(await first + await second).toBe(1)
+    expect(messenger.requestCard).toHaveBeenCalledOnce()
+  })
+
+  it('asks again later when the ask could not be sent', async () => {
+    withState(1, 'friend')
+    messenger.requestCard.mockRejectedValueOnce(new Error('no relays'))
+
+    expect(await service.requestMissingCards()).toBe(0)
+    expect(await service.requestMissingCards()).toBe(1)
+  })
+
+  it('still asks the other friends when one ask fails', async () => {
+    withState(1, 'friend')
+    withState(2, 'friend')
+    messenger.requestCard.mockRejectedValueOnce(new Error('no relays'))
+
+    expect(await service.requestMissingCards()).toBe(1)
+  })
+
+  it('asks nobody when cards are not kept here', async () => {
+    withState(1, 'friend')
+    service = new RelationService(repo, messenger, {})
+
+    expect(await service.requestMissingCards()).toBe(0)
   })
 })
