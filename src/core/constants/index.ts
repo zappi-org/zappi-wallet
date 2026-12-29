@@ -141,7 +141,8 @@ export const DATABASE = {
   // v27: contacts rows hold addresses[] (was one address + addressType); migrated one row to one contact
   // v28: added relations table (friend state per Nostr identity)
   // v29: contacts carry version + changeId; a deleted contact stays as a mark (for backup merge)
-  VERSION: 29,
+  // v30: added friendCards table (the latest contact card each friend sent)
+  VERSION: 30,
 } as const
 
 /**

@@ -89,6 +89,13 @@ describe('unwrapEvent — gift wrap sender authentication', () => {
     expect(unwrapEvent(wrap, recipientSkHex).createdAt).toBe(AT * 1000)
   })
 
+  it('rejects a rumor whose content is not a string', () => {
+    const rumor = { ...makeRumor(alicePub, 'hello'), content: ['hello'] as unknown as string }
+    const wrap = sealAndWrap(rumor, aliceSk, recipientPub)
+
+    expect(() => unwrapEvent(wrap, recipientSkHex)).toThrow('Gift wrap rumor has an invalid content')
+  })
+
   it('rejects a rumor without a numeric created_at', () => {
     const rumor = { ...makeRumor(alicePub, 'hello'), created_at: 'soon' as unknown as number }
     const wrap = sealAndWrap(rumor, aliceSk, recipientPub)
