@@ -334,6 +334,36 @@ describe('RelationService.requestMissingCards', () => {
     service = new RelationService(repo, messenger, { cards })
   })
 
+  describe('sendCardToFriends', () => {
+    it('sends my card to each friend and to nobody else', async () => {
+      withState(1, 'friend')
+      withState(2, 'friend')
+      withState(3, 'incoming')
+      withState(4, 'outgoing')
+      withState(5, 'blocked')
+
+      expect(await service.sendCardToFriends()).toEqual({ sent: 2, failed: 0 })
+
+      expect(messenger.sendCard.mock.calls.map((c) => c[0]).sort()).toEqual([key(1), key(2)].sort())
+    })
+
+    it('goes on to the next friend when one cannot be reached, and counts both', async () => {
+      withState(1, 'friend')
+      withState(2, 'friend')
+      withState(3, 'friend')
+      messenger.sendCard.mockImplementation(async (p: string) => { if (p === key(2)) throw new Error('no relays') })
+
+      expect(await service.sendCardToFriends()).toEqual({ sent: 2, failed: 1 })
+
+      expect(messenger.sendCard).toHaveBeenCalledTimes(3)
+    })
+
+    it('sends nothing when there are no friends', async () => {
+      expect(await service.sendCardToFriends()).toEqual({ sent: 0, failed: 0 })
+      expect(messenger.sendCard).not.toHaveBeenCalled()
+    })
+  })
+
   it('asks only the friends whose card I do not hold', async () => {
     withState(1, 'friend')
     withState(2, 'friend')

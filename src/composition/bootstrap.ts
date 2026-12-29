@@ -24,6 +24,8 @@ import { connectStoreBridges } from "./bootstrap-store-bridges";
 import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { createRelation } from "./relation";
+import { CardRefresher } from "./card-refresher";
+import { CardSentStore } from "@/adapters/storage/card-sent.store.adapter";
 import { createFriendPaymentRequests } from "./friend-payment-request";
 import { FriendPaymentRequestSender } from "@/core/services/friend-payment-request-sender.service";
 import { useAppStore } from "@/store";
@@ -287,6 +289,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     getSwapOutWatcher: () => swapOutWatcher,
     getAccountBackupScheduler: () => accountBackupScheduler,
     getRelation: () => relation,
+    getCardRefresher: () => cardRefresher,
     getFriendPaymentRequests: () => friendPaymentRequest,
   });
 
@@ -297,6 +300,13 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     eventBus,
     getSettings: () => useAppStore.getState().settings,
   });
+
+  const cardRefresher = new CardRefresher(
+    relation,
+    () => useAppStore.getState().settings,
+    (onChange) => useAppStore.subscribe((s) => s.settings, onChange),
+    new CardSentStore(),
+  );
 
   const friendPaymentRequest = createFriendPaymentRequests({ tokenCodec, eventBus });
 

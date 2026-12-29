@@ -124,6 +124,20 @@ export class RelationService implements RelationUseCase {
     return sent
   }
 
+  async sendCardToFriends(): Promise<{ sent: number; failed: number }> {
+    let sent = 0
+    let failed = 0
+    for (const friend of await this.repo.listByState('friend')) {
+      try {
+        await this.messenger.sendCard(friend.pubkey)
+        sent++
+      } catch {
+        failed++
+      }
+    }
+    return { sent, failed }
+  }
+
   private announce(): void {
     this.eventBus?.emit({ type: 'relations:changed', payload: {} })
   }
