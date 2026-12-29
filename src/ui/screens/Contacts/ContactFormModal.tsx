@@ -1,10 +1,10 @@
 import { useState, useCallback, useEffect } from 'react'
-import { Plus, X, Trash2 } from 'lucide-react'
+import { Check, Plus, X, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { ContactSheetHeader } from './ContactSheetHeader'
 import { tintButton } from './contact-styles'
-import { AddContactSheet } from './AddContactSheets'
+import { AddContactSheet, type Refusal } from './AddContactSheets'
 import { ContactNameRow } from './ContactNameRow'
 import { FriendZone, type FriendSection } from './FriendZone'
 import { Button } from '@/ui/components/common/Button'
@@ -13,7 +13,7 @@ import type { ContactListAddressType as ContactAddressType } from '@/ui/hooks/us
 import { LIMITS } from '@/core/constants'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { RecipientEndpointIcon } from '@/ui/components/payment/RecipientEndpointIcon'
-import type { AddressKind } from '@/utils/contact-relation'
+import { addressPubkey, type AddressKind } from '@/utils/contact-relation'
 
 function detectAddressType(address: string): ContactAddressType {
   const trimmed = address.trim()
@@ -25,11 +25,15 @@ function detectAddressType(address: string): ContactAddressType {
 interface ContactFormModalProps {
   isOpen: boolean
   onClose: () => void
-  onSave: (data: { name: string; addresses: string[] }) => void
+  onSave: (data: { name: string; addresses: string[]; defaultAddress: string | null }) => void
   contact?: Contact | null
   kindOf: (address: string) => AddressKind
   friend?: FriendSection
   onDelete?: () => void
+  /** The person the addresses name, to tell an address of someone else (looked-up NIP-05 names included). */
+  pubkeyOf?: (addresses: string[]) => string | undefined
+  /** The address is someone else's: start a new contact with it instead. */
+  onAddAsNewContact?: (address: string) => void
   /** Fills the address field of a new contact (an address typed, pasted or scanned before the form). */
   initialAddress?: string
 }
@@ -81,39 +85,63 @@ export function ContactFormModal(props: ContactFormModalProps) {
   // tear the sheet down and cut off its exit animation.
   const [wasOpen, setWasOpen] = useState(props.isOpen)
   const [session, setSession] = useState(0)
+  // A new contact started from inside the open sheet (an address that is someone else's) changes the contact while it
+  // stays open. The id is followed only while open: the screen clears the contact as it closes, and that must not remount.
+  const id = props.contact?.id ?? 'new'
+  const [seenId, setSeenId] = useState(id)
   if (props.isOpen !== wasOpen) {
     setWasOpen(props.isOpen)
     if (props.isOpen) setSession((n) => n + 1)
   }
+  if (props.isOpen && id !== seenId) setSeenId(id)
   // The state lives here, above both sheets, so it stays while the form gives way to the add sheet and back.
-  return <ContactFormInner key={session} {...props} />
+  return <ContactFormInner key={`${session}-${seenId}`} {...props} />
 }
 
-function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, onDelete, initialAddress }: ContactFormModalProps) {
+function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, onDelete, pubkeyOf, onAddAsNewContact, initialAddress }: ContactFormModalProps) {
   const { t } = useTranslation()
   const { addressResolver } = useServiceRegistry()
   const [name, setName] = useState(contact?.name || '')
   const [addresses, setAddresses] = useState<string[]>(contact?.addresses.map((a) => a.value) ?? [])
   const [error, setError] = useState('')
   const [showAdd, setShowAdd] = useState(false)
+  // The address a send goes to without asking: set from the send sheet, shown and cleared here.
+  const [defaultValue, setDefaultValue] = useState<string | null>(
+    () => contact?.addresses.find((a) => a.id === contact.defaultAddressId)?.value ?? null,
+  )
+  const [defaultCleared, setDefaultCleared] = useState(false)
 
   const isEdit = !!contact
 
   /** Why an address cannot be added, or null when it can. */
-  const checkAddress = useCallback(async (trimmed: string): Promise<string | null> => {
+  const checkAddress = useCallback(async (trimmed: string): Promise<string | Refusal | null> => {
+    // One contact is one person: an address that names someone else goes to a contact of its own.
+    const owner = pubkeyOf?.(addresses)
+    if (owner) {
+      const other = addressPubkey(trimmed) ?? (trimmed.includes('@')
+        ? await addressResolver.resolve(trimmed).then((r) => r.pubkey, () => undefined)
+        : undefined)
+      if (other && other !== owner) {
+        return {
+          title: t('contacts.otherPerson'),
+          body: t('contacts.otherPersonBody'),
+          action: { label: t('contacts.otherPersonAction'), run: () => onAddAsNewContact?.(trimmed) },
+        }
+      }
+    }
     const addrType = detectAddressType(trimmed)
     if (addrType !== 'lightning' && addrType !== 'npub') return t('contacts.onlyLightningOrNpub')
     const result = await verifyAddress(trimmed, addrType, addressResolver)
     if (result.valid) return null
     return t(result.errorCode ? (`contacts.verify.${result.errorCode}` as const) : 'contacts.verificationFailed')
-  }, [addressResolver, t])
+  }, [addressResolver, t, addresses, pubkeyOf, onAddAsNewContact])
 
   const addToList = useCallback((trimmed: string) => {
     setAddresses((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]))
   }, [])
 
   /** From the add sheet: a refusal goes back to that sheet, which stays open; only a good address closes it. */
-  const addFromSheet = useCallback(async (raw: string): Promise<string | void> => {
+  const addFromSheet = useCallback(async (raw: string): Promise<string | Refusal | void> => {
     const trimmed = raw.trim()
     if (!trimmed) return
     const refusal = await checkAddress(trimmed)
@@ -130,7 +158,7 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
     const id = setTimeout(async () => {
       const trimmed = initialAddress.trim()
       const refusal = await checkAddress(trimmed)
-      if (refusal) setError(refusal)
+      if (refusal) setError(typeof refusal === 'string' ? refusal : refusal.title)
       else addToList(trimmed)
     }, 0)
     return () => clearTimeout(id)
@@ -146,9 +174,9 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
       setError(t('contacts.addressRequired'))
       return
     }
-    onSave({ name: trimmedName, addresses })
+    onSave({ name: trimmedName, addresses, defaultAddress: defaultValue })
     onClose()
-  }, [name, addresses, onSave, onClose, t])
+  }, [name, addresses, defaultValue, onSave, onClose, t])
 
   return (
     <>
@@ -176,12 +204,23 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
           {addresses.map((value) => {
             const kind = kindOf(value)
             return (
-              <div key={value} className="flex items-center gap-2.5 rounded-card bg-background px-3 h-12 mb-2">
+              <div key={value} className={`flex items-center gap-2.5 rounded-card px-3 h-12 mb-2 ${value === defaultValue ? 'border-[1.25px] border-brand bg-brand-50' : 'bg-background'}`}>
                 <RecipientEndpointIcon kind={kind === 'lnurl' ? 'lightning' : kind === 'other' ? 'generic' : 'zappi'} className="h-4 w-4 shrink-0" />
                 <span className="flex-1 min-w-0 truncate text-body text-foreground">{value}</span>
+                {value === defaultValue && (
+                  <button
+                    type="button"
+                    onClick={() => { setDefaultValue(null); setDefaultCleared(true) }}
+                    aria-label={t('contacts.defaultClear')}
+                    className="flex shrink-0 items-center gap-0.5 text-overline font-semibold text-brand active:opacity-60"
+                  >
+                    <Check className="h-3 w-3" strokeWidth={2} aria-hidden />
+                    {t('contacts.defaultBadge')}
+                  </button>
+                )}
                 <span className="shrink-0 text-overline font-semibold text-foreground-muted">{KIND_LABEL[kind]}</span>
                 <button
-                  onClick={() => setAddresses((prev) => prev.filter((v) => v !== value))}
+                  onClick={() => { setAddresses((prev) => prev.filter((v) => v !== value)); if (value === defaultValue) setDefaultValue(null) }}
                   aria-label={t('common.delete')}
                   className="shrink-0 text-foreground-muted active:opacity-60"
                 >
@@ -200,6 +239,9 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
               {t('contacts.addAddress')}
             </button>
           </div>
+          {defaultCleared && !defaultValue && (
+            <p role="status" className="mt-1 text-caption text-foreground-muted">{t('contacts.defaultCleared')}</p>
+          )}
         </div>
 
         {/* Error */}
@@ -232,7 +274,7 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
       <AddContactSheet
         isOpen={isOpen && showAdd}
         onClose={() => setShowAdd(false)}
-        title={t('contacts.addAddress')}
+        title={name.trim() ? t('contacts.addAddressTo', { name: name.trim() }) : t('contacts.addAddress')}
         onValue={addFromSheet}
       />
     </>

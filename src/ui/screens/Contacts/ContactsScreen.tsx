@@ -9,6 +9,7 @@ import { MintSelectBottomSheet } from '@/ui/components/payment/MintSelectBottomS
 import { ContactFormModal } from './ContactFormModal'
 import { useInputParser } from '@/ui/hooks/use-input-parser'
 import type { ValidatedData } from '@/core/domain/input-types'
+import { classifyAddress } from '@/core/domain/contact'
 import { resolveSendRoute, resolveDirectPaymentOrLookupFailure, SEND_ROUTE_ERROR_I18N } from '@/core/domain/send-route-resolution'
 import { useAppStore } from '@/store'
 import { isSameMintUrl } from '@/utils/url'
@@ -81,11 +82,11 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     )
   }, [contacts, orphanRows, searchQuery])
 
-  const handleSave = useCallback(async (data: { name: string; addresses: string[] }) => {
+  const handleSave = useCallback(async (data: { name: string; addresses: string[]; defaultAddress: string | null }) => {
     if (editingContact) {
       await updateContact(editingContact.id, data)
     } else {
-      await createContact(data)
+      await createContact({ name: data.name, addresses: data.addresses })
       // W4: a new zappi contact nobody has acted on gets one offer of a friend request.
       let pubkey = contactPubkey(data.addresses.map((value) => ({ value })), {})
       if (!pubkey) {
@@ -566,6 +567,8 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
         contact={editingContact}
         kindOf={rels.kindOf}
         initialAddress={formAddress}
+        pubkeyOf={(values) => rels.pubkeyOf({ addresses: values.map((value) => ({ id: '', value, type: classifyAddress(value) })) })}
+        onAddAsNewContact={(address) => { setEditingContact(null); setFormAddress(address) }}
         onDelete={handleDeleteFromForm}
         friend={editingContact ? editFriendSection(editingContact) : undefined}
       />

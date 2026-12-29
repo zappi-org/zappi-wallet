@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Check, Copy, ScanLine, Share2, ChevronRight } from 'lucide-react'
+import { Check, Copy, ScanLine, Share2, ChevronRight, UserPlus, UserX } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
 import { QRCodeDisplay } from '@/ui/components/common/QRCodeDisplay'
@@ -18,12 +18,20 @@ export function ScannerPortal({ isOpen, onClose, onScan }: { isOpen: boolean; on
 }
 
 /** W1 content: header, field with paste, scan and (optionally) share. A typed or pasted value goes to `onSubmit`, which says whether it was taken; a refusal is shown here, under the field. Scanning is the owner's job. */
-export function AddContactBody({ title, onClose, onSubmit, error, busy, onTyping, onShareMine, onScan }: {
+/** A refusal that says more than a line: a title, a reason and one thing to do instead. */
+export interface Refusal {
+  title: string
+  body: string
+  action: { label: string; run: () => void }
+}
+
+export function AddContactBody({ title, onClose, onSubmit, error, refusal, busy, onTyping, onShareMine, onScan }: {
   title: string
   onClose: () => void
   /** Resolves true when the value was taken. */
   onSubmit: (value: string) => Promise<boolean>
   error: string
+  refusal?: Refusal | null
   busy: boolean
   onTyping: () => void
   /** Without it the "share mine" row is left out (adding an address to an existing contact). */
@@ -70,6 +78,20 @@ export function AddContactBody({ title, onClose, onSubmit, error, busy, onTyping
           <Button variant="secondary" size="md" loading={busy} onClick={() => void paste()} className={`h-auto ${tintButton}`}>{t('common.paste')}</Button>
         </div>
         {error && <p id="add-contact-error" role="alert" className="text-caption text-accent-danger">{error}</p>}
+        {refusal && (
+          <div role="alert" className="rounded-card bg-background p-3 space-y-3">
+            <div className="flex items-start gap-3">
+              <UserX className="mt-0.5 h-5 w-5 shrink-0 text-foreground-muted" strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+              <div className="min-w-0">
+                <p className="text-body font-semibold text-foreground">{refusal.title}</p>
+                <p className="text-caption text-foreground-muted">{refusal.body}</p>
+              </div>
+            </div>
+            <Button variant="brand" size="lg" onClick={refusal.action.run} icon={<UserPlus className="h-4 w-4" strokeWidth={1.5} absoluteStrokeWidth />} className="w-full shadow-foreground/10">
+              {refusal.action.label}
+            </Button>
+          </div>
+        )}
         <button type="button" onClick={onScan} className={rowClass}>
           <span className={iconWrap}><ScanLine className="h-4 w-4 text-brand" strokeWidth={1.5} absoluteStrokeWidth /></span>
           <span className="flex-1 min-w-0">
@@ -101,7 +123,7 @@ export function AddContactBody({ title, onClose, onSubmit, error, busy, onTyping
 export function AddContactSheet({ isOpen, onClose, onValue, onShareMine, title }: {
   isOpen: boolean
   onClose: () => void
-  onValue: (value: string) => void | string | Promise<void | string>
+  onValue: (value: string) => void | string | Refusal | Promise<void | string | Refusal>
   /** Without it the "share mine" row is left out (adding an address to an existing contact). */
   onShareMine?: () => void
   title?: string
@@ -110,20 +132,23 @@ export function AddContactSheet({ isOpen, onClose, onValue, onShareMine, title }
   const [scanning, setScanning] = useState(false)
   // Kept here, outside the sheet, so a refusal of a scanned value is still there when the sheet comes back from the scanner.
   const [error, setError] = useState('')
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
   const [busy, setBusy] = useState(false)
 
   const take = async (value: string): Promise<boolean> => {
     setError('')
+    setRefusal(null)
     setBusy(true)
     try {
-      const refusal = await onValue(value)
-      if (typeof refusal === 'string' && refusal) { setError(refusal); return false }
+      const answer = await onValue(value)
+      if (typeof answer === 'string' && answer) { setError(answer); return false }
+      if (answer && typeof answer === 'object') { setRefusal(answer); return false }
       return true
     } finally {
       setBusy(false)
     }
   }
-  const close = () => { setError(''); onClose() }
+  const close = () => { setError(''); setRefusal(null); onClose() }
 
   return (
     <>
@@ -134,8 +159,9 @@ export function AddContactSheet({ isOpen, onClose, onValue, onShareMine, title }
           onClose={close}
           onSubmit={take}
           error={error}
+          refusal={refusal}
           busy={busy}
-          onTyping={() => setError('')}
+          onTyping={() => { setError(''); setRefusal(null) }}
           onShareMine={onShareMine}
           onScan={() => setScanning(true)}
         />
