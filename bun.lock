@@ -80,14 +80,17 @@
     },
     "kkachi/packages/push-client": {
       "name": "kkachi",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
+        "@noble/ciphers": "2.1.1",
+        "@noble/curves": "^2.0.1",
+        "@noble/hashes": "2.0.1",
         "nostr-tools": "^2.25.2",
       },
     },
     "kkachi/server": {
       "name": "kkachi-server",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "kkachi": "workspace:*",
         "nostr-tools": "^2.25.2",

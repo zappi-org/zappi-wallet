@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./protocol": "./src/protocol.ts",
     "./inbox-key": "./src/inbox-key.ts",
-    "./register": "./src/register.ts"
+    "./register": "./src/register.ts",
+    "./push-target": "./src/push-target.ts"
   },
   "files": [
     "src",
@@ -32,6 +33,9 @@
   "homepage": "https://github.com/4xvgal/kkachi#readme",
   "bugs": "https://github.com/4xvgal/kkachi/issues",
   "dependencies": {
+    "@noble/ciphers": "2.1.1",
+    "@noble/curves": "^2.0.1",
+    "@noble/hashes": "2.0.1",
     "nostr-tools": "^2.25.2"
   }
 }
