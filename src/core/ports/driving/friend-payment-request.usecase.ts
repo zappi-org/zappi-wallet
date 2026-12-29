@@ -11,6 +11,11 @@ export interface FriendPaymentRequestUseCase {
   get(id: string): Promise<IncomingPaymentRequest | null>
   /** I paid it. Returns false when it was not pending. */
   markPaid(id: string): Promise<boolean>
+  /**
+   * I paid the request whose creq id is `requestId`, sent to `recipient` (the address the creq named:
+   * an nprofile, npub or hex key). Marks the matching request paid; false when there is none pending.
+   */
+  markPaidByPayment(recipient: string, requestId: string): Promise<boolean>
   /** I said no. Returns false when it was not pending. */
   decline(id: string): Promise<boolean>
   /** Ends requests nobody answered. Returns how many ended. */

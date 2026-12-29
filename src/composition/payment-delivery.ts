@@ -6,6 +6,8 @@ export class PaymentDelivery implements PaymentDeliveryPort {
   constructor(
     private readonly outgoingTransport: OutgoingPaymentTransport,
     private readonly decodeToken: PaymentTokenDecoder,
+    /** Called after a token answering a payment request is delivered over Nostr. Never fails the payment. */
+    private readonly onNostrDelivered?: (delivered: { recipient: string; requestId: string }) => void | Promise<unknown>,
   ) {}
 
   async deliverToken(params: Parameters<PaymentDeliveryPort['deliverToken']>[0]) {
@@ -26,6 +28,12 @@ export class PaymentDelivery implements PaymentDeliveryPort {
           requestId: parsedRequest.id,
         })
         if (result.success) {
+          if (parsedRequest.id) {
+            // The money is already sent; bookkeeping on my side must not turn that into a failed payment.
+            Promise.resolve()
+              .then(() => this.onNostrDelivered?.({ recipient: parsedRequest.nostrTarget as string, requestId: parsedRequest.id }))
+              .catch((error) => console.warn('[PaymentDelivery] delivery listener failed:', error instanceof Error ? error.message : 'unknown'))
+          }
           return { success: true, transportUsed: 'nostr' as const }
         }
       } catch (error) {

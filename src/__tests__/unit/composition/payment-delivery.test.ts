@@ -86,4 +86,60 @@ describe('PaymentDelivery', () => {
     expect(result).toEqual({ success: true, transportUsed: 'none' })
     expect(transport.send).not.toHaveBeenCalled()
   })
+
+  describe('telling a listener a request was paid', () => {
+    const nostrRequest = (over: Partial<ParsedCashuRequest> = {}) =>
+      makeRequest({ transports: [{ type: 'nostr', target: 'nprofile1abc' }], hasNostrTransport: true, nostrTarget: 'nprofile1abc', ...over })
+    const settle = () => new Promise((r) => setTimeout(r, 0))
+
+    it('says who was paid and which request, once the token is delivered over nostr', async () => {
+      const listener = vi.fn()
+      const delivery = new PaymentDelivery({ send: vi.fn().mockResolvedValue({ success: true }) }, decodeToken, listener)
+
+      await delivery.deliverToken({ token: 't', parsedRequest: nostrRequest() })
+      await settle()
+
+      expect(listener).toHaveBeenCalledExactlyOnceWith({ recipient: 'nprofile1abc', requestId: 'req-1' })
+    })
+
+    it('says nothing when the delivery failed', async () => {
+      const listener = vi.fn()
+      const delivery = new PaymentDelivery({ send: vi.fn().mockResolvedValue({ success: false }) }, decodeToken, listener)
+
+      await delivery.deliverToken({ token: 't', parsedRequest: nostrRequest() })
+      await settle()
+
+      expect(listener).not.toHaveBeenCalled()
+    })
+
+    it('says nothing when a token went out with no request', async () => {
+      const listener = vi.fn()
+      const delivery = new PaymentDelivery({ send: vi.fn() }, decodeToken, listener)
+
+      await delivery.deliverToken({ token: 't', parsedRequest: undefined })
+      await settle()
+
+      expect(listener).not.toHaveBeenCalled()
+    })
+
+    it('says nothing for a request with no id', async () => {
+      const listener = vi.fn()
+      const delivery = new PaymentDelivery({ send: vi.fn().mockResolvedValue({ success: true }) }, decodeToken, listener)
+
+      await delivery.deliverToken({ token: 't', parsedRequest: nostrRequest({ id: '' }) })
+      await settle()
+
+      expect(listener).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['throws', () => { throw new Error('boom') }],
+      ['rejects', () => Promise.reject(new Error('boom'))],
+    ])('still reports the payment as sent when the listener %s', async (_name, listener) => {
+      const delivery = new PaymentDelivery({ send: vi.fn().mockResolvedValue({ success: true }) }, decodeToken, listener)
+
+      expect(await delivery.deliverToken({ token: 't', parsedRequest: nostrRequest() })).toEqual({ success: true, transportUsed: 'nostr' })
+      await settle()
+    })
+  })
 })

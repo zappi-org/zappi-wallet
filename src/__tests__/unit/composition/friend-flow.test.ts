@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { nip19 } from 'nostr-tools'
 import { TokenCodecAdapter } from '@/adapters/codec/token-codec.adapter'
 import { FriendPaymentRequestHandler } from '@/adapters/nostr/friend-payment-request-handler'
+import { PaymentDelivery } from '@/composition/payment-delivery'
 import { FriendPaymentRequestSender } from '@/core/services/friend-payment-request-sender.service'
 import { PaymentRequestService } from '@/core/services/payment-request.service'
 import { FriendPaymentRequestService } from '@/core/services/friend-payment-request.service'
@@ -78,7 +79,12 @@ class Device {
         addIfNew: async (r) => (this.paymentRequests.has(r.id) ? false : (this.paymentRequests.set(r.id, r), true)),
         get: async (id) => this.paymentRequests.get(id) ?? null,
         listByStatus: async (s) => [...this.paymentRequests.values()].filter((r) => r.status === s),
-        settle: async () => false,
+        settle: async (id, to) => {
+          const held = this.paymentRequests.get(id)
+          if (!held || held.status !== 'pending') return false
+          this.paymentRequests.set(id, { ...held, status: to })
+          return true
+        },
       },
       new TokenCodecAdapter(),
       { now: () => relay.clock },
@@ -265,6 +271,25 @@ describe('adding a friend, end to end', () => {
       expect(alice.receiveRequests[0]).toMatchObject({ accountId: 'https://alice-mint.example', ecashRequestId: requestId })
       const [pending] = await bob.requestService.listPending()
       expect(pending).toMatchObject({ from: ALICE, requestId, amount: 42, description: 'pizza', mints: ['https://alice-mint.example'], status: 'pending' })
+    })
+
+    it('when I pay a friend’s request through the real delivery, that request is marked paid', async () => {
+      await befriend()
+      const made = creqFrom(ALICE, 30)
+      relay.post(BOB, { content: made.request, sender: ALICE, kind: NOSTR_KINDS.PAYMENT_REQUEST })
+      await relay.drain()
+      const delivery = new PaymentDelivery(
+        { send: async () => ({ success: true }) },
+        (async () => ({})) as never,
+        ({ recipient, requestId }) => bob.requestService.markPaidByPayment(recipient, requestId),
+      )
+
+      const result = await delivery.deliverToken({ token: 'cashuAtoken', parsedRequest: new TokenCodecAdapter().decodePaymentRequest(made.request) })
+      await new Promise((r) => setTimeout(r, 0))
+
+      expect(result).toEqual({ success: true, transportUsed: 'nostr' })
+      expect(await bob.requestService.listPending()).toEqual([])
+      expect(bob.paymentRequests.get(`${ALICE}:${made.id}`)?.status).toBe('paid')
     })
 
     it('a friend’s creq lands in my pending list, ready to pay', async () => {
