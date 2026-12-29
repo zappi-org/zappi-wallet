@@ -92,6 +92,15 @@ describe('AccountBackupService.backupNow', () => {
     expect(saved(store, 1).generation).not.toBe(first.generation)
   })
 
+  it('saves a contact\'s default address', async () => {
+    const withDefault = { ...contact('a', 2, 'x', 'Alice'), addresses: [{ id: 'k', value: 'a@d.test', type: 'nip05' as const }], defaultAddressId: 'k' }
+    const { service, store } = setup({ contacts: [withDefault] })
+
+    await service.backupNow()
+
+    expect(saved(store).contacts[0]).toMatchObject({ id: 'a', defaultAddressId: 'k' })
+  })
+
   it('reads the stored backup before its first save, and keeps what is only there', async () => {
     const { service, store } = setup({
       contacts: [contact('mine', 1, 'a')],

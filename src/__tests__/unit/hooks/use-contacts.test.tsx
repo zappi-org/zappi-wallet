@@ -37,29 +37,16 @@ function setup() {
 }
 
 describe('useContacts.updateContact', () => {
-  it('keeps the other addresses when only the name changes', async () => {
+  it('keeps the record of an address that stays and builds only the new ones', async () => {
     const { update, wrapper } = setup()
     const { result } = renderHook(() => useContacts(), { wrapper })
     await waitFor(() => expect(result.current.isReady).toBe(true))
 
-    await result.current.updateContact('c1', { name: 'Alice 2', address: 'alice@d.test', addressType: 'lightning' })
+    await result.current.updateContact('c1', { name: 'Alice 2', addresses: ['npub1alice', 'alice@new.test'] })
 
     expect(update).toHaveBeenCalledWith('c1', {
       name: 'Alice 2',
-      addresses: [alice.addresses[0], alice.addresses[1]],
-    })
-  })
-
-  it('replaces only the first address when it changes', async () => {
-    const { update, wrapper } = setup()
-    const { result } = renderHook(() => useContacts(), { wrapper })
-    await waitFor(() => expect(result.current.isReady).toBe(true))
-
-    await result.current.updateContact('c1', { name: 'Alice', address: 'alice@new.test', addressType: 'lightning' })
-
-    expect(update).toHaveBeenCalledWith('c1', {
-      name: 'Alice',
-      addresses: [{ value: 'alice@new.test', type: 'nip05' }, alice.addresses[1]],
+      addresses: [alice.addresses[1], { value: 'alice@new.test', type: 'nip05' }],
     })
   })
 })

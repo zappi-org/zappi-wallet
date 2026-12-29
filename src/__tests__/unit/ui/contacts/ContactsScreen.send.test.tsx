@@ -38,7 +38,12 @@ vi.mock('@/ui/hooks/use-input-parser', () => ({
 const mockResolve = vi.fn()
 const mockResolveWithInfo = vi.fn()
 // Stable reference like the real context — a fresh object per render re-runs effects.
-const stableRegistry = { nostrDirectPayment: { resolve: mockResolve, resolveWithInfo: mockResolveWithInfo } }
+const stableRegistry = {
+  relation: { list: async () => [], expireStaleRequests: async () => 0, act: vi.fn() },
+  addressResolver: { resolve: vi.fn() },
+  crypto: { encodeNpub: (k: string) => k },
+  eventBus: { on: () => () => {} },
+  nostrDirectPayment: { resolve: mockResolve, resolveWithInfo: mockResolveWithInfo } }
 vi.mock('@/ui/hooks/use-service-registry', () => ({
   useServiceRegistry: () => stableRegistry,
 }))
@@ -58,6 +63,10 @@ vi.mock('@/ui/components/payment/MintSelectBottomSheet', () => ({
   MintSelectBottomSheet: ({ isOpen }: { isOpen: boolean }) =>
     isOpen ? <div data-testid="mint-select" /> : null,
 }))
+vi.mock('@/ui/screens/Contacts/RelationSheets', () => ({
+  FriendRequestSheet: () => null,
+  IncomingRequestSheet: () => null,
+}))
 vi.mock('@/ui/screens/Contacts/ContactFormModal', () => ({
   ContactFormModal: () => null,
 }))
@@ -75,6 +84,7 @@ function makeContact(overrides: Partial<Contact>): Contact {
     name: 'Alice',
     address: 'alice@example.com',
     addressType: 'lightning',
+    addresses: [],
     createdAt: 0,
     updatedAt: 0,
     ...overrides,

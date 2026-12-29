@@ -21,6 +21,8 @@ export interface Contact {
   id: string
   name: string
   addresses: ContactAddress[]
+  /** The address a send goes to without asking. It is one of `addresses` (by id) or absent. */
+  defaultAddressId?: string
   createdAt: number
   updatedAt: number
   /** Counts changes to this contact. When two copies are merged, the higher one wins. */

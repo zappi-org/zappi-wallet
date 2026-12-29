@@ -150,6 +150,55 @@ describe('ContactService', () => {
       expect((rows.get('1') as Contact).updatedAt).toBeGreaterThan(1)
     })
 
+    describe('default address', () => {
+      const two = (extra: Partial<Contact> = {}): Contact => alice({
+        addresses: [
+          { id: 'a1', value: 'bob@zappi.space', type: 'nip05' },
+          { id: 'a2', value: 'bob@getalby.com', type: 'nip05' },
+        ],
+        ...extra,
+      })
+
+      it('is set by the address value and stored by its id', async () => {
+        const { rows, service } = withStored(two())
+        await service.update('1', { defaultAddress: 'bob@getalby.com' })
+        expect((rows.get('1') as Contact).defaultAddressId).toBe('a2')
+      })
+
+      it('is cleared by null', async () => {
+        const { rows, service } = withStored(two({ defaultAddressId: 'a1' }))
+        await service.update('1', { defaultAddress: null })
+        expect(rows.get('1') as Contact).not.toHaveProperty('defaultAddressId')
+      })
+
+      it('stays through an update that does not mention it', async () => {
+        const { rows, service } = withStored(two({ defaultAddressId: 'a1' }))
+        await service.update('1', { name: 'Bob' })
+        expect((rows.get('1') as Contact).defaultAddressId).toBe('a1')
+      })
+
+      it('is dropped when its address is removed', async () => {
+        const { rows, service } = withStored(two({ defaultAddressId: 'a1' }))
+        await service.update('1', { addresses: [{ value: 'bob@getalby.com', type: 'nip05' }] })
+        expect(rows.get('1') as Contact).not.toHaveProperty('defaultAddressId')
+      })
+
+      it('follows its address when other addresses change', async () => {
+        const { rows, service } = withStored(two({ defaultAddressId: 'a2' }))
+        await service.update('1', { addresses: [
+          { value: 'bob@strike.me', type: 'nip05' },
+          { value: 'bob@getalby.com', type: 'nip05' },
+        ] })
+        expect((rows.get('1') as Contact).defaultAddressId).toBe('a2')
+      })
+
+      it('is ignored when the value is not one of the addresses', async () => {
+        const { rows, service } = withStored(two())
+        await service.update('1', { defaultAddress: 'nobody@nowhere' })
+        expect(rows.get('1') as Contact).not.toHaveProperty('defaultAddressId')
+      })
+    })
+
     it('does nothing for a contact that does not exist', async () => {
       const { rows, service } = withStored(null)
 

@@ -160,14 +160,14 @@ const sameStamp = (a: { version: number; changeId: string }, b?: { version: numb
 
 function toBackupContact(c: Contact | ContactTombstone): BackupContact {
   if ('deleted' in c) return { id: c.id, version: c.version, changeId: c.changeId, deleted: true }
-  const { id, version, changeId, name, addresses, createdAt, updatedAt } = c
-  return { id, version, changeId, name, addresses, createdAt, updatedAt }
+  const { id, version, changeId, name, addresses, defaultAddressId, createdAt, updatedAt } = c
+  return { id, version, changeId, name, addresses, ...(defaultAddressId && { defaultAddressId }), createdAt, updatedAt }
 }
 
 function fromBackupContact(c: BackupContact): Contact | ContactTombstone {
   if (c.deleted) return { id: c.id, version: c.version, changeId: c.changeId, deleted: true }
-  const { id, version, changeId, name, addresses, createdAt, updatedAt } = c
-  return { id, version, changeId, name, addresses, createdAt, updatedAt }
+  const { id, version, changeId, name, addresses, defaultAddressId, createdAt, updatedAt } = c
+  return { id, version, changeId, name, addresses, ...(defaultAddressId && { defaultAddressId }), createdAt, updatedAt }
 }
 
 function toBackupRelation(r: Relation): BackupRelation {

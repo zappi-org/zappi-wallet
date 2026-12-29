@@ -53,21 +53,31 @@ export class ContactService implements ContactUseCase {
   }
 
   async update(id: string, params: UpdateContactParams): Promise<void> {
-    const { addresses, ...rest } = params
-    await this.repo.update(id, (current) => ({
-      ...current,
-      ...rest,
+    const { addresses, defaultAddress, ...rest } = params
+    await this.repo.update(id, (current) => {
       // An address that keeps its kind and value keeps its id, so later per-address state stays attached.
-      ...(addresses && {
-        addresses: addresses.map((a): ContactAddress => ({
-          ...a,
-          id: current.addresses.find((e) => e.type === a.type && e.value === a.value)?.id ?? crypto.randomUUID(),
-        })),
-      }),
-      updatedAt: Date.now(),
-      version: current.version + 1,
-      changeId: randomChangeId(),
-    }))
+      const next = addresses
+        ? addresses.map((a): ContactAddress => ({
+            ...a,
+            id: current.addresses.find((e) => e.type === a.type && e.value === a.value)?.id ?? crypto.randomUUID(),
+          }))
+        : current.addresses
+      const wanted = defaultAddress === undefined
+        ? current.defaultAddressId
+        : defaultAddress === null ? undefined : next.find((a) => a.value === defaultAddress)?.id
+      // A default whose address is gone is dropped.
+      const defaultAddressId = next.some((a) => a.id === wanted) ? wanted : undefined
+      const { defaultAddressId: _old, ...base } = current
+      return {
+        ...base,
+        ...rest,
+        addresses: next,
+        ...(defaultAddressId && { defaultAddressId }),
+        updatedAt: Date.now(),
+        version: current.version + 1,
+        changeId: randomChangeId(),
+      }
+    })
     this.changed()
   }
 

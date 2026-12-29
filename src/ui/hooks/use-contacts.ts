@@ -8,7 +8,7 @@
 
 import { useCallback, useState, useEffect, useContext } from 'react'
 import { ServiceContext } from './service-context-value'
-import { classifyAddress, type Contact as DomainContact } from '@/core/domain/contact'
+import { classifyAddress, type Contact as DomainContact, type ContactAddress } from '@/core/domain/contact'
 
 /** How the list and form screens classify an address (the domain keeps richer kinds). */
 export type ContactListAddressType = 'lightning' | 'npub' | 'custom'
@@ -19,6 +19,10 @@ export interface ContactListItem {
   name: string
   address: string
   addressType: ContactListAddressType
+  /** Every address, in the domain shape; `address` is the first of them. */
+  addresses: ContactAddress[]
+  /** The address a send goes to without asking, by id. */
+  defaultAddressId?: string
   createdAt: number
   updatedAt: number
 }
@@ -36,6 +40,8 @@ function toListItem(contact: DomainContact): ContactListItem {
     name: contact.name,
     address: primary?.value ?? '',
     addressType: primary ? (LIST_TYPE[primary.type] ?? 'custom') : 'custom',
+    addresses: contact.addresses,
+    defaultAddressId: contact.defaultAddressId,
     createdAt: contact.createdAt,
     updatedAt: contact.updatedAt,
   }
@@ -69,24 +75,27 @@ export function useContacts() {
     loadContacts()
   }, [loadContacts])
 
-  const createContact = useCallback(async (data: { name: string; address: string; addressType: ContactListAddressType }) => {
+  const createContact = useCallback(async (data: { name: string; addresses: string[] }) => {
     if (!registry?.contact) return null
     const contact = await registry.contact.create({
       name: data.name,
-      addresses: [{ value: data.address, type: classifyAddress(data.address) }],
+      addresses: data.addresses.map((value) => ({ value, type: classifyAddress(value) })),
     })
     await loadContacts()
     return toListItem(contact)
   }, [registry?.contact, loadContacts])
 
-  const updateContact = useCallback(async (id: string, data: { name: string; address: string; addressType: ContactListAddressType }) => {
+  const updateContact = useCallback(async (id: string, data: { name: string; addresses: string[]; defaultAddress?: string | null }) => {
     if (!registry?.contact) return
-    // The form edits the first address only; any further addresses stay as they are.
-    const [first, ...others] = (await registry.contact.getById(id))?.addresses ?? []
-    const edited = first?.value === data.address
-      ? first
-      : { value: data.address, type: classifyAddress(data.address) }
-    await registry.contact.update(id, { name: data.name, addresses: [edited, ...others] })
+    // An address that is still there keeps its record (id, label); only new values are built.
+    const current = (await registry.contact.getById(id))?.addresses ?? []
+    await registry.contact.update(id, {
+      name: data.name,
+      addresses: data.addresses.map(
+        (value) => current.find((a) => a.value === value) ?? { value, type: classifyAddress(value) },
+      ),
+      defaultAddress: data.defaultAddress,
+    })
     await loadContacts()
   }, [registry?.contact, loadContacts])
 
