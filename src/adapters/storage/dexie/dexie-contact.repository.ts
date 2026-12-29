@@ -31,6 +31,16 @@ export class DexieContactRepository implements ContactRepository {
     )
   }
 
+  async saveAll(items: (Contact | ContactTombstone)[]): Promise<void> {
+    await this.table.bulkPut(
+      items.map((item) =>
+        'deleted' in item
+          ? { id: item.id, name: '', addresses: [], addressValues: [], createdAt: 0, updatedAt: 0, version: item.version, changeId: item.changeId, deleted: true as const }
+          : toRecord(item),
+      ),
+    )
+  }
+
   update(id: string, change: (current: Contact) => Contact): Promise<void> {
     // Read-write transactions on one table run one after another, in every tab.
     return getDatabase().transaction('rw', this.table, async () => {

@@ -7,8 +7,9 @@ import type { Result } from '@/core/domain/result'
  * - `corrupt`: something came back but it cannot be read (wrong key, damaged, not a backup).
  * - `incomplete`: a backup in several pieces is missing a piece.
  * - `unsupported-version`: written by a newer app.
+ * - `invalid`: what is to be saved would not pass the backup's own checks, so a later read would fail.
  */
-export type BackupStoreError = 'locked' | 'unavailable' | 'corrupt' | 'incomplete' | 'unsupported-version'
+export type BackupStoreError = 'locked' | 'unavailable' | 'corrupt' | 'incomplete' | 'unsupported-version' | 'invalid'
 
 /** Keeps one encrypted copy of the account backup where the same seed can find it again. */
 export interface BackupStore {

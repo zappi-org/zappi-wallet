@@ -1,0 +1,153 @@
+/**
+ * AccountBackupService — builds the account backup from the contact and relation stores,
+ * saves it, and applies a restored one.
+ *
+ * Merging is `mergeSnapshots` (higher version wins per item); this class only moves items
+ * between the stores and the snapshot. It does not decide when to save: a caller does.
+ */
+
+import {
+  BACKUP_FORMAT_VERSION,
+  mergeRelation,
+  mergeSnapshots,
+  parseSnapshot,
+  type BackupContact,
+  type BackupRelation,
+  type BackupSnapshot,
+} from '@/core/domain/backup'
+import type { Contact, ContactTombstone } from '@/core/domain/contact'
+import type { Relation } from '@/core/domain/relation'
+import { Err, Ok, type Result } from '@/core/domain/result'
+import type { BackupStore, BackupStoreError } from '@/core/ports/driven/backup-store.port'
+import type { ContactRepository } from '@/core/ports/driven/contact.repository.port'
+import type { RelationRepository } from '@/core/ports/driven/relation.repository.port'
+import type { AccountBackupUseCase, RestoreReport } from '@/core/ports/driving/account-backup.usecase'
+import { randomChangeId } from './change-id'
+
+export interface AccountBackupServiceOptions {
+  now?: () => number
+  newGeneration?: () => string
+}
+
+export class AccountBackupService implements AccountBackupUseCase {
+  /**
+   * True once the stored backup has been read and applied (or there was none). Until then a
+   * save could overwrite a backup nobody looked at, so it stays false when the read or the
+   * apply fails and the next save reads again.
+   */
+  private synced = false
+  /** Runs one call at a time: a save that starts while a restore is still writing would save the half-restored stores. */
+  private queue: Promise<unknown> = Promise.resolve()
+  private readonly now: () => number
+  private readonly newGeneration: () => string
+
+  constructor(
+    private readonly store: BackupStore,
+    private readonly contacts: ContactRepository,
+    private readonly relations: RelationRepository,
+    options: AccountBackupServiceOptions = {},
+  ) {
+    this.now = options.now ?? Date.now
+    this.newGeneration = options.newGeneration ?? randomChangeId
+  }
+
+  backupNow(): Promise<Result<void, BackupStoreError>> {
+    return this.inTurn(async () => {
+      if (!this.synced) {
+        const restored = await this.apply()
+        if (!restored.ok) return restored
+      }
+      const snapshot = await this.snapshot()
+      // A snapshot the reader would refuse must not be saved: it would block every later read.
+      if (!parseSnapshot(snapshot).ok) return Err('invalid')
+      return this.store.save(snapshot)
+    })
+  }
+
+  restore(): Promise<Result<RestoreReport, BackupStoreError>> {
+    return this.inTurn(() => this.apply())
+  }
+
+  private inTurn<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(task, task)
+    this.queue = run.catch(() => undefined)
+    return run
+  }
+
+  private async apply(): Promise<Result<RestoreReport, BackupStoreError>> {
+    const loaded = await this.store.load()
+    if (!loaded.ok) return loaded
+    if (!loaded.value) {
+      this.synced = true
+      return Ok({ found: false, contacts: 0, relations: 0 })
+    }
+
+    const local = await this.snapshot()
+    const merged = mergeSnapshots(local, loaded.value)
+
+    const heldContacts = new Map(local.contacts.map((c) => [c.id, c]))
+    const newContacts = merged.contacts.filter((c) => !sameStamp(c, heldContacts.get(c.id)))
+    await this.contacts.saveAll(newContacts.map(fromBackupContact))
+
+    const heldRelations = new Map(local.relations.map((r) => [r.pubkey, r]))
+    let relationsWritten = 0
+    for (const relation of merged.relations) {
+      const held = heldRelations.get(relation.pubkey)
+      if (sameStamp(relation, held) && relation.closedAt === held?.closedAt) continue
+      const written = await this.relations.update(relation.pubkey, (current) => {
+        // The record may have changed on this device since it was read: merge again with what is there now.
+        const winner = current ? mergeRelation(toBackupRelation(current), relation) : relation
+        if (current && sameStamp(winner, current) && winner.closedAt === current.closedAt) {
+          return { result: false }
+        }
+        const source = current && sameStamp(winner, current) ? current.source : 'backup'
+        return { save: { ...winner, source }, result: true }
+      })
+      if (written) relationsWritten++
+    }
+
+    this.synced = true
+    return Ok({ found: true, contacts: newContacts.length, relations: relationsWritten })
+  }
+
+  private async snapshot(): Promise<BackupSnapshot> {
+    const [contacts, relations] = await Promise.all([this.contacts.listAll(), this.relations.list()])
+    // Never earlier than a time the relations hold: a clock that ran fast would otherwise
+    // leave a closedAt in the future, and the reader refuses a file like that.
+    const latest = relations.reduce(
+      (max, r) => Math.max(max, r.closedAt, r.receivedAt ?? 0, r.requestedAt ?? 0),
+      this.now(),
+    )
+    return {
+      format: BACKUP_FORMAT_VERSION,
+      generation: this.newGeneration(),
+      createdAt: latest,
+      contacts: contacts.map(toBackupContact),
+      relations: relations.map(toBackupRelation),
+    }
+  }
+}
+
+// shortcut: two copies with the same version and change id are taken as the same copy. They can
+// differ: two devices that each upgraded the same pre-versioning contact share version 1 and the
+// legacy change id but give their addresses different ids. They stay apart until one edits it.
+// Compare content here if that ever matters.
+const sameStamp = (a: { version: number; changeId: string }, b?: { version: number; changeId: string }): boolean =>
+  !!b && a.version === b.version && a.changeId === b.changeId
+
+function toBackupContact(c: Contact | ContactTombstone): BackupContact {
+  if ('deleted' in c) return { id: c.id, version: c.version, changeId: c.changeId, deleted: true }
+  const { id, version, changeId, name, addresses, createdAt, updatedAt } = c
+  return { id, version, changeId, name, addresses, createdAt, updatedAt }
+}
+
+function fromBackupContact(c: BackupContact): Contact | ContactTombstone {
+  if (c.deleted) return { id: c.id, version: c.version, changeId: c.changeId, deleted: true }
+  const { id, version, changeId, name, addresses, createdAt, updatedAt } = c
+  return { id, version, changeId, name, addresses, createdAt, updatedAt }
+}
+
+function toBackupRelation(r: Relation): BackupRelation {
+  const { source: _source, ...rest } = r
+  return rest
+}
