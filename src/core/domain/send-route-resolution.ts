@@ -15,6 +15,7 @@ export type DirectPaymentResolution =
   | {
       status: 'ready'
       validatedData: ValidatedCashuRequest
+      /** The mints the sender may send from: those the recipient takes, or else the sender's own. */
       commonMintUrls: string[]
       selectedMintUrl: string
     }
@@ -24,12 +25,11 @@ export type DirectPaymentResolution =
       commonMintUrls: string[]
     }
   | { status: 'no-info' }
-  | { status: 'no-common-mint' }
   | { status: 'no-relay' }
   /** The lookup itself did not complete — says nothing about the recipient. */
   | { status: 'lookup-failed' }
 
-export type SendRouteError = 'no-common-mint' | 'no-relay' | 'no-info' | 'lookup-failed'
+export type SendRouteError = 'no-relay' | 'no-info' | 'lookup-failed'
 
 export type SendRouteDecision =
   | { kind: 'advance'; data: ValidatedCashuRequest; mintUrl?: string; commonMintUrls: string[] }
@@ -38,7 +38,6 @@ export type SendRouteDecision =
   | { kind: 'error'; error: SendRouteError }
 
 export const SEND_ROUTE_ERROR_I18N = {
-  'no-common-mint': 'send.destination.noCommonMint',
   'no-relay': 'send.destination.relayNotFound',
   'no-info': 'send.destination.ecashInfoNotFound',
   'lookup-failed': 'send.destination.lookupFailed',

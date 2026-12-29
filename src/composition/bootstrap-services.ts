@@ -15,6 +15,7 @@ import { createContactService } from "./contact";
 import { createProfileService } from "./profile";
 import { createInputRouter } from "./input-router";
 import { createAddressResolver } from "./address-resolver";
+import type { FriendCardRepository } from "@/core/ports/driven/friend-card.repository.port";
 import { TokenReceiverAdapter } from "./token-receiver.adapter";
 import { resolveIncomingReview } from "./incoming-review";
 
@@ -65,6 +66,7 @@ export function assembleCoreServices(deps: {
   lnurlAdapter: DirectLnurlAdapter;
   nip05Adapter: Nip05ResolverAdapter;
   transferLifecycle: TransferLifecycleService;
+  friendCards: FriendCardRepository;
 }) {
   const {
     modules,
@@ -83,6 +85,7 @@ export function assembleCoreServices(deps: {
     lnurlAdapter,
     nip05Adapter,
     transferLifecycle,
+    friendCards,
   } = deps;
 
   const payment = createPaymentService(
@@ -101,7 +104,8 @@ export function assembleCoreServices(deps: {
   const addressResolver = createAddressResolver(
     nip05Adapter,
     nostrGateway,
-    lnurlAdapter
+    lnurlAdapter,
+    friendCards
   );
   const receiveRequest = new ReceiveRequestFacadeService(receiveRequestRepo);
 

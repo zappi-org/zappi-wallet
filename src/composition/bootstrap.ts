@@ -162,6 +162,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
   const {
     txRepo,
     contactRepo,
+    friendCards,
     pendingOpRepo,
     operationMap,
     failedIncomingStore,
@@ -196,7 +197,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     outgoingTransport,
     externalMnemonicRecovery,
     externalMnemonicMintDiscovery,
-  } = assembleEdgeAdapters({ nostrGateway });
+  } = assembleEdgeAdapters({ nostrGateway, friendCards });
 
   // 5. TransferLifecycleService + gift-wrap settlement bridge
   const {
@@ -225,6 +226,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     receiveRequest,
     recoveryScheduler,
   } = assembleCoreServices({
+    friendCards,
     modules,
     txRepo,
     contactRepo,
@@ -286,7 +288,8 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
   });
 
   // The friend relations, before the incoming pipeline: its router sends friend messages to them.
-  const { relation, friendCards, messenger: relationMessenger } = createRelation({
+  const { relation, messenger: relationMessenger } = createRelation({
+    friendCards,
     nostrGateway,
     eventBus,
     getSettings: () => useAppStore.getState().settings,

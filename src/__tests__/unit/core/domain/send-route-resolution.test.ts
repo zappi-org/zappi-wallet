@@ -76,12 +76,6 @@ describe('resolveSendRoute', () => {
       },
     },
     {
-      name: 'no-common-mint + lnurlParams → LNURL fallback',
-      email: { ...baseEmail, nutzapInfo, lnurlParams },
-      resolution: { status: 'no-common-mint' as const },
-      expected: { kind: 'lnurl-fallback' as const, data: { ...baseEmail, nutzapInfo, lnurlParams } },
-    },
-    {
       name: 'no-relay + lnurlParams → LNURL fallback',
       email: { ...baseEmail, nutzapInfo, lnurlParams },
       resolution: { status: 'no-relay' as const },
@@ -92,12 +86,6 @@ describe('resolveSendRoute', () => {
       email: { ...baseEmail, nutzapInfo, lnurlParams },
       resolution: { status: 'no-info' as const },
       expected: { kind: 'lnurl-fallback' as const, data: { ...baseEmail, nutzapInfo, lnurlParams } },
-    },
-    {
-      name: 'no-common-mint only → error',
-      email: { ...baseEmail, nutzapInfo },
-      resolution: { status: 'no-common-mint' as const },
-      expected: { kind: 'error' as const, error: 'no-common-mint' as const },
     },
     {
       name: 'no-relay only → error',
@@ -163,11 +151,6 @@ describe('resolveSendRoute (cashu-only, no lnurl fallback)', () => {
         data: ecashData,
         commonMintUrls: ['https://shared-mint.example.com'],
       },
-    },
-    {
-      name: 'no-common-mint → error',
-      resolution: { status: 'no-common-mint' as const },
-      expected: { kind: 'error' as const, error: 'no-common-mint' as const },
     },
     {
       name: 'no-relay → error',
@@ -237,10 +220,6 @@ describe('resolveDirectPaymentOrLookupFailure', () => {
 })
 
 describe('SEND_ROUTE_ERROR_I18N', () => {
-  it('maps no-common-mint to error key', () => {
-    expect(SEND_ROUTE_ERROR_I18N['no-common-mint']).toBe('send.destination.noCommonMint')
-  })
-
   it('maps no-relay to error key', () => {
     expect(SEND_ROUTE_ERROR_I18N['no-relay']).toBe('send.destination.relayNotFound')
   })
@@ -250,7 +229,7 @@ describe('SEND_ROUTE_ERROR_I18N', () => {
   })
 
   it('covers every SendRouteError variant', () => {
-    const allErrors: SendRouteError[] = ['no-common-mint', 'no-relay', 'no-info', 'lookup-failed']
+    const allErrors: SendRouteError[] = ['no-relay', 'no-info', 'lookup-failed']
     for (const error of allErrors) {
       expect(SEND_ROUTE_ERROR_I18N).toHaveProperty(error)
       expect(typeof SEND_ROUTE_ERROR_I18N[error]).toBe('string')
