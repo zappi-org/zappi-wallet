@@ -18,6 +18,7 @@ const {
 
 vi.mock('@/modules/cashu/internal/cashu-backend', () => ({
   prepareMelt: vi.fn(),
+  prepareMeltBolt12: vi.fn(),
   executeMelt: vi.fn(),
   rollbackMelt: vi.fn(),
   checkMelt: vi.fn(),

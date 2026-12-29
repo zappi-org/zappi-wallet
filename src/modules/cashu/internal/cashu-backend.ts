@@ -600,6 +600,40 @@ export async function prepareMelt(
   };
 }
 
+/**
+ * Prepare a BOLT12 offer melt. Same prepare path as bolt11 with the offer as
+ * method data. `amountSats` is required for amountless offers; for offers that
+ * carry an amount the mint's quote is authoritative.
+ */
+export async function prepareMeltBolt12(
+  mintUrl: string,
+  offer: string,
+  amountSats?: number,
+): Promise<PreparedMelt> {
+  const manager = await getCocoManager();
+  await ensureMintTrusted(manager, mintUrl);
+  const normalizedMintUrl = normalizeMintUrl(mintUrl);
+  const quote = await manager.quotes.melt.create({
+    mintUrl: normalizedMintUrl,
+    method: 'bolt12',
+    methodData: {
+      offer,
+      ...(amountSats != null && amountSats > 0 ? { amountSats } : {}),
+    },
+  });
+  const operation = await manager.ops.melt.prepare({
+    quote: { mintUrl: normalizedMintUrl, quoteId: quote.quoteId, method: 'bolt12' },
+  });
+  return {
+    operationId: operation.id,
+    quoteId: operation.quoteId,
+    amount: flattenSdkAmount(operation.amount),
+    fee_reserve: flattenSdkAmount(operation.fee_reserve),
+    swap_fee: flattenSdkAmount(operation.swap_fee),
+    unit: operation.unit,
+  };
+}
+
 export async function executeMelt(operationId: string): Promise<{
   state: string;
   preimage?: string;
