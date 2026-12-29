@@ -163,7 +163,12 @@ export function MyQrSheet({ isOpen, onClose, name, npub, link }: {
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose} title={t('contacts.add.myQrTitle')} portal closeWhenCovered>
       <div className="px-5 pb-6 flex flex-col items-center gap-3">
-        {link && <div className="w-full max-w-[220px]"><QRCodeDisplay value={link} /></div>}
+        {link && (
+          // Tapping the code copies the link, as the Copy button below does, and that button shows the "copied" state.
+          <button type="button" onClick={() => void copy(link)} aria-label={t('contacts.add.copyLink')} className="w-full max-w-[220px] rounded-card transition-opacity active:opacity-80">
+            <QRCodeDisplay value={link} />
+          </button>
+        )}
         <p className="text-body font-semibold text-foreground">{t('contacts.add.myName', { name })}</p>
         <p className="text-caption text-foreground-muted">{shortNpub(npub)}</p>
         <p className="text-caption text-foreground-muted text-center">{t('contacts.add.myQrBody')}</p>
