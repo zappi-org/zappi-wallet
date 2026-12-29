@@ -1,8 +1,8 @@
 import { CircleDot, Link, Zap } from 'lucide-react'
-import nostrIcon from '@/assets/nostr-icon.svg'
+import zappiLogo from '@/assets/zappi.webp'
 import type { ContactListAddressType as ContactAddressType } from '@/ui/hooks/use-contacts'
 
-export type RecipientEndpointKind = 'generic' | 'lightning' | 'nostr'
+export type RecipientEndpointKind = 'generic' | 'lightning' | 'zappi'
 
 interface RecipientEndpointIconProps {
   kind: RecipientEndpointKind
@@ -13,8 +13,8 @@ export function RecipientEndpointIcon({
   kind,
   className = 'h-7 w-7',
 }: RecipientEndpointIconProps) {
-  if (kind === 'nostr') {
-    return <img src={nostrIcon} alt="" aria-hidden className={`${className} object-contain`} data-testid="recipient-nostr-icon" />
+  if (kind === 'zappi') {
+    return <img src={zappiLogo} alt="" aria-hidden className={`${className} rounded-full bg-foreground/[0.04] object-contain`} data-testid="recipient-zappi-icon" />
   }
 
   if (kind === 'lightning') {
@@ -28,7 +28,7 @@ export function RecipientEndpointIcon({
     list, so the same contact never wears two different icons. */
 export function ContactAddressIcon({ type }: { type: ContactAddressType }) {
   if (type === 'lightning') return <RecipientEndpointIcon kind="lightning" />
-  if (type === 'npub') return <RecipientEndpointIcon kind="nostr" />
+  if (type === 'npub') return <RecipientEndpointIcon kind="zappi" />
   return (
     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-foreground-muted">
       <Link className="h-[16px] w-[16px] text-white" aria-hidden />

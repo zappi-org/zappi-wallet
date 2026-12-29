@@ -9,9 +9,9 @@ describe('RecipientEndpointIcon', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
-  it('renders the Nostr asset without a background wrapper', () => {
-    const { container } = render(<RecipientEndpointIcon kind="nostr" />)
-    expect(screen.getByTestId('recipient-nostr-icon')).toBeInTheDocument()
+  it('renders the zappi logo for npub and NIP-05 addresses without a wrapper', () => {
+    const { container } = render(<RecipientEndpointIcon kind="zappi" />)
+    expect(screen.getByTestId('recipient-zappi-icon')).toBeInTheDocument()
     expect(container.querySelector('div')).not.toBeInTheDocument()
   })
 })

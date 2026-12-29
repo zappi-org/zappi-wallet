@@ -191,7 +191,7 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete }
           const kind = kindOf(value)
           return (
             <div key={value} className="flex items-center gap-2 rounded-card bg-foreground/[0.04] px-3 py-2.5 mb-2">
-              <RecipientEndpointIcon kind={kind === 'lnurl' ? 'lightning' : kind === 'other' ? 'generic' : 'nostr'} className="h-4 w-4 shrink-0" />
+              <RecipientEndpointIcon kind={kind === 'lnurl' ? 'lightning' : kind === 'other' ? 'generic' : 'zappi'} className="h-4 w-4 shrink-0" />
               <span className="flex-1 min-w-0 truncate text-caption text-foreground">{value}</span>
               <span className="shrink-0 text-overline text-foreground-muted">{KIND_LABEL[kind]}</span>
               <button
