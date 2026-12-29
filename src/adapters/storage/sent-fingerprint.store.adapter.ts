@@ -1,0 +1,31 @@
+/** What a copy kept elsewhere (friends' cards, the mint backup) last held, so a change made just before the app closed is still sent next time. */
+export class SentFingerprintStore {
+  constructor(private readonly key: string) {}
+
+  get(): string | null {
+    try {
+      return localStorage.getItem(this.key)
+    } catch {
+      return null
+    }
+  }
+
+  set(value: string): void {
+    try {
+      localStorage.setItem(this.key, value)
+    } catch {
+      // Not kept: the next start sends once more, which only repeats a copy.
+    }
+  }
+
+  clear(): void {
+    try {
+      localStorage.removeItem(this.key)
+    } catch {
+      // Storage is closed to us: a logout must still go on to erase the rest.
+    }
+  }
+}
+
+export const CARD_SENT_KEY = 'zappi-card-sent'
+export const MINT_BACKUP_SENT_KEY = 'zappi-mint-backup-sent'

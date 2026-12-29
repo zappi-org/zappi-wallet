@@ -38,7 +38,7 @@ function harness(
   withScheduler = true,
   relation?: { expireStaleRequests: () => Promise<number> },
   paymentRequests?: { expireStale: () => Promise<number> },
-  refresher?: { start: () => void; stop: () => void },
+  syncs?: { start: () => void; stop: () => void }[],
 ) {
   const scheduler = { start: vi.fn(), flush: vi.fn().mockResolvedValue(undefined), stop: vi.fn().mockResolvedValue(undefined) }
   const watcher = { start: vi.fn().mockResolvedValue(undefined), stop: vi.fn(), waitForIdle: vi.fn().mockResolvedValue(undefined) }
@@ -64,7 +64,7 @@ function harness(
     getAccountBackupScheduler: withScheduler ? () => scheduler : undefined,
     getRelation: relation ? () => relation : undefined,
     getFriendPaymentRequests: paymentRequests ? () => paymentRequests : undefined,
-    getCardRefresher: refresher ? () => refresher : undefined,
+    getSettingsSyncs: syncs ? () => syncs : undefined,
   } as unknown as Parameters<typeof createLifecycle>[0])
   return { lifecycle, scheduler }
 }
@@ -167,22 +167,27 @@ describe('lifecycle and the account backup scheduler', () => {
     expect(scheduler.start).toHaveBeenCalledTimes(1)
   })
 
-  it('starts watching my settings for card changes when the wallet activates, and stops when it is disposed', async () => {
-    const refresher = { start: vi.fn(), stop: vi.fn() }
-    const { lifecycle } = harness(true, undefined, undefined, refresher)
+  it('starts every settings sync when the wallet activates, and stops each of them when it is disposed', async () => {
+    const cards = { start: vi.fn(), stop: vi.fn() }
+    const mints = { start: vi.fn(), stop: vi.fn() }
+    const { lifecycle } = harness(true, undefined, undefined, [cards, mints])
 
     await lifecycle.activate()
-    expect(refresher.start).toHaveBeenCalledTimes(1)
-    expect(refresher.stop).not.toHaveBeenCalled()
+    expect(cards.start).toHaveBeenCalledTimes(1)
+    expect(mints.start).toHaveBeenCalledTimes(1)
+    expect(cards.stop).not.toHaveBeenCalled()
+    expect(mints.stop).not.toHaveBeenCalled()
 
     await lifecycle.dispose()
-    expect(refresher.stop).toHaveBeenCalledTimes(1)
+    expect(cards.stop).toHaveBeenCalledTimes(1)
+    expect(mints.stop).toHaveBeenCalledTimes(1)
   })
 
-  it('dispose waits for a card send that already started, so the data is not erased under it', async () => {
+  it('dispose waits for a settings send that already started, whichever sync it is, so the data is not erased under it', async () => {
     let finish!: () => void
-    const refresher = { start: vi.fn(), stop: vi.fn().mockReturnValue(new Promise<void>((r) => { finish = r })) }
-    const { lifecycle } = harness(true, undefined, undefined, refresher as unknown as { start: () => void; stop: () => void })
+    const quick = { start: vi.fn(), stop: vi.fn().mockResolvedValue(undefined) }
+    const slow = { start: vi.fn(), stop: vi.fn().mockReturnValue(new Promise<void>((r) => { finish = r })) }
+    const { lifecycle } = harness(true, undefined, undefined, [quick, slow] as unknown as { start: () => void; stop: () => void }[])
     await lifecycle.activate()
     let disposed = false
 

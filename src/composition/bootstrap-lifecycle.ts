@@ -33,7 +33,7 @@ import { DEFAULT_RELAYS, STORAGE_KEYS } from "@/core/constants";
 import { useAppStore } from "@/store";
 
 import type { AccountBackupScheduler } from "./account-backup.scheduler";
-import type { CardRefresher } from "./card-refresher";
+import type { SettingsSync } from "./settings-sync";
 import type { RelationUseCase } from "@/core/ports/driving/relation.usecase";
 import type { FriendPaymentRequestUseCase } from "@/core/ports/driving/friend-payment-request.usecase";
 import type { EventBus } from "@/core/events/event-bus";
@@ -71,7 +71,8 @@ export function createLifecycle(deps: {
   /** Absent or null when the `account-backup` kill switch is on. */
   getAccountBackupScheduler?: () => AccountBackupScheduler | null;
   getRelation?: () => RelationUseCase;
-  getCardRefresher?: () => CardRefresher;
+  /** Keep a copy of part of the settings current elsewhere (friends' cards, the mint backup). */
+  getSettingsSyncs?: () => SettingsSync[];
   getFriendPaymentRequests?: () => FriendPaymentRequestUseCase;
 }) {
   const {
@@ -91,7 +92,7 @@ export function createLifecycle(deps: {
     getSwapOutWatcher,
     getAccountBackupScheduler,
     getRelation,
-    getCardRefresher,
+    getSettingsSyncs,
     getFriendPaymentRequests,
   } = deps;
 
@@ -259,7 +260,7 @@ export function createLifecycle(deps: {
 
     getSwapOutWatcher?.()?.start();
     getAccountBackupScheduler?.()?.start();
-    getCardRefresher?.().start();
+    for (const sync of getSettingsSyncs?.() ?? []) sync.start();
     // Requests nobody answered end by themselves; checked each time the app starts.
     void getRelation?.()
       .expireStaleRequests()
@@ -454,11 +455,11 @@ export function createLifecycle(deps: {
     getIncomingSubscription().stop();
     getNpubcashWatcher().stop();
     getSwapOutWatcher?.()?.stop();
-    const cardStopped = getCardRefresher?.().stop();
+    const syncsStopped = Promise.all((getSettingsSyncs?.() ?? []).map((sync) => sync.stop()));
     const backupStopped = getAccountBackupScheduler?.()?.stop();
     void nostrGateway.disconnect();
     // A save that already started finishes before the caller erases the data under it.
-    return Promise.all([getNpubcashWatcher().waitForIdle(), backupStopped, cardStopped]).then(() => undefined);
+    return Promise.all([getNpubcashWatcher().waitForIdle(), backupStopped, syncsStopped]).then(() => undefined);
   };
 
   return { activate, onResume, onPause, dispose };
