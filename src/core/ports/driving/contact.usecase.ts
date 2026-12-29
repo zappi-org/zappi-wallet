@@ -9,12 +9,15 @@ export interface ContactUseCase {
   delete(id: string): Promise<void>
 }
 
+/** An address as the caller gives it; the service assigns or keeps its id. */
+export type NewContactAddress = Omit<ContactAddress, 'id'>
+
 export interface CreateContactParams {
   name: string
-  addresses: ContactAddress[]
+  addresses: NewContactAddress[]
 }
 
 export interface UpdateContactParams {
   name?: string
-  addresses?: ContactAddress[]
+  addresses?: NewContactAddress[]
 }

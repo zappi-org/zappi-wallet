@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 
 import { ContactsScreen } from '@/ui/screens/Contacts/ContactsScreen'
-import type { Contact } from '@/core/types/contact'
+import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import type { InputType, ValidatedData } from '@/core/domain/input-types'
 
 // ─── Mocks ───

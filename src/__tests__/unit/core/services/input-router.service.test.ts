@@ -144,7 +144,7 @@ describe('InputRouter', () => {
     const result = await router.classify('alice@domain.test')
     expect(result.type).toBe('address')
     if (result.type === 'address') {
-      expect(result.addressType).toBe('email')
+      expect(result.addressType).toBe('nip05')
       expect(result.value).toBe('alice@domain.test')
     }
   })

@@ -8,38 +8,42 @@
 
 import { useCallback, useState, useEffect, useContext } from 'react'
 import { ServiceContext } from './service-context-value'
-import type { Contact as DomainContact } from '@/core/domain/contact'
-import type { Contact as LegacyContact, ContactAddressType as LegacyAddressType } from '@/core/types/contact'
+import { classifyAddress, type Contact as DomainContact } from '@/core/domain/contact'
 
-/** domain Contact → legacy Contact 변환 (UI 호환) */
-function toLegacy(contact: DomainContact): LegacyContact {
+/** How the list and form screens classify an address (the domain keeps richer kinds). */
+export type ContactListAddressType = 'lightning' | 'npub' | 'custom'
+
+/** One-address view of a contact for the current screens, until they move to the domain model. */
+export interface ContactListItem {
+  id: string
+  name: string
+  address: string
+  addressType: ContactListAddressType
+  createdAt: number
+  updatedAt: number
+}
+
+const LIST_TYPE: Record<string, ContactListAddressType> = {
+  nip05: 'lightning',
+  npub: 'npub',
+  nprofile: 'npub',
+}
+
+function toListItem(contact: DomainContact): ContactListItem {
   const primary = contact.addresses[0]
-  const typeMap: Record<string, LegacyAddressType> = {
-    email: 'lightning',
-    npub: 'npub',
-    nprofile: 'npub',
-    bolt12: 'custom',
-  }
   return {
     id: contact.id,
     name: contact.name,
     address: primary?.value ?? '',
-    addressType: primary ? (typeMap[primary.type] ?? 'custom') : 'custom',
+    addressType: primary ? (LIST_TYPE[primary.type] ?? 'custom') : 'custom',
     createdAt: contact.createdAt,
     updatedAt: contact.updatedAt,
   }
 }
 
-/** legacy addressType → domain addressType 변환 */
-function toDomainAddressType(address: string, legacyType: LegacyAddressType): 'email' | 'npub' | 'nprofile' | 'bolt12' {
-  if (legacyType === 'npub') return address.startsWith('nprofile1') ? 'nprofile' : 'npub'
-  if (legacyType === 'lightning') return 'email'
-  return 'email' // custom → email as fallback
-}
-
 export function useContacts() {
   const registry = useContext(ServiceContext)
-  const [contacts, setContacts] = useState<LegacyContact[]>([])
+  const [contacts, setContacts] = useState<ContactListItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
   // True once the first load settles — consumers defer default-tab decisions
   // on it so the []→loaded flip doesn't animate as a phantom user action
@@ -53,7 +57,7 @@ export function useContacts() {
     setIsLoading(true)
     try {
       const domainContacts = await registry.contact.list()
-      setContacts(domainContacts.map(toLegacy))
+      setContacts(domainContacts.map(toListItem))
     } finally {
       setIsLoading(false)
       setIsReady(true)
@@ -65,28 +69,24 @@ export function useContacts() {
     loadContacts()
   }, [loadContacts])
 
-  const createContact = useCallback(async (data: { name: string; address: string; addressType: LegacyAddressType }) => {
+  const createContact = useCallback(async (data: { name: string; address: string; addressType: ContactListAddressType }) => {
     if (!registry?.contact) return null
     const contact = await registry.contact.create({
       name: data.name,
-      addresses: [{
-        value: data.address,
-        type: toDomainAddressType(data.address, data.addressType),
-      }],
+      addresses: [{ value: data.address, type: classifyAddress(data.address) }],
     })
     await loadContacts()
-    return toLegacy(contact)
+    return toListItem(contact)
   }, [registry?.contact, loadContacts])
 
-  const updateContact = useCallback(async (id: string, data: { name: string; address: string; addressType: LegacyAddressType }) => {
+  const updateContact = useCallback(async (id: string, data: { name: string; address: string; addressType: ContactListAddressType }) => {
     if (!registry?.contact) return
-    await registry.contact.update(id, {
-      name: data.name,
-      addresses: [{
-        value: data.address,
-        type: toDomainAddressType(data.address, data.addressType),
-      }],
-    })
+    // The form edits the first address only; any further addresses stay as they are.
+    const [first, ...others] = (await registry.contact.getById(id))?.addresses ?? []
+    const edited = first?.value === data.address
+      ? first
+      : { value: data.address, type: classifyAddress(data.address) }
+    await registry.contact.update(id, { name: data.name, addresses: [edited, ...others] })
     await loadContacts()
   }, [registry?.contact, loadContacts])
 
@@ -96,10 +96,10 @@ export function useContacts() {
     await loadContacts()
   }, [registry?.contact, loadContacts])
 
-  const findByAddress = useCallback(async (address: string): Promise<LegacyContact | null> => {
+  const findByAddress = useCallback(async (address: string): Promise<ContactListItem | null> => {
     if (!registry?.contact) return null
     const contact = await registry.contact.findByAddress(address)
-    return contact ? toLegacy(contact) : null
+    return contact ? toListItem(contact) : null
   }, [registry?.contact])
 
   return {

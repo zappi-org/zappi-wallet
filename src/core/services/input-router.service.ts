@@ -74,9 +74,9 @@ export class InputRouter implements InputRouterUseCase {
       }
     }
 
-    // Lightning Address (email-like)
+    // user@domain: NIP-05 identifier or Lightning Address
     if (stripped.includes('@') && stripped.includes('.')) {
-      return { type: 'address', value: stripped, addressType: 'email' }
+      return { type: 'address', value: stripped, addressType: 'nip05' }
     }
 
     throw new UnrecognizedInputError(`Unrecognized input: ${input}`)

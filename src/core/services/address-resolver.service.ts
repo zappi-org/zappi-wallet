@@ -6,7 +6,7 @@
  */
 
 import { InvalidDestinationError } from '@/core/errors/payment.errors'
-import type { ContactAddressType } from '@/core/domain/contact'
+import type { ResolvableAddressType } from '@/core/domain/contact'
 import type { NostrFilter } from '@/core/domain/nostr'
 import type { LnurlPayParams } from '@/core/ports/driven/lnurl-gateway.port'
 import type { Nip05Resolver } from '@/core/ports/driven/nip05-resolver.port'
@@ -32,8 +32,8 @@ export class AddressResolverService implements AddressResolverUseCase {
     const type = detectType(address)
 
     switch (type) {
-      case 'email':
-        return this.resolveEmail(address)
+      case 'nip05':
+        return this.resolveNip05(address)
       case 'npub':
         return this.resolveNpub(address)
       case 'nprofile':
@@ -43,10 +43,10 @@ export class AddressResolverService implements AddressResolverUseCase {
     }
   }
 
-  private async resolveEmail(address: string): Promise<PaymentCapabilities> {
+  private async resolveNip05(address: string): Promise<PaymentCapabilities> {
     const nip05Result = await this.nip05.resolve(address)
     if (!nip05Result) {
-      return this.resolveEmailLnurlOnly(address)
+      return this.resolveNip05LnurlOnly(address)
     }
 
     const { pubkey, relays } = nip05Result
@@ -57,16 +57,16 @@ export class AddressResolverService implements AddressResolverUseCase {
 
     return {
       address,
-      type: 'email',
+      type: 'nip05',
       pubkey,
       relays: relays.length > 0 ? relays : undefined,
       capabilities: compact({ directToken, lnurl }),
     }
   }
 
-  private async resolveEmailLnurlOnly(address: string): Promise<PaymentCapabilities> {
+  private async resolveNip05LnurlOnly(address: string): Promise<PaymentCapabilities> {
     const lnurl = await this.resolveLnurl(address)
-    return { address, type: 'email', capabilities: compact({ lnurl }) }
+    return { address, type: 'nip05', capabilities: compact({ lnurl }) }
   }
 
   private async resolveNpub(address: string): Promise<PaymentCapabilities> {
@@ -130,11 +130,11 @@ export class AddressResolverService implements AddressResolverUseCase {
 
 // ─── Helpers ───
 
-function detectType(address: string): ContactAddressType {
+function detectType(address: string): ResolvableAddressType {
   if (address.startsWith('npub1')) return 'npub'
   if (address.startsWith('nprofile1')) return 'nprofile'
   if (address.startsWith('lno1') || address.startsWith('lno1q')) return 'bolt12'
-  if (address.includes('@')) return 'email'
+  if (address.includes('@')) return 'nip05'
   throw new InvalidDestinationError(`Unknown address type: ${address}`)
 }
 

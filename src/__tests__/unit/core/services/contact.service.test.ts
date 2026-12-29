@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ContactService } from '@/core/services/contact.service'
 import type { ContactRepository } from '@/core/ports/driven/contact.repository.port'
-import type { Contact } from '@/core/domain/contact'
+import { classifyAddress, type Contact } from '@/core/domain/contact'
 
 function createMockRepo(): ContactRepository {
   return {
@@ -29,7 +29,7 @@ describe('ContactService', () => {
       const contact = await service.create({
         name: 'Alice',
         addresses: [
-          { value: 'alice@domain.test', type: 'email' },
+          { value: 'alice@domain.test', type: 'nip05' },
           { value: 'npub1abc...', type: 'npub', label: '회사' },
         ],
       })
@@ -37,10 +37,12 @@ describe('ContactService', () => {
       expect(contact.name).toBe('Alice')
       expect(contact.addresses).toHaveLength(2)
       expect(contact.addresses[0].value).toBe('alice@domain.test')
-      expect(contact.addresses[0].type).toBe('email')
+      expect(contact.addresses[0].type).toBe('nip05')
       expect(contact.addresses[1].type).toBe('npub')
       expect(contact.addresses[1].label).toBe('회사')
       expect(contact.id).toBeTruthy()
+      expect(contact.addresses.every((a) => a.id)).toBe(true)
+      expect(new Set(contact.addresses.map((a) => a.id)).size).toBe(2)
       expect(contact.createdAt).toBeGreaterThan(0)
       expect(repo.save).toHaveBeenCalledWith(contact)
     })
@@ -61,8 +63,8 @@ describe('ContactService', () => {
   describe('list', () => {
     it('delegates to repository', async () => {
       const contacts: Contact[] = [
-        { id: '1', name: 'Alice', addresses: [{ value: 'alice@test', type: 'email' }], createdAt: 1000, updatedAt: 1000 },
-        { id: '2', name: 'Bob', addresses: [{ value: 'npub1...', type: 'npub' }], createdAt: 2000, updatedAt: 2000 },
+        { id: '1', name: 'Alice', addresses: [{ id: 'a1', value: 'alice@test', type: 'nip05' }], createdAt: 1000, updatedAt: 1000 },
+        { id: '2', name: 'Bob', addresses: [{ id: 'a2', value: 'npub1...', type: 'npub' }], createdAt: 2000, updatedAt: 2000 },
       ]
       vi.mocked(repo.list).mockResolvedValue(contacts)
 
@@ -77,7 +79,7 @@ describe('ContactService', () => {
     it('returns contact when found', async () => {
       const contact: Contact = {
         id: '1', name: 'Alice',
-        addresses: [{ value: 'alice@test', type: 'email' }],
+        addresses: [{ id: 'a1', value: 'alice@test', type: 'nip05' }],
         createdAt: 1000, updatedAt: 1000,
       }
       vi.mocked(repo.getById).mockResolvedValue(contact)
@@ -96,7 +98,7 @@ describe('ContactService', () => {
     it('delegates to repository', async () => {
       const contact: Contact = {
         id: '1', name: 'Alice',
-        addresses: [{ value: 'alice@test', type: 'email' }],
+        addresses: [{ id: 'a1', value: 'alice@test', type: 'nip05' }],
         createdAt: 1000, updatedAt: 1000,
       }
       vi.mocked(repo.findByAddress).mockResolvedValue(contact)
@@ -116,16 +118,37 @@ describe('ContactService', () => {
       }))
     })
 
-    it('updates addresses', async () => {
+    it('updates addresses, giving a new address an id', async () => {
       await service.update('1', {
         addresses: [
-          { value: 'newalice@test', type: 'email' },
+          { value: 'newalice@test', type: 'nip05' },
         ],
       })
 
       expect(repo.update).toHaveBeenCalledWith('1', expect.objectContaining({
-        addresses: [{ value: 'newalice@test', type: 'email' }],
+        addresses: [{ id: expect.any(String), value: 'newalice@test', type: 'nip05' }],
       }))
+    })
+
+    it('keeps the id of an address whose kind and value are unchanged', async () => {
+      vi.mocked(repo.getById).mockResolvedValue({
+        id: '1',
+        name: 'Alice',
+        addresses: [{ id: 'keep-me', value: 'alice@test', type: 'nip05' }],
+        createdAt: 1,
+        updatedAt: 1,
+      })
+
+      await service.update('1', {
+        addresses: [
+          { value: 'alice@test', type: 'nip05', label: 'work' },
+          { value: 'npub1new', type: 'npub' },
+        ],
+      })
+
+      const patch = vi.mocked(repo.update).mock.calls[0][1]
+      expect(patch.addresses?.[0]).toMatchObject({ id: 'keep-me', label: 'work' })
+      expect(patch.addresses?.[1].id).not.toBe('keep-me')
     })
   })
 
@@ -134,5 +157,20 @@ describe('ContactService', () => {
       await service.delete('1')
       expect(repo.delete).toHaveBeenCalledWith('1')
     })
+  })
+})
+
+describe('classifyAddress', () => {
+  it.each([
+    ['npub1abc', 'npub'],
+    ['nprofile1abc', 'nprofile'],
+    ['lno1abc', 'bolt12'],
+    ['alice@domain.test', 'nip05'],
+    ['  alice@domain.test  ', 'nip05'],
+    ['  npub1abc ', 'npub'],
+    ['something-else', 'custom'],
+    ['', 'custom'],
+  ])('%j is %s', (value, type) => {
+    expect(classifyAddress(value)).toBe(type)
   })
 })

@@ -1,10 +1,16 @@
 /**
- * Contact — 연락처 도메인 엔티티
+ * Contact — a person in the address book, with one or more addresses.
  */
 
-export type ContactAddressType = 'email' | 'npub' | 'nprofile' | 'bolt12'
+/** Address kinds the app can resolve to a way of paying. */
+export type ResolvableAddressType = 'npub' | 'nprofile' | 'nip05' | 'bolt12'
+
+/** `custom` only holds legacy values the app cannot classify; nothing resolves it. */
+export type ContactAddressType = ResolvableAddressType | 'custom'
 
 export interface ContactAddress {
+  /** Stable id of this address within its contact. */
+  id: string
   value: string
   type: ContactAddressType
   label?: string
@@ -17,4 +23,14 @@ export interface Contact {
   addresses: ContactAddress[]
   createdAt: number
   updatedAt: number
+}
+
+/** Reads the address kind from the value alone; anything unrecognised is `custom`. */
+export function classifyAddress(value: string): ContactAddressType {
+  const v = value.trim()
+  if (v.startsWith('npub1')) return 'npub'
+  if (v.startsWith('nprofile1')) return 'nprofile'
+  if (v.startsWith('lno1')) return 'bolt12'
+  if (v.includes('@')) return 'nip05'
+  return 'custom'
 }

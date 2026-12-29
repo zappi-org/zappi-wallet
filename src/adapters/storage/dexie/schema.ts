@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
-import type { Transaction, WalletSettings, MintMetadata, ExchangeRateCache, Contact } from '@/core/types'
+import { migrateLegacyContactRow, type ContactRecord } from './contact-record'
+import type { Transaction, WalletSettings, MintMetadata, ExchangeRateCache } from '@/core/types'
 import type { ProcessedRecord, SyncAnchor } from '@/core/types'
 import type { GiftwrapCursorRecord } from '@/core/domain/giftwrap-cursor'
 import type { LightningReceiptCursor } from '@/core/domain/lightning-receipt-cursor'
@@ -282,7 +283,7 @@ export class ZappiDatabase extends Dexie {
   receiveRequests!: Table<ReceiveRequestRecord, string>
   mintMetadata!: Table<MintMetadataRecord, string>
   exchangeRates!: Table<ExchangeRateCacheRecord, string>
-  contacts!: Table<Contact, string>
+  contacts!: Table<ContactRecord, string>
   supportTickets!: Table<SupportTicketRecord, string>
   supportMessages!: Table<SupportMessageRecord, string>
   pendingTransfers!: Table<PendingTransferRecord, string>
@@ -345,8 +346,8 @@ export class ZappiDatabase extends Dexie {
       // Exchange rates: single record cache for offline support
       exchangeRates: 'id',
 
-      // Contacts: address book entries
-      contacts: 'id, name, address, addressType, createdAt',
+      // Contacts: one row per person; `*addressValues` finds a person by any of their addresses
+      contacts: 'id, name, *addressValues, createdAt',
 
       // Customer support cache: scoped by derived customer support identity + support agent
       supportTickets: 'id, customerId, agentPubkey, updatedAt',
@@ -373,7 +374,7 @@ export class ZappiDatabase extends Dexie {
 
       // v25: npubcash paid-quote cursor
       lightningReceiptCursors: 'key',
-    })
+    }).upgrade((tx) => tx.table('contacts').toCollection().modify(migrateLegacyContactRow))
   }
 }
 
