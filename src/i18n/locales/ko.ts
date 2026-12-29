@@ -1509,7 +1509,7 @@ export default {
       confirmQuestion: '{{name}}에게 친구 요청을 보낼까요?',
       confirmBody: '{{name}}이 수락하면 서로 금액 요청을 주고받을 수 있어요. 수락하지 않으면 요청은 저절로 사라져요.',
       send: '요청 보내기',
-      sent: '요청을 보냈어요',
+      sent: '{{name}}에게 친구 요청을 보냈어요',
       incomingTitle: '{{name}}의 친구 요청',
       until: '{{when}}까지',
       incomingBody: '수락하면 {{name}}이 주소록에 친구로 보여요. 이후 이캐시를 바로 보낼 수 있고, 내 민트와 릴레이 정보가 {{name}}에게 공유돼요.',

@@ -1499,7 +1499,7 @@ export default {
       confirmQuestion: 'Send {{name}} a friend request?',
       confirmBody: 'If {{name}} accepts, you can request payments from each other. If not, the request goes away on its own.',
       send: 'Send request',
-      sent: 'Request sent',
+      sent: 'Friend request sent to {{name}}',
       incomingTitle: 'Friend request from {{name}}',
       until: 'Until {{when}}',
       incomingBody: 'If you accept, {{name}} shows as a friend in your address book. You can then send ecash right away, and your mints and relays are shared with {{name}}.',

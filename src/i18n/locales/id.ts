@@ -1499,7 +1499,7 @@ export default {
       confirmQuestion: 'Kirim permintaan pertemanan ke {{name}}?',
       confirmBody: 'Jika {{name}} menerima, kalian bisa saling meminta pembayaran. Jika tidak, permintaan akan hilang dengan sendirinya.',
       send: 'Kirim permintaan',
-      sent: 'Permintaan terkirim',
+      sent: 'Permintaan pertemanan dikirim ke {{name}}',
       incomingTitle: 'Permintaan pertemanan dari {{name}}',
       until: 'Sampai {{when}}',
       incomingBody: 'Jika kamu menerima, {{name}} tampil sebagai teman di buku alamatmu. Setelah itu kamu bisa langsung mengirim ecash, dan info mint serta relay-mu dibagikan ke {{name}}.',

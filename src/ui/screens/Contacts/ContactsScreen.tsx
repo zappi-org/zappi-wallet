@@ -17,6 +17,8 @@ import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { ContactAddressIcon } from '@/ui/components/payment/RecipientEndpointIcon'
 import { useRelations } from '@/ui/hooks/use-relations'
+import { RecentActionBar } from './RecentActionBar'
+import { useRecentAction } from '@/ui/hooks/use-recent-action'
 import { FriendRequestSheet, IncomingRequestSheet, UnblockSheet, type RelationSheetTarget } from './RelationSheets'
 import { blockedSendNeedsUnblock, contactPubkey, relationView, shortNpub } from '@/utils/contact-relation'
 import { classifyScan, offersFriendRequest } from '@/utils/contact-add'
@@ -43,6 +45,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   const [formAddress, setFormAddress] = useState('')
   const [scanTarget, setScanTarget] = useState<{ pubkey: string; npub: string } | null>(null)
   const [savedOffer, setSavedOffer] = useState<{ pubkey: string; name: string } | null>(null)
+  const [recent, showRecent] = useRecentAction()
   const [editingContact, setEditingContact] = useState<Contact | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -117,13 +120,13 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     setRelationBusy(true)
     try {
       if (await runAction(friendTarget.pubkey, 'request')) {
-        addToast({ type: 'success', message: t('contacts.relation.sent'), duration: 3000 })
+        showRecent(t('contacts.relation.sent', { name: friendTarget.name }))
       }
     } finally {
       setRelationBusy(false)
       setFriendTarget(null)
     }
-  }, [friendTarget, runAction, addToast, t])
+  }, [friendTarget, runAction, showRecent, t])
 
   const openIncoming = useCallback((contact: Contact) => {
     const pubkey = rels.pubkeyOf(contact)
@@ -144,13 +147,13 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       if (!(await runAction(pubkey, accept ? 'accept' : 'decline'))) return
       if (accept && !isContact) {
         await createContact({ name, addresses: [npub] })
-        addToast({ type: 'success', message: t('contacts.relation.addedContact', { name }), duration: 3000 })
+        showRecent(t('contacts.relation.addedContact', { name }))
       }
     } finally {
       setRelationBusy(false)
       setIncomingTarget(null)
     }
-  }, [incomingTarget, runAction, createContact, addToast, t])
+  }, [incomingTarget, runAction, createContact, showRecent, t])
 
   const deleteIsFriend = !!deleteTarget && rels.stateOf(deleteTarget) === 'friend'
 
@@ -203,29 +206,30 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     if (!scanTarget) return
     setRelationBusy(true)
     try {
-      const saved = await createContact({ name: name.trim() || shortNpub(scanTarget.npub), addresses: [scanTarget.npub] })
+      const savedName = name.trim() || shortNpub(scanTarget.npub)
+      const saved = await createContact({ name: savedName, addresses: [scanTarget.npub] })
       if (!saved) { relationFailed(); return }
       if (request && await runAction(scanTarget.pubkey, 'request')) {
-        addToast({ type: 'success', message: t('contacts.relation.sent'), duration: 3000 })
+        showRecent(t('contacts.relation.sent', { name: savedName }))
       }
     } finally {
       setRelationBusy(false)
       setScanTarget(null)
     }
-  }, [scanTarget, createContact, runAction, relationFailed, addToast, t])
+  }, [scanTarget, createContact, runAction, relationFailed, showRecent, t])
 
   const sendSavedOffer = useCallback(async () => {
     if (!savedOffer) return
     setRelationBusy(true)
     try {
       if (await runAction(savedOffer.pubkey, 'request')) {
-        addToast({ type: 'success', message: t('contacts.relation.sent'), duration: 3000 })
+        showRecent(t('contacts.relation.sent', { name: savedOffer.name }))
       }
     } finally {
       setRelationBusy(false)
       setSavedOffer(null)
     }
-  }, [savedOffer, runAction, addToast, t])
+  }, [savedOffer, runAction, showRecent, t])
 
   const myNpub = useMemo(() => (nostrPubkey ? crypto.encodeNpub(nostrPubkey) : ''), [nostrPubkey, crypto])
   // The same relay hints a friend payment request carries (settings.relays).
@@ -533,6 +537,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
         link={myNprofile}
       />
       <ScanConfirmSheet key={scanTarget?.pubkey} target={scanTarget} busy={relationBusy} onSave={(n, r) => void saveScanned(n, r)} onClose={() => setScanTarget(null)} />
+      <RecentActionBar action={recent} />
       <SavedOfferSheet target={savedOffer} busy={relationBusy} onSend={() => void sendSavedOffer()} onClose={() => setSavedOffer(null)} />
 
       <FriendRequestSheet target={friendTarget} busy={relationBusy} onConfirm={confirmFriend} onClose={() => setFriendTarget(null)} />

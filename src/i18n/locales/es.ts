@@ -1499,7 +1499,7 @@ export default {
       confirmQuestion: '¿Enviar una solicitud de amistad a {{name}}?',
       confirmBody: 'Si {{name}} acepta, podréis pediros pagos mutuamente. Si no, la solicitud desaparecerá sola.',
       send: 'Enviar solicitud',
-      sent: 'Solicitud enviada',
+      sent: 'Solicitud de amistad enviada a {{name}}',
       incomingTitle: 'Solicitud de amistad de {{name}}',
       until: 'Hasta {{when}}',
       incomingBody: 'Si aceptas, {{name}} aparecerá como amigo en tu libreta. Podrás enviarle ecash al instante y tus mints y relés se compartirán con {{name}}.',
