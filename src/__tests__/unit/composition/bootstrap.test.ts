@@ -173,6 +173,10 @@ describe('bootstrap', () => {
     expect(result.friendPaymentRequest.expireStale).toBeTypeOf('function')
   })
 
+  it('should provide FriendPaymentRequestSenderUseCase with correct interface', () => {
+    expect(result.friendPaymentRequester.request).toBeTypeOf('function')
+  })
+
   it('should provide ContactUseCase with correct interface', () => {
     expect(result.contact.list).toBeTypeOf('function')
     expect(result.contact.create).toBeTypeOf('function')

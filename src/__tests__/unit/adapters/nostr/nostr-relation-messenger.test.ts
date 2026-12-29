@@ -30,6 +30,16 @@ describe('NostrRelationMessenger', () => {
     })
   })
 
+  it('sends a payment request as 14474 holding the creq as it is', async () => {
+    const { gateway, messenger } = setup()
+
+    await messenger.sendPaymentRequest(PEER, 'creqAbc')
+
+    expect(gateway.sendGiftWrap).toHaveBeenCalledExactlyOnceWith({
+      recipientPubkey: PEER, content: 'creqAbc', relays: ['wss://dm.example'], kind: NOSTR_KINDS.PAYMENT_REQUEST,
+    })
+  })
+
   it.each(['sendCard', 'sendAccept'] as const)('%s sends my card as 14471 that a friend can read back', async (method) => {
     const { gateway, messenger } = setup()
 

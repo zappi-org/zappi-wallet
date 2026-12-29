@@ -7,6 +7,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { nip19 } from 'nostr-tools'
 import { TokenCodecAdapter } from '@/adapters/codec/token-codec.adapter'
 import { FriendPaymentRequestHandler } from '@/adapters/nostr/friend-payment-request-handler'
+import { FriendPaymentRequestSender } from '@/core/services/friend-payment-request-sender.service'
+import { PaymentRequestService } from '@/core/services/payment-request.service'
 import { FriendPaymentRequestService } from '@/core/services/friend-payment-request.service'
 import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 import { CardRequestHandler } from '@/adapters/nostr/card-request-handler'
@@ -30,6 +32,8 @@ class Device {
   readonly processed = new Map<string, ProcessedRecord>()
   readonly paymentRequests = new Map<string, IncomingPaymentRequest>()
   readonly requestService: FriendPaymentRequestService
+  readonly requester: FriendPaymentRequestSender
+  readonly receiveRequests: { id: string; ecashRequest?: string; ecashRequestId?: string; accountId: string; expiresAt?: number }[] = []
   readonly service: RelationService
   readonly route: (msg: UnwrappedMessage, ctx: { source: 'live' | 'recovery' }) => Promise<void>
 
@@ -77,6 +81,18 @@ class Device {
         settle: async () => false,
       },
       new TokenCodecAdapter(),
+      { now: () => relay.clock },
+    )
+    this.requester = new FriendPaymentRequestSender(
+      this.service,
+      messenger,
+      new PaymentRequestService(new TokenCodecAdapter(), vi.fn() as never),
+      {
+        create: async (p) => { const row = { id: `rr-${this.receiveRequests.length + 1}`, ...p }; this.receiveRequests.push(row); return row as never },
+        cancel: async (id) => void this.receiveRequests.splice(this.receiveRequests.findIndex((r) => r.id === id), 1),
+      },
+      { encodeNprofile: (key: string, relays: string[]) => nip19.nprofileEncode({ pubkey: key, relays }) } as never,
+      () => ({ pubkey, relays: [`wss://${pubkey.slice(0, 4)}.example`] }),
       { now: () => relay.clock },
     )
     const paymentRequestHandler = new FriendPaymentRequestHandler(this.service, this.requestService, processedStore as never, () => relay.clock)
@@ -236,6 +252,20 @@ describe('adding a friend, end to end', () => {
       await bob.service.act(ALICE, 'accept')
       await relay.drain()
     }
+
+    it('asking a friend to pay reaches their pending list and waits as one of my receive requests', async () => {
+      await befriend()
+
+      const asked = await alice.requester.request(BOB, { amount: 42, mintUrl: 'https://alice-mint.example', description: ' pizza ' })
+      await relay.drain()
+
+      expect(asked.ok).toBe(true)
+      const requestId = asked.ok ? asked.value.requestId : ''
+      expect(alice.receiveRequests).toHaveLength(1)
+      expect(alice.receiveRequests[0]).toMatchObject({ accountId: 'https://alice-mint.example', ecashRequestId: requestId })
+      const [pending] = await bob.requestService.listPending()
+      expect(pending).toMatchObject({ from: ALICE, requestId, amount: 42, description: 'pizza', mints: ['https://alice-mint.example'], status: 'pending' })
+    })
 
     it('a friend’s creq lands in my pending list, ready to pay', async () => {
       await befriend()

@@ -1,7 +1,7 @@
 /**
  * NostrRelationMessenger — RelationMessenger adapter.
  *
- * A friend request (14470), a contact card (14471) and a request for a friend's card (14473) go out as NIP-17 gift wraps, to the
+ * A friend request (14470), a contact card (14471), a request for a friend's card (14473) and a payment request (14474) go out as NIP-17 gift wraps, to the
  * recipient's inbox relays: the ones in the card a friend gave me, or else their kind 10050
  * list. Accepting and sending my card are the same message on the wire, so both send the card.
  * With no relay to send to it throws, and the relation service reports the message as not
@@ -36,6 +36,10 @@ export class NostrRelationMessenger implements RelationMessenger {
 
   requestCard(pubkey: string): Promise<void> {
     return this.send(pubkey, NOSTR_KINDS.CARD_REQUEST, serializeContactCard(this.buildCard()))
+  }
+
+  sendPaymentRequest(pubkey: string, creq: string): Promise<void> {
+    return this.send(pubkey, NOSTR_KINDS.PAYMENT_REQUEST, creq)
   }
 
   private async send(pubkey: string, kind: number, content: string): Promise<void> {

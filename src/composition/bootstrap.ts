@@ -25,6 +25,7 @@ import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { createRelation } from "./relation";
 import { createFriendPaymentRequests } from "./friend-payment-request";
+import { FriendPaymentRequestSender } from "@/core/services/friend-payment-request-sender.service";
 import { useAppStore } from "@/store";
 import { assembleFacadeServices } from "./bootstrap-facades";
 import { createAccountBackup } from "./account-backup";
@@ -417,6 +418,18 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
 
   const usageStats = getUsageStats();
 
+  const friendPaymentRequester = new FriendPaymentRequestSender(
+    relation,
+    relationMessenger,
+    paymentRequest,
+    receiveRequest,
+    crypto,
+    () => {
+      const { nostrPubkey, settings } = useAppStore.getState();
+      return nostrPubkey ? { pubkey: nostrPubkey, relays: settings.relays ?? [] } : null;
+    },
+  );
+
   return {
     // ─── ServiceRegistry (driving ports only) ───
     eventBus,
@@ -427,6 +440,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     contact,
     relation,
     friendPaymentRequest,
+    friendPaymentRequester,
     profile,
     inputRouter,
     addressResolver,
