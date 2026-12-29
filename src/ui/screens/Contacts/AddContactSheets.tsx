@@ -192,8 +192,10 @@ export function ScanConfirmSheet({ target, busy, onSave, onClose }: {
   const { t } = useTranslation()
   const [name, setName] = useState('')
   return (
-    <BottomSheet isOpen={!!target} onClose={onClose} title={t('contacts.add.confirmTitle')} portal closeWhenCovered>
+    <BottomSheet isOpen={!!target} onClose={onClose} ariaLabelledBy="confirm-contact-title" portal closeWhenCovered>
       {target && (
+        <>
+        <ContactSheetHeader id="confirm-contact-title" title={t('contacts.add.confirmTitle')} onClose={onClose} />
         <div className="px-5 pb-6 space-y-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-body font-semibold text-foreground">?</div>
@@ -209,13 +211,14 @@ export function ScanConfirmSheet({ target, busy, onSave, onClose }: {
               className="flex-1 min-w-0 bg-transparent py-3 text-body font-medium text-foreground placeholder:text-foreground-muted focus:outline-none"
             />
           </label>
-          <Button variant="brand" size="lg" loading={busy} onClick={() => onSave(name, true)} className="w-full">
+          <Button variant="brand" size="lg" loading={busy} onClick={() => onSave(name, true)} className="w-full shadow-foreground/10">
             {t('contacts.add.saveAndRequest')}
           </Button>
           <Button variant="secondary" size="lg" disabled={busy} onClick={() => onSave(name, false)} className={`w-full ${tintButton}`}>
             {t('contacts.add.saveOnly')}
           </Button>
         </div>
+        </>
       )}
     </BottomSheet>
   )
