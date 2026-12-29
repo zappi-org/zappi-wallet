@@ -172,7 +172,7 @@ function ContactFormInner({ contact, onSave, onClose, kindOf, friend, onDelete, 
       {/* Name */}
       <div>
         <p className="text-caption font-medium text-foreground-muted mb-1">
-          {t('contacts.name')} <span className="text-overline text-foreground-muted/50 ml-1">{name.length}/{LIMITS.MAX_CONTACT_NAME_LENGTH}</span>
+          {t('contacts.name')} <span className="text-overline text-foreground-muted ml-1">{name.length}/{LIMITS.MAX_CONTACT_NAME_LENGTH}</span>
         </p>
         <div className="flex items-center border-b border-border focus-within:border-foreground/20 transition-colors">
           <input
