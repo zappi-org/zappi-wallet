@@ -84,7 +84,6 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       }
       if (pubkey && offersFriendRequest(pubkey, rels.relationOf(pubkey)?.state)) setSavedOffer({ pubkey, name: data.name })
     }
-    setEditingContact(null)
     setFormAddress('')
   }, [editingContact, createContact, updateContact, addressResolver, rels])
 
@@ -110,7 +109,6 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     if (!pubkey) return
     // The edit screen sits above the sheet, so it closes first.
     setShowForm(false)
-    setEditingContact(null)
     setFriendTarget({ pubkey, name: contact.name, npub: rels.npubOf(pubkey) })
   }, [rels])
 
@@ -177,7 +175,6 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   const handleDeleteFromForm = useCallback(() => {
     setDeleteTarget(editingContact)
     setShowForm(false)
-    setEditingContact(null)
   }, [editingContact])
 
   const handleAdd = useCallback(() => {
@@ -355,7 +352,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       expiresAt: requestedAt !== undefined ? requestedAt + RELATION.REQUEST_TTL_MS : undefined,
       onRequest: () => askFriend(contact),
       // The review sheet replaces the edit sheet rather than stacking on it.
-      onReview: () => { setShowForm(false); setEditingContact(null); openIncoming(contact) },
+      onReview: () => { setShowForm(false); openIncoming(contact) },
       onAct: (action: 'cancel' | 'unfriend' | 'block' | 'unblock') => { if (pubkey) void runAction(pubkey, action) },
     }
   }
@@ -513,7 +510,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       {/* Form Modal */}
       <ContactFormModal
         isOpen={showForm}
-        onClose={() => { setShowForm(false); setEditingContact(null) }}
+        onClose={() => setShowForm(false)}
         onSave={handleSave}
         contact={editingContact}
         kindOf={rels.kindOf}

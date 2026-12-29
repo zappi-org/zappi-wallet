@@ -17,11 +17,15 @@ export function ScannerPortal({ isOpen, onClose, onScan }: { isOpen: boolean; on
   return createPortal(<QrScannerModal isOpen={isOpen} onClose={onClose} onScan={onScan} />, document.body)
 }
 
-/** W1 content: header, field with paste, scan and (optionally) share. A typed or pasted value goes to `onValue`; scanning is the owner's job. */
-export function AddContactBody({ title, onClose, onValue, onShareMine, onScan }: {
+/** W1 content: header, field with paste, scan and (optionally) share. A typed or pasted value goes to `onSubmit`, which says whether it was taken; a refusal is shown here, under the field. Scanning is the owner's job. */
+export function AddContactBody({ title, onClose, onSubmit, error, busy, onTyping, onShareMine, onScan }: {
   title: string
   onClose: () => void
-  onValue: (value: string) => void
+  /** Resolves true when the value was taken. */
+  onSubmit: (value: string) => Promise<boolean>
+  error: string
+  busy: boolean
+  onTyping: () => void
   /** Without it the "share mine" row is left out (adding an address to an existing contact). */
   onShareMine?: () => void
   onScan: () => void
@@ -29,14 +33,13 @@ export function AddContactBody({ title, onClose, onValue, onShareMine, onScan }:
   const { t } = useTranslation()
   const [text, setText] = useState('')
 
-  const submit = (value: string) => {
-    if (!value.trim()) return
-    setText('')
-    onValue(value)
+  const submit = async (value: string) => {
+    if (!value.trim() || busy) return
+    if (await onSubmit(value)) setText('')
   }
   const paste = async () => {
     try {
-      submit(await navigator.clipboard.readText())
+      await submit(await navigator.clipboard.readText())
     } catch {
       // clipboard read refused: the user can still paste into the field
     }
@@ -52,18 +55,21 @@ export function AddContactBody({ title, onClose, onValue, onShareMine, onScan }:
           <input
             type="text"
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') submit(text) }}
+            onChange={(e) => { setText(e.target.value); onTyping() }}
+            onKeyDown={(e) => { if (e.key === 'Enter') void submit(text) }}
             onPaste={(e) => {
               const pasted = e.clipboardData.getData('text')
-              if (pasted) { e.preventDefault(); submit(pasted) }
+              if (pasted) { e.preventDefault(); void submit(pasted) }
             }}
             placeholder={t('contacts.add.placeholder')}
             enterKeyHint="go"
+            aria-invalid={!!error}
+            aria-describedby={error ? 'add-contact-error' : undefined}
             className="flex-1 min-w-0 rounded-card border-[1.25px] border-brand bg-background-card px-3 py-3 text-body text-foreground placeholder:text-foreground-muted focus:outline-none"
           />
-          <Button variant="secondary" size="md" onClick={() => void paste()} className={`h-auto ${tintButton}`}>{t('common.paste')}</Button>
+          <Button variant="secondary" size="md" loading={busy} onClick={() => void paste()} className={`h-auto ${tintButton}`}>{t('common.paste')}</Button>
         </div>
+        {error && <p id="add-contact-error" role="alert" className="text-caption text-accent-danger">{error}</p>}
         <button type="button" onClick={onScan} className={rowClass}>
           <span className={iconWrap}><ScanLine className="h-4 w-4 text-brand" strokeWidth={1.5} absoluteStrokeWidth /></span>
           <span className="flex-1 min-w-0">
@@ -87,25 +93,57 @@ export function AddContactBody({ title, onClose, onValue, onShareMine, onScan }:
   )
 }
 
-/** W1 as its own sheet: the ways to add a contact. */
-export function AddContactSheet({ isOpen, onClose, onValue, onShareMine }: {
+/**
+ * W1 as its own sheet: the ways to add a contact.
+ * `onValue` may answer with a message: the value was refused, and the message is shown in this sheet, which stays open.
+ * Anything else means it was taken and the owner closes the sheet.
+ */
+export function AddContactSheet({ isOpen, onClose, onValue, onShareMine, title }: {
   isOpen: boolean
   onClose: () => void
-  onValue: (value: string) => void
-  onShareMine: () => void
+  onValue: (value: string) => void | string | Promise<void | string>
+  /** Without it the "share mine" row is left out (adding an address to an existing contact). */
+  onShareMine?: () => void
+  title?: string
 }) {
   const { t } = useTranslation()
   const [scanning, setScanning] = useState(false)
+  // Kept here, outside the sheet, so a refusal of a scanned value is still there when the sheet comes back from the scanner.
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const take = async (value: string): Promise<boolean> => {
+    setError('')
+    setBusy(true)
+    try {
+      const refusal = await onValue(value)
+      if (typeof refusal === 'string' && refusal) { setError(refusal); return false }
+      return true
+    } finally {
+      setBusy(false)
+    }
+  }
+  const close = () => { setError(''); onClose() }
+
   return (
     <>
       {/* The sheet is portalled above the screen, where the scanner modal lives, so it steps aside while scanning. */}
-      <BottomSheet isOpen={isOpen && !scanning} onClose={onClose} ariaLabelledBy="add-contact-title" portal closeWhenCovered>
-        <AddContactBody title={t('contacts.add.title')} onClose={onClose} onValue={onValue} onShareMine={onShareMine} onScan={() => setScanning(true)} />
+      <BottomSheet isOpen={isOpen && !scanning} onClose={close} ariaLabelledBy="add-contact-title" portal closeWhenCovered>
+        <AddContactBody
+          title={title ?? t('contacts.add.title')}
+          onClose={close}
+          onSubmit={take}
+          error={error}
+          busy={busy}
+          onTyping={() => setError('')}
+          onShareMine={onShareMine}
+          onScan={() => setScanning(true)}
+        />
       </BottomSheet>
       <ScannerPortal
         isOpen={scanning}
         onClose={() => setScanning(false)}
-        onScan={(result) => { setScanning(false); if (result.trim()) onValue(result) }}
+        onScan={(result) => { setScanning(false); if (result.trim()) void take(result) }}
       />
     </>
   )

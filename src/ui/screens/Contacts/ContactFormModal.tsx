@@ -1,10 +1,10 @@
 import { useState, useCallback, useEffect } from 'react'
-import { Loader2, CheckCircle2, AlertCircle, Plus, X, Trash2 } from 'lucide-react'
+import { Plus, X, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { ContactSheetHeader } from './ContactSheetHeader'
 import { tintButton } from './contact-styles'
-import { AddContactBody, ScannerPortal } from './AddContactSheets'
+import { AddContactSheet } from './AddContactSheets'
 import { ContactNameRow } from './ContactNameRow'
 import { FriendZone, type FriendSection } from './FriendZone'
 import { Button } from '@/ui/components/common/Button'
@@ -36,7 +36,6 @@ interface ContactFormModalProps {
 
 const KIND_LABEL: Record<AddressKind, string> = { npub: 'npub', nip05: 'NIP-05', lnurl: 'LNURL', other: '' }
 
-type VerifyStatus = 'idle' | 'verifying' | 'valid' | 'invalid'
 
 type VerifyErrorCode = 'invalidFormat' | 'notReachable' | 'invalidNpub' | 'noNutzapInfo' | 'noRelay' | 'decodeFailed'
 
@@ -77,58 +76,65 @@ async function verifyAddress(
   return { valid: true }
 }
 
-export function ContactFormModal({ isOpen, onClose, onSave, contact, kindOf, friend, onDelete, initialAddress }: ContactFormModalProps) {
-  const { t } = useTranslation()
-  const resetKey = `${isOpen}-${contact?.id ?? 'new'}`
-
-  return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} ariaLabelledBy="contact-form-title" portal closeWhenCovered>
-      <ContactFormInner key={resetKey} title={contact ? t('contacts.editContact') : t('contacts.addContact')} contact={contact} onSave={onSave} onClose={onClose} kindOf={kindOf} friend={friend} onDelete={onDelete} initialAddress={initialAddress} />
-    </BottomSheet>
-  )
+export function ContactFormModal(props: ContactFormModalProps) {
+  // The state starts afresh each time the form opens. The key changes on opening only: changing it on closing would
+  // tear the sheet down and cut off its exit animation.
+  const [wasOpen, setWasOpen] = useState(props.isOpen)
+  const [session, setSession] = useState(0)
+  if (props.isOpen !== wasOpen) {
+    setWasOpen(props.isOpen)
+    if (props.isOpen) setSession((n) => n + 1)
+  }
+  // The state lives here, above both sheets, so it stays while the form gives way to the add sheet and back.
+  return <ContactFormInner key={session} {...props} />
 }
 
-function ContactFormInner({ title, contact, onSave, onClose, kindOf, friend, onDelete, initialAddress }: { title: string } & Pick<ContactFormModalProps, 'contact' | 'onSave' | 'onClose' | 'kindOf' | 'friend' | 'onDelete' | 'initialAddress'>) {
+function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, onDelete, initialAddress }: ContactFormModalProps) {
   const { t } = useTranslation()
   const { addressResolver } = useServiceRegistry()
   const [name, setName] = useState(contact?.name || '')
   const [addresses, setAddresses] = useState<string[]>(contact?.addresses.map((a) => a.value) ?? [])
   const [error, setError] = useState('')
-  const [verifyStatus, setVerifyStatus] = useState<VerifyStatus>('idle')
   const [showAdd, setShowAdd] = useState(false)
-  const [scanning, setScanning] = useState(false)
 
   const isEdit = !!contact
 
-  /** Verifies an address typed, pasted or scanned in the add sheet, then adds it to the list. */
-  const addAddress = useCallback(async (raw: string) => {
-    const trimmed = raw.trim()
-    if (!trimmed) return
+  /** Why an address cannot be added, or null when it can. */
+  const checkAddress = useCallback(async (trimmed: string): Promise<string | null> => {
     const addrType = detectAddressType(trimmed)
-    if (addrType !== 'lightning' && addrType !== 'npub') {
-      setError(t('contacts.onlyLightningOrNpub'))
-      return
-    }
-    setVerifyStatus('verifying')
-    setError('')
+    if (addrType !== 'lightning' && addrType !== 'npub') return t('contacts.onlyLightningOrNpub')
     const result = await verifyAddress(trimmed, addrType, addressResolver)
-    if (!result.valid) {
-      setVerifyStatus('invalid')
-      const errorKey = result.errorCode ? (`contacts.verify.${result.errorCode}` as const) : 'contacts.verificationFailed'
-      setError(t(errorKey))
-      return
-    }
-    setVerifyStatus('valid')
-    setAddresses((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]))
+    if (result.valid) return null
+    return t(result.errorCode ? (`contacts.verify.${result.errorCode}` as const) : 'contacts.verificationFailed')
   }, [addressResolver, t])
 
-  // An address given before the form (typed, pasted or scanned) joins the list like one from the add sheet.
-  // Deferred a tick so the verification's state updates do not run inside the effect itself.
+  const addToList = useCallback((trimmed: string) => {
+    setAddresses((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]))
+  }, [])
+
+  /** From the add sheet: a refusal goes back to that sheet, which stays open; only a good address closes it. */
+  const addFromSheet = useCallback(async (raw: string): Promise<string | void> => {
+    const trimmed = raw.trim()
+    if (!trimmed) return
+    const refusal = await checkAddress(trimmed)
+    if (refusal) return refusal
+    addToList(trimmed)
+    setError('')
+    setShowAdd(false)
+  }, [checkAddress, addToList])
+
+  // An address given before the form (typed, pasted or scanned) joins the list like one from the add sheet;
+  // there is no sheet to answer to, so a refusal is shown in the form. Deferred a tick so no state is set inside the effect itself.
   useEffect(() => {
     if (!initialAddress) return
-    const id = setTimeout(() => void addAddress(initialAddress), 0)
+    const id = setTimeout(async () => {
+      const trimmed = initialAddress.trim()
+      const refusal = await checkAddress(trimmed)
+      if (refusal) setError(refusal)
+      else addToList(trimmed)
+    }, 0)
     return () => clearTimeout(id)
-  }, [initialAddress, addAddress])
+  }, [initialAddress, checkAddress, addToList])
 
   const handleSave = useCallback(() => {
     const trimmedName = name.trim()
@@ -146,17 +152,9 @@ function ContactFormInner({ title, contact, onSave, onClose, kindOf, friend, onD
 
   return (
     <>
-      {/* The add view replaces the form inside this sheet; the form stays mounted underneath so nothing typed is lost. */}
-      {showAdd && (
-        <AddContactBody
-          title={t('contacts.addAddress')}
-          onClose={() => setShowAdd(false)}
-          onValue={(value) => { setShowAdd(false); void addAddress(value) }}
-          onScan={() => setScanning(true)}
-        />
-      )}
-      <div className={showAdd ? 'hidden' : undefined}>
-      <ContactSheetHeader id="contact-form-title" title={title} onClose={onClose} />
+      {/* The form and the add sheet take turns with the sheets' own slide; nothing stacks. */}
+      <BottomSheet isOpen={isOpen && !showAdd} onClose={onClose} ariaLabelledBy="contact-form-title" portal closeWhenCovered>
+      <ContactSheetHeader id="contact-form-title" title={contact ? t('contacts.editContact') : t('contacts.addContact')} onClose={onClose} />
       <div className="space-y-4 px-5 pb-6">
         {/* Name, with the friend state: a friend merges into the name line, anyone else gets a zone below it */}
         <div className="space-y-3">
@@ -164,7 +162,7 @@ function ContactFormInner({ title, contact, onSave, onClose, kindOf, friend, onD
             name={name}
             onNameChange={(value) => { setName(value.slice(0, LIMITS.MAX_CONTACT_NAME_LENGTH)); setError('') }}
             maxLength={LIMITS.MAX_CONTACT_NAME_LENGTH}
-            startEditing={!contact}
+            startEditing={!contact && !name.trim()}
             friendMenu={friend && contact && friend.state === 'friend'
               ? { onUnfriend: () => friend.onAct('unfriend'), onBlock: () => friend.onAct('block') }
               : undefined}
@@ -193,19 +191,9 @@ function ContactFormInner({ title, contact, onSave, onClose, kindOf, friend, onD
             )
           })}
           <div className="flex items-center justify-end gap-2 mt-1 min-h-[28px]">
-            {verifyStatus === 'verifying' && (
-              <Loader2 className="w-3.5 h-3.5 text-foreground-muted animate-spin" />
-            )}
-            {verifyStatus === 'valid' && (
-              <CheckCircle2 className="w-3.5 h-3.5 text-accent-primary" />
-            )}
-            {verifyStatus === 'invalid' && (
-              <AlertCircle className="w-3.5 h-3.5 text-accent-danger" />
-            )}
             <button
               type="button"
               onClick={() => setShowAdd(true)}
-              disabled={verifyStatus === 'verifying'}
               className="flex items-center gap-1 text-body font-semibold text-brand disabled:opacity-40"
             >
               <Plus className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
@@ -234,18 +222,18 @@ function ContactFormInner({ title, contact, onSave, onClose, kindOf, friend, onD
             variant="brand"
             size="lg"
             onClick={handleSave}
-            loading={verifyStatus === 'verifying'}
             className="flex-1 shadow-foreground/10"
           >
             {isEdit ? t('common.save') : t('common.add')}
           </Button>
         </div>
         </div>
-      </div>
-      <ScannerPortal
-        isOpen={scanning}
-        onClose={() => setScanning(false)}
-        onScan={(result) => { setScanning(false); setShowAdd(false); if (result.trim()) void addAddress(result) }}
+      </BottomSheet>
+      <AddContactSheet
+        isOpen={isOpen && showAdd}
+        onClose={() => setShowAdd(false)}
+        title={t('contacts.addAddress')}
+        onValue={addFromSheet}
       />
     </>
   )
