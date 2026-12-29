@@ -128,3 +128,75 @@ describe('ContactNameRow', () => {
     expect(screen.getByRole('textbox')).toBeTruthy()
   })
 })
+
+describe('ContactNameRow edit transition (frame 24)', () => {
+  const moving = (el: Element | null) => JSON.parse((el as HTMLElement).dataset.animate!)
+  const underline = (c: HTMLElement) => c.querySelector('[aria-hidden="true"][data-animate]') as HTMLElement
+  const wrapperOf = (name: string) => screen.getByRole('button', { name }).closest('[data-animate]') as HTMLElement
+
+  it('grows the underline from the left in 150ms and takes 100ms to leave', async () => {
+    const user = userEvent.setup()
+    const { container } = render(<Harness initial="Bob" />)
+    expect(underline(container).dataset.origin).toBe('left')
+    expect(moving(underline(container))).toEqual({ scaleX: 0, opacity: 1, transition: { duration: 0.1, ease: [0.2, 0, 0, 1] } })
+    await user.click(screen.getByRole('button', { name: 'contacts.relation.editName' }))
+    expect(moving(underline(container))).toEqual({ scaleX: 1, opacity: 1, transition: { duration: 0.15, ease: [0.2, 0, 0, 1] } })
+  })
+
+  it('brings ✕ ✓ in over 120ms sliding 4px, ✓ 30ms later, and fades the pencil in 80ms', async () => {
+    const user = userEvent.setup()
+    render(<Harness initial="Bob" />)
+    const pencil = wrapperOf('contacts.relation.editName')
+    expect(JSON.parse(pencil.dataset.exit!)).toEqual({ opacity: 0, transition: { duration: 0.08 } })
+    await user.click(screen.getByRole('button', { name: 'contacts.relation.editName' }))
+    const cancel = wrapperOf('common.cancel')
+    const confirm = wrapperOf('contacts.relation.nameConfirm')
+    expect(JSON.parse(cancel.dataset.initial!)).toEqual({ opacity: 0, x: 4 })
+    expect(moving(cancel).transition).toMatchObject({ duration: 0.12, delay: 0 })
+    expect(moving(confirm).transition).toMatchObject({ duration: 0.12, delay: 0.03 })
+    expect(JSON.parse(confirm.dataset.exit!).transition).toEqual({ duration: 0.1 })
+  })
+
+  it('turns the label brand while editing', async () => {
+    const user = userEvent.setup()
+    render(<Harness initial="Bob" />)
+    const label = () => screen.getByText('contacts.name').closest('p')!
+    expect(label().className).toContain('text-foreground-muted')
+    await user.click(screen.getByRole('button', { name: 'contacts.relation.editName' }))
+    expect(label().className).toContain('text-brand')
+    expect(label().className).toContain('duration-[120ms]')
+  })
+
+  it('focuses the input with the whole name selected', async () => {
+    const user = userEvent.setup()
+    render(<Harness initial="Bob Smith" />)
+    await user.click(screen.getByRole('button', { name: 'contacts.relation.editName' }))
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    expect(document.activeElement).toBe(input)
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 9])
+  })
+
+  it('drops the scale and the slide under reduced motion and keeps the fades', async () => {
+    reduceMotion = true
+    try {
+      const user = userEvent.setup()
+      const { container } = render(<Harness initial="Bob" />)
+      expect(moving(underline(container))).toMatchObject({ scaleX: 1, opacity: 0 })
+      await user.click(screen.getByRole('button', { name: 'contacts.relation.editName' }))
+      expect(moving(underline(container))).toMatchObject({ scaleX: 1, opacity: 1 })
+      expect(JSON.parse(wrapperOf('common.cancel').dataset.initial!)).toEqual({ opacity: 0, x: 0 })
+    } finally { reduceMotion = false }
+  })
+
+  it('keeps the friend\'s name above its label line and swaps the line to the name label', async () => {
+    const user = userEvent.setup()
+    render(<Harness initial="Bob" friend />)
+    expect(screen.getByText('contacts.relation.mutual')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'contacts.relation.moreActions' }))
+    await user.click(screen.getByRole('menuitem', { name: /editName/ }))
+    expect(screen.queryByText('contacts.relation.mutual')).toBeNull()
+    const input = screen.getByRole('textbox')
+    const label = screen.getByText('contacts.name')
+    expect(input.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
