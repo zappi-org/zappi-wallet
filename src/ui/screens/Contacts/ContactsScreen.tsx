@@ -20,10 +20,16 @@ import { useRelations } from '@/ui/hooks/use-relations'
 import { RecentActionBar } from './RecentActionBar'
 import { useRecentAction } from '@/ui/hooks/use-recent-action'
 import { FriendRequestSheet, IncomingRequestSheet, UnblockSheet, type RelationSheetTarget } from './RelationSheets'
-import { blockedSendNeedsUnblock, contactPubkey, relationView, shortNpub } from '@/utils/contact-relation'
+import { contactPubkey, relationView, shortNpub } from '@/utils/contact-relation'
+import { defaultRoute, groupRoutes, preselectedRoute, type SendRoute } from '@/utils/send-routes'
 import { classifyScan, offersFriendRequest } from '@/utils/contact-add'
+import { SendRouteSheet, type RouteChoice, type RouteSheetTarget } from './SendRouteSheet'
 import { AddContactSheet, MyQrSheet, SavedOfferSheet, ScanConfirmSheet } from './AddContactSheets'
 import { RELATION } from '@/core/constants'
+
+/** A send address checked and ready: what the send screen needs, and the mints both sides share when that narrows them. */
+interface Prepared { data: ValidatedData; commonMintUrls?: string[] }
+type PrepareResult = { ok: true; prepared: Prepared } | { ok: false; message: string }
 
 export interface ContactsScreenProps {
   /** Called with validated data + contact name + selected mint when send is confirmed */
@@ -56,6 +62,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   const [blockedSend, setBlockedSend] = useState<(RelationSheetTarget & { contact: Contact }) | null>(null)
   const [relationBusy, setRelationBusy] = useState(false)
   const [pendingSend, setPendingSend] = useState<{ data: ValidatedData; name: string; commonMintUrls?: string[] } | null>(null)
+  const [routeChoice, setRouteChoice] = useState<{ contact: Contact; routes: SendRoute[]; sheet: RouteSheetTarget; prepared: Map<string, Prepared> } | null>(null)
 
   // A request from someone not in the address book gets a row of its own, named by short npub.
   const orphanRows = useMemo<Contact[]>(() => rels.orphanIncoming.map((r) => {
@@ -242,97 +249,137 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
     setExpandedId((prev) => prev === id ? null : id)
   }, [])
 
+  /** Checks one address the way a send needs it: who can receive, and by which way. Says why not, or what to send. */
+  const prepareAddress = useCallback(async (address: string): Promise<PrepareResult> => {
+    const fail = (message: string): PrepareResult => ({ ok: false, message })
+    if (rels.kindOf(address) === 'npub') {
+      // No catch guards this branch, so a rejected lookup (relay down, malformed npub) would only clear the
+      // spinner and leave the tap silent — route it through the same domain error instead.
+      const resolution = await resolveDirectPaymentOrLookupFailure(() =>
+        nostrDirectPayment.resolve({ address, ownMintUrls: settings.mints, selectedMintUrl: null }),
+      )
+      const decision = resolveSendRoute(resolution)
+      if (decision.kind === 'error') return fail(t(SEND_ROUTE_ERROR_I18N[decision.error]))
+      // Without a looked-up address there is no LNURL to fall back on.
+      if (decision.kind === 'lnurl-fallback') return fail(t('send.destination.unrecognized'))
+      return { ok: true, prepared: { data: decision.data, commonMintUrls: decision.commonMintUrls } }
+    }
+
+    const detected = inputParser.detectAndClassify(address)
+    if (detected.type === 'unknown') return fail(t('send.destination.unrecognized'))
+    try {
+      const validated = await inputParser.validateAsync(detected)
+
+      if (validated.type === 'email-address' && validated.nutzapInfo) {
+        const resolution = nostrDirectPayment.resolveWithInfo({
+          address: validated.address,
+          pubkey: validated.nutzapInfo.pubkey,
+          directToken: validated.nutzapInfo,
+          ownMintUrls: settings.mints,
+          selectedMintUrl: null,
+        })
+        const decision = resolveSendRoute(resolution, validated)
+        if (decision.kind === 'error') return fail(t(SEND_ROUTE_ERROR_I18N[decision.error]))
+        if (decision.kind !== 'lnurl-fallback') {
+          return { ok: true, prepared: { data: decision.data, commonMintUrls: decision.commonMintUrls } }
+        }
+      }
+
+      // An address with neither ecash info nor LNURL pay has no usable route —
+      // fail here instead of on the send screen at an unavailable fee.
+      if (validated.type === 'email-address' && !validated.lnurlParams) return fail(t('send.destination.validationFailed'))
+      return { ok: true, prepared: { data: validated } }
+    } catch (err) {
+      return fail(err instanceof Error ? err.message : t('send.destination.unrecognized'))
+    }
+  }, [rels, nostrDirectPayment, settings.mints, inputParser, t])
+
+  const startSend = useCallback((contact: Contact, prepared: Prepared) => {
+    setPendingSend({ data: prepared.data, name: contact.name, commonMintUrls: prepared.commonMintUrls })
+  }, [])
+
+  /** The text under a row: how it arrives, what it costs, or why it cannot be chosen. */
+  const routeHint = useCallback((route: SendRoute, stranger: boolean) => {
+    if (route.kind === 'zappi') {
+      if (route.blocked) return t('contacts.send.zappiBlocked')
+      return t(route.state === 'friend' ? 'contacts.send.zappiFriend' : 'contacts.send.zappiStranger')
+    }
+    if (route.kind === 'lnurl') return t(stranger ? 'contacts.send.lnurlStranger' : 'contacts.send.lnurlFriend')
+    return ''
+  }, [t])
+
   const handleSend = useCallback(async (contact: Contact, skipBlockedCheck = false) => {
     if (!onSendToContact) return
-    const pubkey = rels.pubkeyOf(contact)
-    // T3: a blocked person cannot be paid by zappi address. A contact that also has LNURL is the later address-choice sheet.
-    if (!skipBlockedCheck && pubkey && rels.stateOf(contact) === 'blocked'
-      && blockedSendNeedsUnblock(contact.addresses.map((a) => rels.kindOf(a.value)))) {
-      setBlockedSend({ pubkey, name: contact.name, npub: rels.npubOf(pubkey), contact })
+    // Right after an unblock the screen still holds the old state, so a blocked person counts as not blocked.
+    const routes = groupRoutes({
+      addresses: contact.addresses,
+      kindOf: rels.kindOf,
+      pubkeyOf: (value) => rels.pubkeyOf({ addresses: contact.addresses.filter((a) => a.value === value) }),
+      stateOf: (pubkey) => {
+        const state = rels.relationOf(pubkey)?.state
+        return skipBlockedCheck && state === 'blocked' ? 'none' : state
+      },
+    })
+    if (routes.length === 0) {
+      addToast({ type: 'error', message: t('send.destination.unrecognized'), duration: 3000 })
       return
     }
+    // T3: a blocked person cannot be paid by zappi address; with nothing else to send to, unblocking comes first.
+    const blockedRoute = routes.find((r) => r.blocked)
+    if (blockedRoute?.pubkey && routes.every((r) => r.blocked)) {
+      setBlockedSend({ pubkey: blockedRoute.pubkey, name: contact.name, npub: rels.npubOf(blockedRoute.pubkey), contact })
+      return
+    }
+
     setSendingId(contact.id)
     try {
-      if (contact.addressType === 'npub') {
-        // No catch guards this branch, so a rejected lookup (relay down,
-        // malformed npub) would only clear the spinner and leave the tap
-        // silent — route it through the same domain error instead.
-        const resolution = await resolveDirectPaymentOrLookupFailure(() =>
-          nostrDirectPayment.resolve({
-            address: contact.address,
-            ownMintUrls: settings.mints,
-            selectedMintUrl: null,
-          })
-        )
-
-        const decision = resolveSendRoute(resolution)
-
-        switch (decision.kind) {
-          case 'advance':
-          case 'needs-mint-selection':
-            setPendingSend({
-              data: decision.data,
-              name: contact.name,
-              commonMintUrls: decision.commonMintUrls,
-            })
-            return
-          case 'error':
-            addToast({ type: 'error', message: t(SEND_ROUTE_ERROR_I18N[decision.error]), duration: 3000 })
-            return
-        }
-      }
-
-      const detected = inputParser.detectAndClassify(contact.address)
-      if (detected.type === 'unknown') {
-        addToast({ type: 'error', message: t('send.destination.unrecognized'), duration: 3000 })
+      // Every way is checked first: one that cannot receive is left out, so the person is never asked about it.
+      const checked = await Promise.all(
+        routes.filter((r) => !r.blocked).map(async (route) => ({ route, result: await prepareAddress(route.address) })),
+      )
+      const usable = checked.flatMap((c) => (c.result.ok ? [{ route: c.route, prepared: c.result.prepared }] : []))
+      if (usable.length === 0) {
+        const failure = checked.find((c) => !c.result.ok)?.result
+        addToast({ type: 'error', message: failure && !failure.ok ? failure.message : t('send.destination.unrecognized'), duration: 3000 })
         return
       }
-      try {
-        const validated = await inputParser.validateAsync(detected)
 
-        if (validated.type === 'email-address' && validated.nutzapInfo) {
-          const resolution = nostrDirectPayment.resolveWithInfo({
-            address: validated.address,
-            pubkey: validated.nutzapInfo.pubkey,
-            directToken: validated.nutzapInfo,
-            ownMintUrls: settings.mints,
-            selectedMintUrl: null,
-          })
+      const prepared = new Map(usable.map((u) => [u.route.id, u.prepared]))
+      const rows = routes.filter((r) => r.blocked || prepared.has(r.id))
+      const chosen = defaultRoute(routes, contact.defaultAddressId)
+      if (chosen && prepared.has(chosen.id)) { startSend(contact, prepared.get(chosen.id)!); return }
+      if (rows.length === 1) { startSend(contact, usable[0].prepared); return }
 
-          const decision = resolveSendRoute(resolution, validated)
-
-          switch (decision.kind) {
-            case 'advance':
-            case 'needs-mint-selection':
-              setPendingSend({
-                data: decision.data,
-                name: contact.name,
-                commonMintUrls: decision.commonMintUrls,
-              })
-              return
-            case 'lnurl-fallback':
-              break
-            case 'error':
-              addToast({ type: 'error', message: t(SEND_ROUTE_ERROR_I18N[decision.error]), duration: 3000 })
-              return
-          }
-        }
-
-        // An address with neither ecash info nor LNURL pay has no usable route —
-        // fail here instead of on the send screen at an unavailable fee.
-        if (validated.type === 'email-address' && !validated.lnurlParams) {
-          addToast({ type: 'error', message: t('send.destination.validationFailed'), duration: 3000 })
-          return
-        }
-
-        setPendingSend({ data: validated, name: contact.name })
-      } catch (err) {
-        addToast({ type: 'error', message: err instanceof Error ? err.message : t('send.destination.unrecognized'), duration: 3000 })
-      }
+      const stranger = rows.some((r) => r.kind === 'zappi' && !r.blocked && r.state !== 'friend')
+      const choices: RouteChoice[] = rows.map((r) => ({
+        id: r.id, title: r.label, hint: routeHint(r, stranger), kind: r.kind, disabled: r.blocked,
+      }))
+      setRouteChoice({
+        contact, routes, prepared,
+        sheet: {
+          name: contact.name,
+          rows: choices,
+          selectedId: preselectedRoute(rows.filter((r) => prepared.has(r.id)))?.id ?? usable[0].route.id,
+          sameKind: new Set(rows.map((r) => r.kind)).size === 1,
+        },
+      })
     } finally {
       setSendingId(null)
     }
-  }, [onSendToContact, rels, addToast, t, inputParser, settings.mints, nostrDirectPayment])
+  }, [onSendToContact, rels, addToast, t, prepareAddress, startSend, routeHint])
+
+  const chooseRoute = useCallback(async (routeId: string, remember: boolean) => {
+    if (!routeChoice) return
+    const { contact, routes, prepared } = routeChoice
+    const route = routes.find((r) => r.id === routeId)
+    const ready = prepared.get(routeId)
+    setRouteChoice(null)
+    if (!route || !ready) return
+    if (remember) {
+      await updateContact(contact.id, { name: contact.name, addresses: contact.addresses.map((a) => a.value), defaultAddress: route.address })
+    }
+    startSend(contact, ready)
+  }, [routeChoice, updateContact, startSend])
 
   const unblockAndSend = useCallback(async () => {
     if (!blockedSend) return
@@ -538,6 +585,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       />
       <ScanConfirmSheet key={scanTarget?.pubkey} target={scanTarget} busy={relationBusy} onSave={(n, r) => void saveScanned(n, r)} onClose={() => setScanTarget(null)} />
       <RecentActionBar action={recent} />
+      <SendRouteSheet target={routeChoice?.sheet ?? null} onNext={(id, remember) => void chooseRoute(id, remember)} onClose={() => setRouteChoice(null)} />
       <SavedOfferSheet target={savedOffer} busy={relationBusy} onSend={() => void sendSavedOffer()} onClose={() => setSavedOffer(null)} />
 
       <FriendRequestSheet target={friendTarget} busy={relationBusy} onConfirm={confirmFriend} onClose={() => setFriendTarget(null)} />

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { blockedRows, blockedSendNeedsUnblock } from '@/utils/contact-relation'
+import { blockedRows } from '@/utils/contact-relation'
 
 const npubOf = (pk: string) => `npub1${pk}${'x'.repeat(30)}`
 
@@ -18,14 +18,5 @@ describe('blockedRows', () => {
     expect(rows[0]).toMatchObject({ isContact: false, blockedAt: 200 })
     expect(rows[0].name).toContain('…')
     expect(rows[1]).toMatchObject({ name: 'Eve', isContact: true })
-  })
-})
-
-describe('blockedSendNeedsUnblock', () => {
-  it('stops only for zappi-only contacts', () => {
-    expect(blockedSendNeedsUnblock(['npub'])).toBe(true)
-    expect(blockedSendNeedsUnblock(['nip05', 'npub'])).toBe(true)
-    expect(blockedSendNeedsUnblock(['npub', 'lnurl'])).toBe(false)
-    expect(blockedSendNeedsUnblock([])).toBe(false)
   })
 })

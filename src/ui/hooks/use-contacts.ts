@@ -21,6 +21,8 @@ export interface ContactListItem {
   addressType: ContactListAddressType
   /** Every address, in the domain shape; `address` is the first of them. */
   addresses: ContactAddress[]
+  /** The address a send goes to without asking, by id. */
+  defaultAddressId?: string
   createdAt: number
   updatedAt: number
 }
@@ -39,6 +41,7 @@ function toListItem(contact: DomainContact): ContactListItem {
     address: primary?.value ?? '',
     addressType: primary ? (LIST_TYPE[primary.type] ?? 'custom') : 'custom',
     addresses: contact.addresses,
+    defaultAddressId: contact.defaultAddressId,
     createdAt: contact.createdAt,
     updatedAt: contact.updatedAt,
   }
@@ -82,7 +85,7 @@ export function useContacts() {
     return toListItem(contact)
   }, [registry?.contact, loadContacts])
 
-  const updateContact = useCallback(async (id: string, data: { name: string; addresses: string[] }) => {
+  const updateContact = useCallback(async (id: string, data: { name: string; addresses: string[]; defaultAddress?: string | null }) => {
     if (!registry?.contact) return
     // An address that is still there keeps its record (id, label); only new values are built.
     const current = (await registry.contact.getById(id))?.addresses ?? []
@@ -91,6 +94,7 @@ export function useContacts() {
       addresses: data.addresses.map(
         (value) => current.find((a) => a.value === value) ?? { value, type: classifyAddress(value) },
       ),
+      defaultAddress: data.defaultAddress,
     })
     await loadContacts()
   }, [registry?.contact, loadContacts])

@@ -96,8 +96,3 @@ export function blockedRows(
     })
     .sort((a, b) => b.blockedAt - a.blockedAt)
 }
-
-/** Send to a blocked contact stops at the unblock sheet only when every address is a zappi one (npub / NIP-05). */
-export function blockedSendNeedsUnblock(kinds: AddressKind[]): boolean {
-  return kinds.length > 0 && kinds.every((k) => k === 'npub' || k === 'nip05')
-}
