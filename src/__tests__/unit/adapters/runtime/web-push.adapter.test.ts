@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getPublicKey } from 'nostr-tools'
+import { getPublicKey, nip19 } from 'nostr-tools'
 import {
   INCOMING_TAG,
   PUSH_KIND_NIP_1059,
@@ -102,6 +102,53 @@ describe('web-push helpers', () => {
     expect(readKkachiConfig({ VITE_KKACHI_SERVER_URL: 'https://x' })).toBeNull()
     expect(readKkachiConfig({ VITE_KKACHI_SERVER_URL: 'https://x', VITE_KKACHI_VAPID_PUBLIC_KEY: 'k', VITE_KKACHI_DEV_TOOLS: '1' })).toEqual({ serverUrl: 'https://x', vapidPublicKey: 'k', devTools: true })
     expect(readKkachiConfig({ VITE_KKACHI_SERVER_URL: 'https://x', VITE_KKACHI_VAPID_PUBLIC_KEY: 'k' })?.devTools).toBe(false)
+  })
+
+  describe('the server identity', () => {
+    const base = { VITE_KKACHI_SERVER_URL: 'https://x', VITE_KKACHI_VAPID_PUBLIC_KEY: 'k' }
+    const KEY = 'ab'.repeat(32)
+    const nprofile = (relays: string[], pubkey = KEY) => nip19.nprofileEncode({ pubkey, relays })
+
+    it('takes the key and the relays from an nprofile', () => {
+      const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: nprofile(['wss://a.example', 'wss://b.example']) })
+      expect(c?.serverPubkey).toBe(KEY)
+      expect(c?.triggerRelays).toEqual(['wss://a.example', 'wss://b.example'])
+    })
+
+    it('keeps only public wss relays, and at most five', () => {
+      const c = readKkachiConfig({
+        ...base,
+        VITE_KKACHI_SERVER_NPROFILE: nprofile(['ws://insecure.example', 'wss://localhost', 'wss://127.0.0.1', 'https://a.example', ...Array.from({ length: 8 }, (_, i) => `wss://r${i}.example`)]),
+      })
+      expect(c?.triggerRelays).toEqual(['wss://r0.example', 'wss://r1.example', 'wss://r2.example', 'wss://r3.example', 'wss://r4.example'])
+    })
+
+    it('has a key but no relays to wake friends through when only a plain key is given', () => {
+      const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_PUBKEY: KEY.toUpperCase() })
+      expect(c?.serverPubkey).toBe(KEY)
+      expect(c?.triggerRelays).toBeUndefined()
+    })
+
+    it('has a key but no relays when the nprofile names none', () => {
+      const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: nprofile([]) })
+      expect(c?.serverPubkey).toBe(KEY)
+      expect(c?.triggerRelays).toBeUndefined()
+    })
+
+    it('ignores an nprofile that is broken or is another kind of address, and uses the plain key', () => {
+      const other = '9'.repeat(64)
+      for (const bad of ['nprofile1garbage', nip19.npubEncode(other), 'wss://a.example']) {
+        const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: bad, VITE_KKACHI_SERVER_PUBKEY: KEY })
+        expect(c?.serverPubkey).toBe(KEY)
+        expect(c?.triggerRelays).toBeUndefined()
+      }
+      expect(readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: 'nprofile1garbage' })?.serverPubkey).toBeUndefined()
+    })
+
+    it('prefers the nprofile to the plain key when both are given', () => {
+      const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: nprofile(['wss://a.example']), VITE_KKACHI_SERVER_PUBKEY: '9'.repeat(64) })
+      expect(c?.serverPubkey).toBe(KEY)
+    })
   })
 
   it('decodes base64url VAPID keys', () => {

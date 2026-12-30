@@ -208,7 +208,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     outgoingTransport,
     externalMnemonicRecovery,
     externalMnemonicMintDiscovery,
-  } = assembleEdgeAdapters({ nostrGateway, friendCards });
+  } = assembleEdgeAdapters({ nostrGateway, friendCards, nostrPrivateKeyHex: deps.nostrPrivateKeyHex });
 
   // 5. TransferLifecycleService + gift-wrap settlement bridge
   const {

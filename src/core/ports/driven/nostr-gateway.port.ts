@@ -13,6 +13,8 @@ export interface NostrGateway {
   publish(event: UnsignedNostrEvent): Promise<NostrEvent>
   /** Publishes an event somebody else already signed (e.g. with a key derived from the seed). */
   publishSigned(event: NostrEvent): Promise<NostrEvent>
+  /** Publishes an event somebody else already signed to these relays only, leaving the relays this gateway keeps untouched. Throws when none took it. */
+  publishSignedTo(event: NostrEvent, relays: string[]): Promise<void>
   queryEvents(filters: NostrFilter[]): Promise<NostrEvent[]>
 
   subscribe(

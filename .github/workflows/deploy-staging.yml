@@ -41,6 +41,9 @@ jobs:
           # key is public by design (it ships in every client bundle).
           VITE_KKACHI_SERVER_URL: https://zappi-kkachi-staging.fly.dev
           VITE_KKACHI_VAPID_PUBLIC_KEY: BJJEmrfqC31FE1xflGdKhIoULfd-t-9rt5H9omSAf3wEJ9CCW9Ejj3oNe2Iarl8JZ3MU6jDeu90Q03IURC32iLk
+          # The staging server's key and the relays it listens on (its RELAYS secret). Change both together:
+          # a wake-up goes only where the server listens.
+          VITE_KKACHI_SERVER_NPROFILE: nprofile1qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hszrthwden5te0dehhxtnvdakqz9nhwden5te0vf5hgcm0d9hx2u3wwdhkx6tpdsq3vamnwvaz7tmfde3x77pwv9a85ctdduhxuet5qqsde38pel34ds4ncskgy3kczr5e657jfjj5wccz9mx7w73lrw84uvgz5mn8y
           VITE_NPUBCASH_URL: https://zappi.space
           VITE_SWAP_OUT_ENABLED: 'true'
           VITE_SWAP_OUT_NETWORK: mainnet

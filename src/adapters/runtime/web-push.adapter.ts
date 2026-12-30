@@ -7,9 +7,9 @@
  */
 
 import type { PushTargetCache } from './push-target-cache'
-import { getPublicKey } from 'nostr-tools'
+import { getPublicKey, nip19 } from 'nostr-tools'
 import type { InboxSigner } from 'kkachi/register'
-import type { PushMaterial, WatchKind, WatchStage } from 'kkachi/protocol'
+import { isAllowedRelayUrl, type PushMaterial, type WatchKind, type WatchStage } from 'kkachi/protocol'
 
 export type PushPermission = 'unsupported' | 'default' | 'granted' | 'denied'
 
@@ -61,6 +61,11 @@ export interface KkachiEnv {
   VITE_KKACHI_DEV_TOOLS?: string
   /** The notification server's Nostr public key (64 hex): push targets are sealed to it. */
   VITE_KKACHI_SERVER_PUBKEY?: string
+  /**
+   * The same key as an nprofile, which also names the relays the server listens on: where a friend's wake-up
+   * is sent. Takes the place of `VITE_KKACHI_SERVER_PUBKEY`. When the server's `RELAYS` change, so must this.
+   */
+  VITE_KKACHI_SERVER_NPROFILE?: string
 }
 
 export interface KkachiConfig {
@@ -68,8 +73,31 @@ export interface KkachiConfig {
   vapidPublicKey: string
   /** Without it a push target is not made, so friends cannot be given one. */
   serverPubkey?: string
+  /** Relays the server listens on, from the nprofile; without any, friends are not woken. */
+  triggerRelays?: string[]
   /** Show the push diagnostics section (relay/register/self-1059) in Settings. */
   devTools: boolean
+}
+
+const MAX_TRIGGER_RELAYS = 5
+
+/** The server's key, and the relays that came with it when it was given as an nprofile. */
+function readServerIdentity(env: KkachiEnv): { pubkey: string; relays: string[] } | null {
+  const nprofile = env.VITE_KKACHI_SERVER_NPROFILE?.trim()
+  if (nprofile) {
+    try {
+      const decoded = nip19.decode(nprofile)
+      if (decoded.type === 'nprofile' && /^[0-9a-f]{64}$/.test(decoded.data.pubkey)) {
+        // Only public wss relays: an nprofile is a build setting, but it is still not a place to write to anything.
+        const relays = (decoded.data.relays ?? []).filter((r) => r.startsWith('wss://') && isAllowedRelayUrl(r))
+        return { pubkey: decoded.data.pubkey, relays: relays.slice(0, MAX_TRIGGER_RELAYS) }
+      }
+    } catch {
+      // A malformed nprofile is treated as none: the key setting below still applies.
+    }
+  }
+  const pubkey = env.VITE_KKACHI_SERVER_PUBKEY?.trim().toLowerCase()
+  return pubkey && /^[0-9a-f]{64}$/.test(pubkey) ? { pubkey, relays: [] } : null
 }
 
 export function readKkachiConfig(
@@ -79,11 +107,12 @@ export function readKkachiConfig(
   const vapidPublicKey = env.VITE_KKACHI_VAPID_PUBLIC_KEY?.trim()
   if (!serverUrl || !vapidPublicKey) return null
   const devTools = env.VITE_KKACHI_DEV_TOOLS
-  const pubkey = env.VITE_KKACHI_SERVER_PUBKEY?.trim().toLowerCase()
+  const server = readServerIdentity(env)
   return {
     serverUrl,
     vapidPublicKey,
-    ...(pubkey && /^[0-9a-f]{64}$/.test(pubkey) ? { serverPubkey: pubkey } : {}),
+    ...(server ? { serverPubkey: server.pubkey } : {}),
+    ...(server && server.relays.length > 0 ? { triggerRelays: server.relays } : {}),
     devTools: devTools === '1' || devTools === 'true',
   }
 }

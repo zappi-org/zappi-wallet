@@ -157,6 +157,22 @@ describe('NostrGatewayAdapter', () => {
     })
   })
 
+  // ─── publishSignedTo ───
+
+  describe('publishSignedTo', () => {
+    const signed = { id: 'e', kind: 1059, pubkey: 'p', sig: 's', created_at: 1, tags: [], content: '' }
+
+    it('publishes an event somebody else signed to the relays it is given', async () => {
+      await gateway.publishSignedTo(signed, ['wss://other.test'])
+      expect(mockPublish).toHaveBeenCalledWith(['wss://other.test'], signed)
+    })
+
+    it('throws when no relay took it', async () => {
+      mockPublish.mockReturnValueOnce([Promise.reject(new Error('refused'))])
+      await expect(gateway.publishSignedTo(signed, ['wss://other.test'])).rejects.toThrow('Failed to publish to any relay')
+    })
+  })
+
   // ─── queryEvents ───
 
   describe('queryEvents', () => {
