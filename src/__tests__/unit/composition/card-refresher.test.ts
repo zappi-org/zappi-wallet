@@ -336,3 +336,125 @@ describe('CardRefresher', () => {
     })
   })
 })
+
+describe('CardRefresher and my push target', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const TARGET = 'A'.repeat(1446) + '=='
+  const OTHER = 'B'.repeat(1445) + 'A=='
+
+  function setup(stored: string | null, pushTarget?: string) {
+    let source: { mints: string[]; relays: string[]; pushTarget?: string } = { ...A, pushTarget }
+    let onChange: () => void = () => {}
+    const send = sendMock()
+    const store = memoryStore(stored)
+    const refresher = new CardRefresher({ sendCardToFriends: send }, () => source, (cb) => { onChange = cb; return () => {} }, store)
+    return { send, store, refresher, set: (pushTarget?: string) => { source = { ...A, pushTarget }; onChange() } }
+  }
+
+  // What an app that did not know push targets recorded as sent: mints, relays and no receive key.
+  const BEFORE = JSON.stringify([A.mints, [...A.relays].sort(), null])
+
+  it('sends the card when push is turned on, replaced, and turned off', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    expect(send).not.toHaveBeenCalled() // upgrading alone sends nothing
+
+    set(TARGET)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(1)
+
+    set(OTHER)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(2)
+
+    set(undefined)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it('sends nothing when the same target is set again', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    set(TARGET)
+    await wait()
+    set(TARGET)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a target that is not well formed: the card would not carry it', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    set('not a push target')
+    await wait()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('sends after a restart if the target changed while the app was closed', async () => {
+    const first = setup(BEFORE)
+    first.refresher.start()
+    first.set(TARGET)
+    await wait()
+    const sent = first.store.peek()
+
+    // restarted with the same target: nothing to send, even after the delay
+    const same = setup(sent, TARGET)
+    same.refresher.start()
+    await wait()
+    expect(same.send).not.toHaveBeenCalled()
+
+    const closed = setup(sent, TARGET)
+    closed.refresher.start()
+    closed.set(OTHER)
+    await wait()
+    expect(closed.send).toHaveBeenCalledTimes(1)
+  })
+})
+
+
+describe('CardRefresher and my notify key', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const KEY = 'cd'.repeat(32)
+  const OTHER = 'ef'.repeat(32)
+  // What an app that did not know the notify key recorded as sent: mints, relays and no receive key.
+  const BEFORE = JSON.stringify([A.mints, [...A.relays].sort(), null])
+
+  function setup(stored: string | null, notifyPub?: string) {
+    let source: { mints: string[]; relays: string[]; notifyPub?: string } = { ...A, notifyPub }
+    let onChange: () => void = () => {}
+    const send = sendMock()
+    const store = memoryStore(stored)
+    const refresher = new CardRefresher({ sendCardToFriends: send }, () => source, (cb) => { onChange = cb; return () => {} }, store)
+    return { send, refresher, set: (next?: string) => { source = { ...A, notifyPub: next }; onChange() } }
+  }
+
+  it('sends the card when friends are first told the key, when it changes, and when it is withdrawn', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    expect(send).not.toHaveBeenCalled() // upgrading alone sends nothing
+
+    set(KEY)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(1)
+
+    set(OTHER)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(2)
+
+    set(undefined)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it('ignores a key that is not one: the card would not carry it', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    set('not a key')
+    await wait()
+    expect(send).not.toHaveBeenCalled()
+  })
+})

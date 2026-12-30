@@ -191,6 +191,17 @@ export class NostrGatewayAdapter implements NostrGateway {
     return this.publishSigned(signEvent(event, this.config.privateKeyHex))
   }
 
+  async publishSignedTo(signed: NostrEvent, relays: string[]): Promise<void> {
+    if (this.controller) {
+      const { ok } = await this.controller.publishScoped(relays, signed)
+      if (ok.length === 0) throw new Error('Failed to publish to any relay')
+      return
+    }
+    // The pool opens these relays itself: connecting through `connect` would replace the relays this gateway keeps.
+    const results = await Promise.allSettled(this.pool.publish(relays, signed))
+    if (!results.some((r) => r.status === 'fulfilled')) throw new Error('Failed to publish to any relay')
+  }
+
   async publishSigned(signed: NostrEvent): Promise<NostrEvent> {
     if (this.controller) {
       const { ok } = await this.controller.publish(signed)

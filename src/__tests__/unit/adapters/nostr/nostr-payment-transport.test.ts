@@ -180,3 +180,69 @@ describe('NostrPaymentTransport', () => {
     })
   })
 })
+
+describe('NostrPaymentTransport — waking the friend', () => {
+  const decodeWithProofs = vi.fn().mockResolvedValue({
+    mint: 'https://mint.test',
+    unit: 'sat',
+    proofs: [{ amount: 8 }, { amount: 2 }],
+  })
+  const relays = [{ kind: 10050, tags: [['relay', 'wss://dm1.test']] }]
+
+  it('wakes the friend with what was sent, after the token is out', async () => {
+    const order: string[] = []
+    const gateway = makeGateway(relays)
+    ;(gateway.sendGiftWrap as ReturnType<typeof vi.fn>).mockImplementation(async () => void order.push('sent'))
+    const waker = { wake: vi.fn(async () => void order.push('woke')) }
+    const transport = new NostrPaymentTransport(gateway, decodeWithProofs, undefined, Date.now, waker)
+
+    const result = await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })
+
+    expect(result.success).toBe(true)
+    expect(waker.wake).toHaveBeenCalledWith({ recipientPubkey: RECIPIENT_HEX, amountSats: 10 })
+    expect(order).toEqual(['sent', 'woke'])
+  })
+
+  it('wakes the friend by their npub even when paid through an nprofile', async () => {
+    const waker = { wake: vi.fn(async () => {}) }
+    const nprofile = nip19.nprofileEncode({ pubkey: RECIPIENT_HEX, relays: ['wss://r.test'] })
+    const transport = new NostrPaymentTransport(makeGateway(), decodeWithProofs, undefined, Date.now, waker)
+    await transport.send({ recipientPubkey: nprofile, token: 'cashuA-test' })
+    expect(waker.wake).toHaveBeenCalledWith({ recipientPubkey: RECIPIENT_HEX, amountSats: 10 })
+  })
+
+  it('does not wake anyone when the send fails', async () => {
+    const gateway = makeGateway(relays)
+    ;(gateway.sendGiftWrap as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('relay down'))
+    const waker = { wake: vi.fn(async () => {}) }
+    const transport = new NostrPaymentTransport(gateway, decodeWithProofs, undefined, Date.now, waker)
+    const result = await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })
+    expect(result.success).toBe(false)
+    expect(waker.wake).not.toHaveBeenCalled()
+  })
+
+  it('does not announce a token that is not in sats as if it were', async () => {
+    const waker = { wake: vi.fn(async () => {}) }
+    const usd = vi.fn().mockResolvedValue({ mint: 'https://mint.test', unit: 'usd', proofs: [{ amount: 500 }] })
+    const transport = new NostrPaymentTransport(makeGateway(relays), usd, undefined, Date.now, waker)
+    expect((await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })).success).toBe(true)
+    expect(waker.wake).not.toHaveBeenCalled()
+  })
+
+  it('does not wake anyone when the amount is not known (the raw token went out)', async () => {
+    const waker = { wake: vi.fn(async () => {}) }
+    const failing = vi.fn().mockRejectedValue(new Error('cannot decode'))
+    const transport = new NostrPaymentTransport(makeGateway(relays), failing, undefined, Date.now, waker)
+    expect((await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })).success).toBe(true)
+    expect(waker.wake).not.toHaveBeenCalled()
+  })
+
+  it('does not make the sender wait for, or fail on, the wake-up', async () => {
+    let release!: () => void
+    const waker = { wake: vi.fn(() => new Promise<void>((r) => (release = r))) }
+    const transport = new NostrPaymentTransport(makeGateway(relays), decodeWithProofs, undefined, Date.now, waker)
+    expect((await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })).success).toBe(true)
+    release()
+  })
+})
+

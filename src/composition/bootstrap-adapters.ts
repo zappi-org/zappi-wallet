@@ -23,6 +23,8 @@ import {
 import { DEFAULT_RELAYS } from "@/core/constants";
 
 import type { NostrGatewayAdapter } from "@/adapters/nostr/nostr-gateway";
+import { NostrPushWaker } from "@/adapters/nostr/nostr-push-waker";
+import { readKkachiConfig } from "@/adapters/runtime/web-push.adapter";
 import type { FriendCardRepository } from "@/core/ports/driven/friend-card.repository.port";
 
 /** Relays to look on when finding what another wallet's recovery phrase left behind. */
@@ -34,15 +36,29 @@ export const discoveryRelays = (): string[] => [
 export function assembleEdgeAdapters(deps: {
   nostrGateway: NostrGatewayAdapter;
   friendCards: FriendCardRepository;
+  /** My Nostr secret key (hex): it seals the text of a wake-up. */
+  nostrPrivateKeyHex: string;
 }) {
-  const { nostrGateway, friendCards } = deps;
+  const { nostrGateway, friendCards, nostrPrivateKeyHex } = deps;
 
   const lnurlAdapter = new DirectLnurlAdapter();
   const nip05Adapter = new Nip05ResolverAdapter();
+  // Waking a friend's device needs the server's key and the relays it listens on; without them nobody is woken.
+  const kkachi = readKkachiConfig();
+  const pushWaker = kkachi?.serverPubkey && kkachi.triggerRelays
+    ? new NostrPushWaker(nostrGateway, friendCards, {
+        senderSecretHex: nostrPrivateKeyHex,
+        serverPubkey: kkachi.serverPubkey,
+        serverRelays: kkachi.triggerRelays,
+        myRelays: () => useAppStore.getState().settings.relays ?? [],
+      })
+    : undefined;
   const outgoingTransport = new NostrPaymentTransport(
     nostrGateway,
     decodeTokenForPaymentPayload,
     friendCards,
+    Date.now,
+    pushWaker,
   );
   const externalMnemonicRecovery = createExternalMnemonicRecovery();
   const externalMnemonicMintDiscovery =

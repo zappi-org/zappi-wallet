@@ -315,7 +315,8 @@ describe('wipeAccountData', () => {
 
     try {
       const wipe = wipeAccountData(deps)
-      await vi.advanceTimersByTimeAsync(5_000)
+      // The delete gives up after 5s; the fake timers also stall the push store wipe that follows, which gives up after 2s.
+      await vi.advanceTimersByTimeAsync(5_000 + 2_000)
       await wipe
 
       expect(warnSpy).toHaveBeenCalledWith(
@@ -360,6 +361,30 @@ describe('wipeAccountData', () => {
     }
   })
 
+  it('wipes the notify key and friend names kept for the service worker, and does not wait on a database that never answers', async () => {
+    const { PushContentStore } = await import('@/adapters/runtime/push-content-store')
+    const clear = vi.spyOn(PushContentStore.prototype, 'clear').mockResolvedValue(undefined)
+    makeDb()
+    await wipeAccountData(makeDeps())
+    expect(clear).toHaveBeenCalledTimes(1)
+
+    vi.useFakeTimers()
+    clear.mockImplementation(() => new Promise<void>(() => {}))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      makeDb()
+      const deps = makeDeps()
+      const wipe = wipeAccountData(deps)
+      await vi.advanceTimersByTimeAsync(2_000)
+      await wipe
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('push content wipe failed'), expect.any(Error))
+      expect(deps.security.deleteWallet).toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+      clear.mockRestore()
+    }
+  })
+
   it('localStorage policy: delete account data, keep device defenses/preferences', async () => {
     makeDb()
     // To be deleted
@@ -370,6 +395,8 @@ describe('wipeAccountData', () => {
     localStorage.setItem('zappi-mint-backup-sent', '["https://m.example"]')
     localStorage.setItem('zappi-nutzap-info-retired', '1')
     localStorage.setItem('zappi-inbox-epoch', '3')
+    localStorage.setItem('zappi-notify-key', 'a'.repeat(64))
+    localStorage.setItem('zappi-push-target', '{"identity":"i","target":"t"}')
     localStorage.setItem('zappi-myaddress-cache:deadbeef', '{"address":"old@zappi.link"}')
     localStorage.setItem('zappi-myaddress-cache:beefdead', '{"address":"other@zappi.link"}')
     // To be kept
@@ -388,6 +415,8 @@ describe('wipeAccountData', () => {
     expect(localStorage.getItem('zappi-mint-backup-sent')).toBeNull()
     expect(localStorage.getItem('zappi-nutzap-info-retired')).toBeNull()
     expect(localStorage.getItem('zappi-inbox-epoch')).toBeNull()
+    expect(localStorage.getItem('zappi-notify-key')).toBeNull()
+    expect(localStorage.getItem('zappi-push-target')).toBeNull()
     expect(localStorage.getItem('zappi-myaddress-cache:deadbeef')).toBeNull()
     expect(localStorage.getItem('zappi-myaddress-cache:beefdead')).toBeNull()
     expect(localStorage.getItem('zappi-swapout-intro-seen')).toBeNull()

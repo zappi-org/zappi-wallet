@@ -8,6 +8,7 @@
 import type { ContactCard } from '@/core/domain/contact-card'
 import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
+import type { PushWaker } from '@/core/ports/driven/push-waker.port'
 import { normalizePubkey, extractRelaysFromNprofile } from './internal/nostr-crypto'
 import type {
   OutgoingPaymentTransport,
@@ -34,6 +35,8 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
     /** Cards friends gave me: the relays in one are where that friend wants to be reached. */
     private readonly friendCards?: Pick<FriendCardRepository, 'get'>,
     private readonly now: () => number = Date.now,
+    /** Wakes the friend's device once the token is out. Absent: nobody is woken. */
+    private readonly waker?: PushWaker,
   ) {}
 
   async send(params: OutgoingPaymentParams): Promise<OutgoingPaymentResult> {
@@ -54,7 +57,7 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
           return { success: false, error: 'No relays available' }
         }
       }
-      const content = await buildContent(token, this.decodeToken, memo, requestId)
+      const { content, sats } = await buildContent(token, this.decodeToken, memo, requestId)
 
       // A friend's card can name a key to write to instead of their npub.
       const to = (await this.liveCard(address.hex))?.inboxPub ?? address.hex
@@ -63,6 +66,9 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
         content,
         relays,
       })
+
+      // Not awaited: the payment is done, and the friend hearing of it quickly is not worth making the sender wait.
+      if (sats !== undefined) void this.waker?.wake({ recipientPubkey: address.hex, amountSats: sats })
 
       return { success: true }
     } catch (error) {
@@ -116,9 +122,11 @@ async function buildContent(
   decodeToken: PaymentTokenDecoder,
   memo?: string,
   requestId?: string,
-): Promise<string> {
+): Promise<{ content: string; sats?: number }> {
   try {
     const decoded = await decodeToken(token)
+    // The friend's device says "sats", so only a token that is in sats can be announced.
+    const sats = (decoded.unit || 'sat') === 'sat' ? decoded.proofs.reduce((sum, p) => sum + p.amount, 0) : undefined
 
     const payload = buildPaymentPayload({
       mint: decoded.mint,
@@ -127,13 +135,13 @@ async function buildContent(
       id: requestId,
       memo: memo || decoded.memo,
     })
-    return serializePaymentPayload(payload)
+    return { content: serializePaymentPayload(payload), sats }
   } catch (err) {
     console.warn(
       '[NostrPaymentTransport] Failed to build NUT-18 payload, sending raw token:',
       err,
     )
-    return token
+    return { content: token }
   }
 }
 

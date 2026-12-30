@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getPublicKey } from 'nostr-tools'
+import { getPublicKey, nip19 } from 'nostr-tools'
 import {
   INCOMING_TAG,
   PUSH_KIND_NIP_1059,
@@ -15,6 +15,7 @@ import {
   type PushSdk,
 } from '@/adapters/runtime/web-push.adapter'
 import type { PushMaterial } from 'kkachi/protocol'
+import { PushTargetCache } from '@/adapters/runtime/push-target-cache'
 
 const CONFIG: KkachiConfig = {
   serverUrl: 'http://localhost:8787',
@@ -36,6 +37,8 @@ type Spec = {
   /** Sync-time persisted intent (or null = production defaults). */
   intent?: PushDevOptions | null
   ok?: boolean
+  /** When set, the adapter keeps a sealed push target here. */
+  cache?: PushTargetCache
   sub: number
   pm?: number
   unsub?: number
@@ -59,6 +62,7 @@ function harness(c: Spec) {
     subscribe: c.sdk?.reject ? vi.fn().mockRejectedValue(new TypeError('Load failed')) : vi.fn().mockResolvedValue(new Response('{}', { status: c.sdk?.status ?? 200 })),
     unsubscribe: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
     parsePushMaterial: vi.fn(async (value: unknown) => (c.sdk?.bad ? null : (value as PushMaterial))),
+    sealPushTarget: vi.fn(async () => 'sealed'),
     getSubscription: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
     putWatch: vi.fn().mockResolvedValue(new Response('{}', { status: 201 })),
     putWatchOnlySubscription: vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
@@ -69,7 +73,7 @@ function harness(c: Spec) {
   const storeLabel = vi.fn().mockResolvedValue(undefined)
   const persistIntent = vi.fn().mockResolvedValue(undefined)
   const readIntent = vi.fn().mockResolvedValue(c.intent === undefined ? null : c.intent)
-  const adapter = new WebPushAdapter({ config: c.config === undefined ? CONFIG : c.config, identitySecretKey: IDENTITY, browser, sdk, labelToken, storeLabel, persistIntent, readIntent })
+  const adapter = new WebPushAdapter({ config: c.config === undefined ? CONFIG : c.config, identitySecretKey: IDENTITY, browser, sdk, labelToken, storeLabel, persistIntent, readIntent, pushTargetCache: c.cache })
   return { adapter, sdk, browser, pushManager, unsubscribe, storeLabel, persistIntent, readIntent }
 }
 
@@ -98,6 +102,53 @@ describe('web-push helpers', () => {
     expect(readKkachiConfig({ VITE_KKACHI_SERVER_URL: 'https://x' })).toBeNull()
     expect(readKkachiConfig({ VITE_KKACHI_SERVER_URL: 'https://x', VITE_KKACHI_VAPID_PUBLIC_KEY: 'k', VITE_KKACHI_DEV_TOOLS: '1' })).toEqual({ serverUrl: 'https://x', vapidPublicKey: 'k', devTools: true })
     expect(readKkachiConfig({ VITE_KKACHI_SERVER_URL: 'https://x', VITE_KKACHI_VAPID_PUBLIC_KEY: 'k' })?.devTools).toBe(false)
+  })
+
+  describe('the server identity', () => {
+    const base = { VITE_KKACHI_SERVER_URL: 'https://x', VITE_KKACHI_VAPID_PUBLIC_KEY: 'k' }
+    const KEY = 'ab'.repeat(32)
+    const nprofile = (relays: string[], pubkey = KEY) => nip19.nprofileEncode({ pubkey, relays })
+
+    it('takes the key and the relays from an nprofile', () => {
+      const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: nprofile(['wss://a.example', 'wss://b.example']) })
+      expect(c?.serverPubkey).toBe(KEY)
+      expect(c?.triggerRelays).toEqual(['wss://a.example', 'wss://b.example'])
+    })
+
+    it('keeps only public wss relays, and at most five', () => {
+      const c = readKkachiConfig({
+        ...base,
+        VITE_KKACHI_SERVER_NPROFILE: nprofile(['ws://insecure.example', 'wss://localhost', 'wss://127.0.0.1', 'https://a.example', ...Array.from({ length: 8 }, (_, i) => `wss://r${i}.example`)]),
+      })
+      expect(c?.triggerRelays).toEqual(['wss://r0.example', 'wss://r1.example', 'wss://r2.example', 'wss://r3.example', 'wss://r4.example'])
+    })
+
+    it('has a key but no relays to wake friends through when only a plain key is given', () => {
+      const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_PUBKEY: KEY.toUpperCase() })
+      expect(c?.serverPubkey).toBe(KEY)
+      expect(c?.triggerRelays).toBeUndefined()
+    })
+
+    it('has a key but no relays when the nprofile names none', () => {
+      const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: nprofile([]) })
+      expect(c?.serverPubkey).toBe(KEY)
+      expect(c?.triggerRelays).toBeUndefined()
+    })
+
+    it('ignores an nprofile that is broken or is another kind of address, and uses the plain key', () => {
+      const other = '9'.repeat(64)
+      for (const bad of ['nprofile1garbage', nip19.npubEncode(other), 'wss://a.example']) {
+        const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: bad, VITE_KKACHI_SERVER_PUBKEY: KEY })
+        expect(c?.serverPubkey).toBe(KEY)
+        expect(c?.triggerRelays).toBeUndefined()
+      }
+      expect(readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: 'nprofile1garbage' })?.serverPubkey).toBeUndefined()
+    })
+
+    it('prefers the nprofile to the plain key when both are given', () => {
+      const c = readKkachiConfig({ ...base, VITE_KKACHI_SERVER_NPROFILE: nprofile(['wss://a.example']), VITE_KKACHI_SERVER_PUBKEY: '9'.repeat(64) })
+      expect(c?.serverPubkey).toBe(KEY)
+    })
   })
 
   it('decodes base64url VAPID keys', () => {
@@ -183,5 +234,178 @@ describe('WebPushAdapter enableDetailed()', () => {
     const h = harness({ name: 'x', browser: { request: 'denied' }, sub: 0 })
     await h.adapter.enableDetailed()
     expect(h.sdk.unsubscribe).not.toHaveBeenCalled()
+  })
+})
+
+describe('WebPushAdapter push target', () => {
+  const SERVER_KEY = 'ab'.repeat(32)
+  const WITH_KEY: KkachiConfig = { ...CONFIG, serverPubkey: SERVER_KEY }
+  const memory = () => {
+    const data = new Map<string, string>()
+    return new PushTargetCache({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) })
+  }
+  const make = (over: Partial<Spec> = {}) => {
+    const cache = over.cache ?? memory()
+    const h = harness({ name: 'x', config: WITH_KEY, cache, browser: { existing: true }, sub: 0, ...over })
+    // Like the real sealer, the result depends on the key and the subscription it is given.
+    ;(h.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockImplementation(async (key: string, push: PushMaterial) => sealedFor(key, push.endpoint))
+    return { cache, h }
+  }
+  const sealedFor = (key: string, endpoint: string) => `sealed:${key.slice(0, 2)}:${endpoint}`
+  const CHANGED = {
+    pushManager: {
+      getSubscription: async () => ({
+        toJSON: () => ({ ...MATERIAL, endpoint: 'https://push.example/other' }),
+        unsubscribe: vi.fn(),
+        options: { applicationServerKey: urlBase64ToUint8Array(CONFIG.vapidPublicKey) },
+      }),
+    },
+  }
+
+  it('seals the subscription to the server key when push is enabled', async () => {
+    const { cache, h } = make()
+    await expect(h.adapter.enable()).resolves.toBe(true)
+    expect(h.sdk.sealPushTarget).toHaveBeenCalledWith(SERVER_KEY, MATERIAL)
+    expect(cache.get()).toBe(sealedFor(SERVER_KEY, MATERIAL.endpoint))
+  })
+
+  it('keeps the same sealed string while the subscription is the same', async () => {
+    const { cache, h } = make()
+    ;(h.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockImplementation(async () => `s${Math.random()}`)
+    await h.adapter.enable()
+    const first = cache.get()
+    await h.adapter.sync()
+    await h.adapter.sync()
+    expect(cache.get()).toBe(first)
+    expect(h.sdk.sealPushTarget).toHaveBeenCalledTimes(1)
+  })
+
+  it('seals again when the browser subscription changed', async () => {
+    const { cache, h } = make()
+    await h.adapter.enable()
+    const before = cache.get()
+    ;(h.browser.getRegistration as ReturnType<typeof vi.fn>).mockResolvedValue(CHANGED)
+    ;(h.sdk.parsePushMaterial as ReturnType<typeof vi.fn>).mockImplementation(async (v: unknown) => v as PushMaterial)
+    await h.adapter.sync()
+    expect(h.sdk.sealPushTarget).toHaveBeenCalledTimes(2)
+    expect(cache.get()).toBe(sealedFor(SERVER_KEY, 'https://push.example/other'))
+    expect(cache.get()).not.toBe(before)
+  })
+
+  it('keeps the held target through a one-off lookup failure, so friends are not sent two cards', async () => {
+    const { cache, h } = make()
+    await h.adapter.enable()
+    const held = cache.get()
+    const parse = h.sdk.parsePushMaterial as ReturnType<typeof vi.fn>
+    parse.mockResolvedValueOnce(MATERIAL).mockRejectedValueOnce(new Error('lookup'))
+    await h.adapter.sync()
+    expect(cache.get()).toBe(held)
+  })
+
+  it('drops the held target when a new subscription cannot be sealed', async () => {
+    const { cache, h } = make()
+    await h.adapter.enable()
+    ;(h.browser.getRegistration as ReturnType<typeof vi.fn>).mockResolvedValue(CHANGED)
+    ;(h.sdk.parsePushMaterial as ReturnType<typeof vi.fn>).mockImplementation(async (v: unknown) => v as PushMaterial)
+    ;(h.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'))
+    await h.adapter.sync()
+    expect(cache.get()).toBeUndefined() // the held one is for the old subscription
+  })
+
+  it('makes a new target when the server key changed, and drops it when the key is gone', async () => {
+    const first = make()
+    await first.h.adapter.enable()
+    expect(first.cache.get()).toBe(sealedFor(SERVER_KEY, MATERIAL.endpoint))
+
+    const rotated = make({ cache: first.cache, config: { ...CONFIG, serverPubkey: 'cd'.repeat(32) } })
+    await rotated.h.adapter.sync()
+    expect(first.cache.get()).toBe(sealedFor('cd'.repeat(32), MATERIAL.endpoint)) // the old one would not open on the new server
+
+    const removed = make({ cache: first.cache, config: CONFIG }) // a build without the key
+    await removed.h.adapter.sync()
+    expect(first.cache.get()).toBeUndefined()
+  })
+
+  it('a different wallet on the same subscription does not reuse the target', async () => {
+    const { cache, h } = make()
+    await h.adapter.enable()
+    const other = harness({ name: 'x', config: WITH_KEY, cache, browser: { existing: true }, sub: 0 })
+    ;(other.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockResolvedValue('for-the-other-wallet')
+    // harness fixes the identity key; build the second adapter with another one
+    const adapter = new WebPushAdapter({
+      config: WITH_KEY, identitySecretKey: new Uint8Array(32).fill(7), browser: other.browser, sdk: other.sdk, pushTargetCache: cache,
+      labelToken: async () => 't', storeLabel: async () => undefined, persistIntent: async () => undefined, readIntent: async () => null,
+    })
+    await adapter.sync()
+    expect(cache.get()).toBe('for-the-other-wallet')
+  })
+
+  it('makes none on sync when the server refused the registration', async () => {
+    const { cache, h } = make({ sdk: { status: 401 } })
+    await h.adapter.sync()
+    expect(h.sdk.sealPushTarget).not.toHaveBeenCalled()
+    expect(cache.get()).toBeUndefined()
+  })
+
+  it('drops it even when push is not configured here, and when disable is called', async () => {
+    const cache = memory()
+    cache.set('i', 'old-target')
+    const unconfigured = make({ cache, config: null })
+    await unconfigured.h.adapter.disable()
+    expect(cache.get()).toBeUndefined()
+
+    cache.set('i', 'old-target')
+    await unconfigured.h.adapter.sync()
+    expect(cache.get()).toBeUndefined()
+  })
+
+  it('a seal that finishes after push was turned off does not bring the target back', async () => {
+    const { cache, h } = make()
+    let release: (target: string) => void = () => {}
+    ;(h.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise<string>((resolve) => { release = resolve }))
+    const enabling = h.adapter.enable()
+    await vi.waitFor(() => expect(h.sdk.sealPushTarget).toHaveBeenCalled())
+    await h.adapter.disable()
+    release('late-target')
+    await enabling
+    expect(cache.get()).toBeUndefined()
+  })
+
+  it('makes none without the server key, and none when sealing fails', async () => {
+    const noKey = make({ config: CONFIG })
+    await noKey.h.adapter.enable()
+    expect(noKey.h.sdk.sealPushTarget).not.toHaveBeenCalled()
+    expect(noKey.cache.get()).toBeUndefined()
+
+    const failing = make()
+    ;(failing.h.sdk.sealPushTarget as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'))
+    await expect(failing.h.adapter.enable()).resolves.toBe(true) // push itself still works
+    expect(failing.cache.get()).toBeUndefined()
+  })
+
+  it('drops it when push is turned off, or the permission is taken back', async () => {
+    const off = make()
+    await off.h.adapter.enable()
+    await off.h.adapter.disable()
+    expect(off.cache.get()).toBeUndefined()
+
+    const revoked = make()
+    await revoked.h.adapter.enable()
+    ;(revoked.h.browser as { permission: () => PushPermission }).permission = () => 'denied'
+    await revoked.h.adapter.sync()
+    expect(revoked.cache.get()).toBeUndefined()
+  })
+
+  it('does not make one when the server refused the registration', async () => {
+    const { cache, h } = make({ sdk: { status: 401 } })
+    await expect(h.adapter.enable()).resolves.toBe(false)
+    expect(cache.get()).toBeUndefined()
+  })
+
+  it('reads the server key from env, only as 64 hex', () => {
+    const env = { VITE_KKACHI_SERVER_URL: 'https://x', VITE_KKACHI_VAPID_PUBLIC_KEY: 'k' }
+    expect(readKkachiConfig({ ...env, VITE_KKACHI_SERVER_PUBKEY: SERVER_KEY.toUpperCase() })?.serverPubkey).toBe(SERVER_KEY)
+    expect(readKkachiConfig({ ...env, VITE_KKACHI_SERVER_PUBKEY: 'abc' })?.serverPubkey).toBeUndefined()
+    expect(readKkachiConfig(env)?.serverPubkey).toBeUndefined()
   })
 })

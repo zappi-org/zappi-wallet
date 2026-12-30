@@ -1,7 +1,8 @@
 /**
  * CardRefresher — keeps my friends' copy of my contact card current. The card holds my mints and
  * relays; when either changes, each friend gets the new card (see SettingsSync for when).
- * Reordering relays, an address the card leaves out, or any other setting sends nothing.
+ * Reordering relays, an address the card leaves out, or any other setting sends nothing. A new
+ * push target (push turned on, or the browser subscription replaced) is a change; so is turning it off.
  */
 
 import { buildContactCard } from '@/core/domain/contact-card'
@@ -14,12 +15,26 @@ interface CardSource {
   mints: string[]
   relays: string[]
   inboxPub?: string
+  /** The key friends seal notification text to; a change of it is a change of the card. */
+  notifyPub?: string
+  /** My sealed push target; a change of it is a change of the card. */
+  pushTarget?: string
 }
 
-/** The mint order may signal a preference, so it counts; the relay order does not. A new receive key is a change friends must be told. */
+/**
+ * The mint order may signal a preference, so it counts; the relay order does not. A new receive key is a
+ * change friends must be told. A push target is added only when the card carries one, so a fingerprint kept
+ * from before push targets still matches and an upgrade alone sends nothing.
+ */
 const fingerprint = (source: CardSource): string => {
-  const card = buildContactCard({ mints: source.mints ?? [], relays: source.relays ?? [], inboxPub: source.inboxPub }, 0)
-  return JSON.stringify([card.mints, [...card.relays].sort(), card.inboxPub ?? null])
+  const card = buildContactCard(
+    { mints: source.mints ?? [], relays: source.relays ?? [], inboxPub: source.inboxPub, notifyPub: source.notifyPub, pushTarget: source.pushTarget },
+    Date.now(),
+  )
+  const parts: unknown[] = [card.mints, [...card.relays].sort(), card.inboxPub ?? null]
+  if (card.notifyPub) parts.push(card.notifyPub)
+  if (card.pushTarget) parts.push(card.pushTarget)
+  return JSON.stringify(parts)
 }
 
 export class CardRefresher extends SettingsSync {

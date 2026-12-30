@@ -5,10 +5,10 @@
  * 바깥에서는 이 함수들의 시그니처만 알고 nostr-tools 존재를 모름.
  */
 
-import { finalizeEvent, verifyEvent, getPublicKey } from 'nostr-tools'
+import { finalizeEvent, verifyEvent, getPublicKey, generateSecretKey } from 'nostr-tools'
 import { nip19, nip59 } from 'nostr-tools'
 import * as nip44 from 'nostr-tools/nip44'
-import { hexToBytes } from '@noble/hashes/utils.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import type { NostrEvent, UnsignedNostrEvent } from '@/core/domain/nostr'
 
 // ─── Event signing / verification ───
@@ -33,6 +33,11 @@ export function verifyEventSignature(event: NostrEvent): boolean {
 export function derivePublicKey(privateKeyHex: string): string {
   const privateKey = hexToBytes(privateKeyHex)
   return getPublicKey(privateKey)
+}
+
+/** A new random private key, as hex. */
+export function generatePrivateKeyHex(): string {
+  return bytesToHex(generateSecretKey())
 }
 
 // ─── NIP-19 encoding/decoding ───

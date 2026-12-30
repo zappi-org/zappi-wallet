@@ -30,6 +30,17 @@ export interface ContactCard {
   relays: string[]
   /** Pseudonymous receive key (64 hex) friends send to instead of my npub. */
   inboxPub?: string
+  /**
+   * Public key (64 hex) a friend seals push text to, so a notification can name who paid and how much.
+   * A hint like `pushTarget`: a malformed one is dropped from the card rather than failing it.
+   */
+  notifyPub?: string
+  /**
+   * My push subscription sealed to the notification server (base64, 1,084 bytes): a friend carries it
+   * so the server can wake my device, and cannot read it. Push is a hint, so a malformed one is
+   * dropped from the card rather than failing it.
+   */
+  pushTarget?: string
 }
 
 /** A friend's card as held on this device. */
@@ -43,25 +54,34 @@ export interface StoredFriendCard {
 export type CardError = 'too-large' | 'malformed' | 'newer-version' | 'expired' | 'invalid-field'
 
 const HEX64 = /^[0-9a-f]{64}$/
+/** 1,084 bytes as standard base64 with padding; the last data character carries 2 bits, so only A, Q, g, w. */
+const PUSH_TARGET = /^[A-Za-z0-9+/]{1445}[AQgw]==$/
 
 /**
  * My card from the mints and relays I use. Anything a friend's reader would reject (an http
  * mint, a ws relay) is left out rather than sent, and the lists are cut to the limits.
 
- * `inboxPub` is offered only when given, and only if it is a key (64 hex).
+ * `inboxPub` and `notifyPub` are offered only when given, and only if they are keys (64 hex).
  */
 export function buildContactCard(
-  source: { mints: string[]; relays: string[]; inboxPub?: string },
+  source: { mints: string[]; relays: string[]; inboxPub?: string; notifyPub?: string; pushTarget?: string },
   now: number,
 ): ContactCard {
-  return {
+  const card: ContactCard = {
     version: CARD_VERSION,
     seq: now,
     expiresAt: now + CARD_TTL_MS,
     mints: readLenient(source.mints, readMint, mintUrlKey).slice(0, CARD_LIMITS.mints),
     relays: readLenient(source.relays, readRelay, (r) => r.toLowerCase()).slice(0, CARD_LIMITS.relays),
     ...(source.inboxPub && HEX64.test(source.inboxPub) ? { inboxPub: source.inboxPub } : {}),
+    ...(source.notifyPub && HEX64.test(source.notifyPub) ? { notifyPub: source.notifyPub } : {}),
   }
+  if (source.pushTarget !== undefined && PUSH_TARGET.test(source.pushTarget)) {
+    // A friend rejects a card over the limit whole, so the push hint is the first thing to give up.
+    const withPush = { ...card, pushTarget: source.pushTarget }
+    if (serializeContactCard(withPush).length <= CARD_LIMITS.content) return withPush
+  }
+  return card
 }
 
 export function serializeContactCard(card: ContactCard): string {
@@ -110,6 +130,8 @@ export function parseContactCard(content: string, now: number): Result<ContactCa
     ...(preferredMint ? { preferredMint } : {}),
     relays,
     ...(inboxPub ? { inboxPub } : {}),
+    ...(typeof raw.notifyPub === 'string' && HEX64.test(raw.notifyPub) ? { notifyPub: raw.notifyPub } : {}),
+    ...(typeof raw.pushTarget === 'string' && PUSH_TARGET.test(raw.pushTarget) ? { pushTarget: raw.pushTarget } : {}),
   })
 }
 

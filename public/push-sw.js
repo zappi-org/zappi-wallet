@@ -15,6 +15,12 @@
  * use this to observe exactly what the server forwards (obfuscated token or
  * plaintext label). Legacy payloads without a message keep the neutral hint.
  *
+ * Push payload v3: `{ v: 3, c: <sealed text> }`. `push-content.js` (loaded before this file, built
+ * from src/sw/push-content.ts) opens it with the notify key and the friends' names kept in the same
+ * database, and gives the title "name · N sats" for a friend. Anything it cannot open or vouch for
+ * (no key, not a friend, a replay, no IndexedDB, too slow) shows its fixed line instead: every push
+ * must show a notification.
+ *
  * - `push`: hint -> OS notification. The app replaces it with the decrypted
  *   summary using the same `tag` once unlocked.
  * - `notificationclick`: focus an open client or open a new one at `/`.
@@ -72,6 +78,27 @@ async function pushMessageToken(data) {
   }
 }
 
+const PUSH_CONTENT_TIMEOUT_MS = 1500
+
+/** v3 payload -> sealed text; anything else is not one. */
+async function pushSealedText(data) {
+  if (!data) return undefined
+  try {
+    const parsed = JSON.parse(await data.text())
+    return parsed && parsed.v === 3 && typeof parsed.c === 'string' ? parsed.c : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function withTimeout(promise, ms) {
+  let timer
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), ms)
+  })
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer))
+}
+
 self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
@@ -91,6 +118,22 @@ self.addEventListener('push', (event) => {
       // Chain-watch labels carry their own tag so they never replace an
       // incoming-payment notification (and vice versa).
       let tag = 'zappi-incoming'
+      const sealed = await pushSealedText(event.data)
+      if (sealed !== undefined) {
+        const content = self.ZappiPushContent
+        let shown = null
+        if (content) {
+          try {
+            shown = await withTimeout(content.readPush(sealed, language), PUSH_CONTENT_TIMEOUT_MS)
+          } catch {
+            shown = null
+          }
+          // Not readable: the fixed line, under the shared tag so a run of them shows as one.
+          title = shown ? shown.title : content.genericTitle(language)
+          if (shown) tag = shown.tag
+        }
+      }
+
       const token = await pushMessageToken(event.data)
       if (token) {
         const record = await pushLabelRecord(token)

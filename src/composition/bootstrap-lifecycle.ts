@@ -34,6 +34,9 @@ import { useAppStore } from "@/store";
 
 import type { AccountBackupScheduler } from "./account-backup.scheduler";
 import type { SettingsSync } from "./settings-sync";
+
+/** What the lifecycle needs of anything that keeps something in step with the settings. */
+type SettingsSyncLike = Pick<SettingsSync, "start" | "stop">;
 import type { RelationUseCase } from "@/core/ports/driving/relation.usecase";
 import type { FriendPaymentRequestUseCase } from "@/core/ports/driving/friend-payment-request.usecase";
 import type { EventBus } from "@/core/events/event-bus";
@@ -72,7 +75,7 @@ export function createLifecycle(deps: {
   getAccountBackupScheduler?: () => AccountBackupScheduler | null;
   getRelation?: () => RelationUseCase;
   /** Keep a copy of part of the settings current elsewhere (friends' cards, the mint backup). */
-  getSettingsSyncs?: () => SettingsSync[];
+  getSettingsSyncs?: () => SettingsSyncLike[];
   getFriendPaymentRequests?: () => FriendPaymentRequestUseCase;
 }) {
   const {

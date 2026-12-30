@@ -25,11 +25,15 @@ import { createLifecycle } from "./bootstrap-lifecycle";
 import { assembleIncomingPipeline } from "./bootstrap-incoming";
 import { createRelation } from "./relation";
 import { CardRefresher } from "./card-refresher";
+import { PushContentSync } from "./push-content-sync";
+import { PushContentStore } from "@/adapters/runtime/push-content-store";
+import { PushTargetCache } from "@/adapters/runtime/push-target-cache";
 import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
 import { NostrMintBackupStore } from "@/adapters/nostr/nostr-mint-backup-store.adapter";
 import { MintBackupRefresher } from "./mint-backup-refresher";
 import { createInboxKeys, rotateOnFriendEnded } from "./inbox-keys";
 import { LocalInboxEpochStore } from "@/adapters/storage/inbox-epoch.store.adapter";
+import { LocalNotifyKeyStore } from "@/adapters/storage/notify-key.store.adapter";
 import { createFriendPaymentRequests } from "./friend-payment-request";
 import { FriendPaymentRequestSender } from "@/core/services/friend-payment-request-sender.service";
 import { useAppStore } from "@/store";
@@ -205,7 +209,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     outgoingTransport,
     externalMnemonicRecovery,
     externalMnemonicMintDiscovery,
-  } = assembleEdgeAdapters({ nostrGateway, friendCards });
+  } = assembleEdgeAdapters({ nostrGateway, friendCards, nostrPrivateKeyHex: deps.nostrPrivateKeyHex });
 
   // 5. TransferLifecycleService + gift-wrap settlement bridge
   const {
@@ -299,27 +303,41 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
 
   // The key friends write to: made from the seed and a number kept on the device and in the account backup.
   const inboxEpoch = new LocalInboxEpochStore();
-  const inboxKeys = createInboxKeys({ getSeed: () => deps.bip39Seed, epoch: inboxEpoch });
+  const inboxKeys = createInboxKeys({ getSeed: () => deps.bip39Seed, epoch: inboxEpoch, notifyKey: new LocalNotifyKeyStore() });
 
   // The friend relations, before the incoming pipeline: its router sends friend messages to them.
+  // The sealed push target is made by the push adapter and carried on my card.
+  const pushTargetCache = new PushTargetCache();
+  const cardSource = () => ({
+    ...useAppStore.getState().settings,
+    pushTarget: pushTargetCache.get(),
+  });
+  // Friends seal push text to my notify key only when I chose to see it: the card names it only then.
+  const notifyPub = () => {
+    const { pushNotificationsEnabled, pushShowContent } = useAppStore.getState().settings;
+    return pushNotificationsEnabled && pushShowContent ? inboxKeys.notifyCurrent().publicKeyHex : undefined;
+  };
   const { relation, messenger: relationMessenger } = createRelation({
     friendCards,
     nostrGateway,
     eventBus,
-    getSettings: () => useAppStore.getState().settings,
+    getSettings: cardSource,
     getInboxPub: () => inboxKeys.expose()?.publicKeyHex,
+    getNotifyPub: notifyPub,
   });
 
   const cardRefresher = new CardRefresher(
     relation,
-    () => ({ ...useAppStore.getState().settings, inboxPub: inboxKeys.current()?.publicKeyHex }),
+    () => ({ ...cardSource(), inboxPub: inboxKeys.current()?.publicKeyHex, notifyPub: notifyPub() }),
     (onChange) => {
       // A friend ending replaces my receive key, which the card names, so the friends that remain are told.
       const offSettings = useAppStore.subscribe((s) => s.settings, onChange);
       const offFriend = eventBus.on("relation:friend-ended", onChange);
+      const offPush = pushTargetCache.subscribe(onChange);
       return () => {
         offSettings();
         offFriend();
+        offPush();
       };
     },
     new SentFingerprintStore(CARD_SENT_KEY),
@@ -330,7 +348,27 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     (onChange) => useAppStore.subscribe((s) => s.settings.mints, onChange),
     new SentFingerprintStore(MINT_BACKUP_SENT_KEY),
   );
-  const settingsSyncs = [cardRefresher, mintBackupRefresher];
+  // What the service worker needs to show a push's text, kept current while content is on and cleared when it is off.
+  const pushContentSync = new PushContentSync({
+    settings: () => useAppStore.getState().settings,
+    keys: inboxKeys,
+    relation,
+    contacts: contact,
+    store: new PushContentStore(),
+    listen: (onChange) => {
+      const offSettings = useAppStore.subscribe((s) => s.settings, onChange);
+      const offs = [
+        eventBus.on("contacts:changed", onChange),
+        eventBus.on("relations:changed", onChange),
+        eventBus.on("relation:friend-ended", onChange),
+      ];
+      return () => {
+        offSettings();
+        for (const off of offs) off();
+      };
+    },
+  });
+  const settingsSyncs = [cardRefresher, mintBackupRefresher, pushContentSync];
 
   const friendPaymentRequest = createFriendPaymentRequests({ tokenCodec, eventBus });
 
@@ -396,6 +434,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     pushNotifications,
     pushDevTools,
   } = assembleFacadeServices({
+    pushTargetCache,
     killSwitches,
     eventBus,
     cashuBackend,

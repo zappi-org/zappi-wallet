@@ -133,3 +133,84 @@ describe('buildContactCard', () => {
     expect(parseContactCard(serializeContactCard(built), NOW).ok).toBe(true)
   })
 })
+
+describe('push target on the card', () => {
+  // 1,084 bytes as base64: 1,446 characters and "=="
+  const TARGET = 'A'.repeat(1446) + '=='
+  const source = { mints: ['https://mint.example'], relays: ['wss://relay.example'] }
+
+  it('puts a well-formed target on my card and leaves it off otherwise', () => {
+    expect(buildContactCard({ ...source, pushTarget: TARGET }, NOW).pushTarget).toBe(TARGET)
+    expect(buildContactCard(source, NOW)).not.toHaveProperty('pushTarget')
+    // the last one has a stray bit set in the final data character: not what any sealer writes
+    for (const bad of ['', 'abc', TARGET + 'A', 'A'.repeat(1448), 'A'.repeat(1445) + '$==', TARGET.replace('==', '=A'), 'A'.repeat(1445) + 'B==']) {
+      expect(buildContactCard({ ...source, pushTarget: bad }, NOW)).not.toHaveProperty('pushTarget')
+    }
+  })
+
+  it('gives up the target before the card would be too large for a friend to read', () => {
+    const room = (n: number) => ({ mints: [`https://mint.example/p${'p'.repeat(n)}`], relays: source.relays })
+    const base = serializeContactCard(buildContactCard(room(0), NOW)).length
+    const extra = serializeContactCard(buildContactCard({ ...room(0), pushTarget: TARGET }, NOW)).length - base
+    // just enough room: the target stays; one character short: it goes and the card still fits
+    const fits = buildContactCard({ ...room(CARD_LIMITS.content - base - extra), pushTarget: TARGET }, NOW)
+    expect(fits.pushTarget).toBe(TARGET)
+    expect(serializeContactCard(fits).length).toBe(CARD_LIMITS.content)
+    const over = buildContactCard({ ...room(CARD_LIMITS.content - base - extra + 1), pushTarget: TARGET }, NOW)
+    expect(over).not.toHaveProperty('pushTarget')
+    expect(serializeContactCard(over).length).toBeLessThanOrEqual(CARD_LIMITS.content)
+  })
+
+  it('reads a friend\'s target, and ignores a malformed one without refusing the card', () => {
+    const ok = parse(card({ pushTarget: TARGET }))
+    expect((ok as { value: ContactCard }).value.pushTarget).toBe(TARGET)
+    for (const bad of ['short', 5, null, TARGET + 'A', ['x']]) {
+      const read = parse(card({ pushTarget: bad }))
+      expect(read.ok).toBe(true)
+      expect((read as { value: ContactCard }).value).not.toHaveProperty('pushTarget')
+    }
+  })
+
+  it('reads a card from an app that does not know the field the same as before', () => {
+    const read = parse(card())
+    expect((read as { value: ContactCard }).value).not.toHaveProperty('pushTarget')
+  })
+
+  it('round trips through serialize and parse', () => {
+    const mine = buildContactCard({ ...source, pushTarget: TARGET }, NOW)
+    const again = parse(serializeContactCard(mine))
+    expect((again as { value: ContactCard }).value).toEqual(mine)
+  })
+})
+
+
+describe('notify key on the card', () => {
+  const KEY = 'ab'.repeat(32)
+  const source = { mints: ['https://mint.example'], relays: ['wss://relay.example'] }
+
+  it('names the key when it is one, and leaves it out otherwise', () => {
+    expect(buildContactCard({ ...source, notifyPub: KEY }, NOW).notifyPub).toBe(KEY)
+    expect(buildContactCard(source, NOW)).not.toHaveProperty('notifyPub')
+    for (const bad of ['', 'xyz', 'AB'.repeat(32), 'ab'.repeat(31), 'ab'.repeat(33)]) {
+      expect(buildContactCard({ ...source, notifyPub: bad }, NOW)).not.toHaveProperty('notifyPub')
+    }
+  })
+
+  it('is read from a friend’s card, and a malformed one is dropped without failing the card', () => {
+    const ok = parse(card({ notifyPub: KEY }))
+    expect((ok as { value: ContactCard }).value.notifyPub).toBe(KEY)
+
+    for (const bad of ['xyz', 7, null, 'AB'.repeat(32)]) {
+      const result = parse(card({ notifyPub: bad, inboxPub: 'c'.repeat(64) }))
+      expect(result.ok).toBe(true)
+      const value = (result as { value: ContactCard }).value
+      expect(value).not.toHaveProperty('notifyPub')
+      expect(value.inboxPub).toBe('c'.repeat(64))
+    }
+  })
+
+  it('does not stop a card from reaching an app that does not know it', () => {
+    const value = (parse(card({ notifyPub: KEY })) as { value: ContactCard }).value
+    expect(JSON.parse(serializeContactCard(value)).notifyPub).toBe(KEY)
+  })
+})

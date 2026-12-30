@@ -16,14 +16,16 @@ export function createRelation(deps: {
   nostrGateway: Pick<NostrGateway, 'sendGiftWrap' | 'queryEvents'>
   eventBus: EventBus
   /** The mints and relays I use now; the card I send is made from them each time. */
-  getSettings: () => { mints: string[]; relays: string[] }
+  getSettings: () => { mints: string[]; relays: string[]; pushTarget?: string }
   /** Public half of the key friends may write to; left out of the card when there is none. */
   getInboxPub?: () => string | undefined
+  /** Public half of the key friends seal push text to; left out of the card when there is none. */
+  getNotifyPub?: () => string | undefined
   friendCards: FriendCardRepository
 }): { relation: RelationUseCase; messenger: NostrRelationMessenger } {
   const { friendCards } = deps
   const messenger = new NostrRelationMessenger(deps.nostrGateway, friendCards, () =>
-    buildContactCard({ ...deps.getSettings(), inboxPub: deps.getInboxPub?.() }, Date.now()),
+    buildContactCard({ ...deps.getSettings(), inboxPub: deps.getInboxPub?.(), notifyPub: deps.getNotifyPub?.() }, Date.now()),
   )
   const relation = new RelationService(new DexieRelationRepository(), messenger, {
     eventBus: deps.eventBus,
