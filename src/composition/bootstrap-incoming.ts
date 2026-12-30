@@ -19,6 +19,7 @@ import { CardRequestHandler } from "@/adapters/nostr/card-request-handler";
 import { FriendPaymentRequestHandler } from "@/adapters/nostr/friend-payment-request-handler";
 import type { FriendPaymentRequestUseCase } from "@/core/ports/driving/friend-payment-request.usecase";
 import type { RelationMessenger } from "@/core/ports/driven/relation-messenger.port";
+import type { IncomingRecipients } from "@/core/ports/driven/incoming-recipients.port";
 import type { RelationUseCase } from "@/core/ports/driving/relation.usecase";
 import type { FriendCardRepository } from "@/core/ports/driven/friend-card.repository.port";
 
@@ -128,12 +129,9 @@ export function assembleIncomingPipeline(deps: {
     createSeenFallback(processedStore),
   );
 
-  const incomingSubscription = createIncomingSubscription({
-    gateway: nostrGateway,
-    route,
-    // Persistent relay set for the all-EOSE check (no connection snapshot)
-    getPersistentRelays: () => useAppStore.getState().settings.relays,
-    getExtraRecipients: () => {
+  // The receive keys, read by the live subscription and by the recovery sync alike.
+  const recipients: IncomingRecipients = {
+    extra: () => {
       const key = inboxKeys.current();
       return [
         ...(key ? [{ pubkey: key.publicKeyHex, secret: key.privateKeyHex }] : []),
@@ -142,6 +140,15 @@ export function assembleIncomingPipeline(deps: {
       ];
     },
     isBlocked: async (pubkey) => (await relation.get(pubkey))?.state === "blocked",
+  };
+
+  const incomingSubscription = createIncomingSubscription({
+    gateway: nostrGateway,
+    route,
+    // Persistent relay set for the all-EOSE check (no connection snapshot)
+    getPersistentRelays: () => useAppStore.getState().settings.relays,
+    getExtraRecipients: recipients.extra,
+    isBlocked: recipients.isBlocked,
   });
 
   const recovery = createRecoveryService(
@@ -151,7 +158,8 @@ export function assembleIncomingPipeline(deps: {
     receiveRequest,
     recoveryStoreAdapter,
     processedStore,
-    giftwrapCursorStore
+    giftwrapCursorStore,
+    recipients
   );
   const incomingPayment = new IncomingPaymentService(
     payment,
