@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PushContentStore } from '@/adapters/runtime/push-content-store'
-import { PUSH_CONFIG_STORE, PUSH_FRIENDS_KEY, PUSH_NOTIFY_KEY, PUSH_SEEN_KEY, openPushDb } from '@/adapters/runtime/push-db'
+import { PUSH_CONFIG_STORE, PUSH_FRIENDS_KEY, PUSH_NOTIFY_KEY, PUSH_SEEN_KEY, PUSH_UNIT_KEY, openPushDb } from '@/adapters/runtime/push-db'
 
 async function read(key: string): Promise<Record<string, unknown> | undefined> {
   const db = await openPushDb()
@@ -77,5 +77,15 @@ describe('PushContentStore', () => {
     } finally {
       globalThis.indexedDB = saved
     }
+  })
+
+  it('keeps the unit for the service worker, ₿ when none is given, and drops it on clear', async () => {
+    const store = new PushContentStore()
+    await store.save({ secrets: ['aa'], friends: [], unit: 'sats' })
+    expect(await read(PUSH_UNIT_KEY)).toEqual({ key: PUSH_UNIT_KEY, unit: 'sats' })
+    await store.save({ secrets: ['aa'], friends: [] })
+    expect(await read(PUSH_UNIT_KEY)).toEqual({ key: PUSH_UNIT_KEY, unit: 'bip177' })
+    await store.clear()
+    expect(await read(PUSH_UNIT_KEY)).toBeUndefined()
   })
 })

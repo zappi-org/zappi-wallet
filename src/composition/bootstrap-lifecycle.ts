@@ -318,7 +318,8 @@ export function createLifecycle(deps: {
     // the permission persists; a rotated/missing subscription self-heals here on
     // every unlock. Subscription relays follow the wallet's relay settings.
     // Non-authoritative: failure never blocks activate().
-    if (useAppStore.getState().settings.pushNotificationsEnabled) {
+    const pushSettings = useAppStore.getState().settings;
+    if (pushSettings.pushNotificationsEnabled || (pushSettings.swapPushMode ?? "off") !== "off") {
       // Watch the same relay set the gateway receives on — otherwise an event
       // arriving on a DEFAULT_RELAYS relay the user's settings omit never pushes.
       getPushNotifications()

@@ -21,6 +21,8 @@ function getDefaultSettings(): WalletSettings {
     fiatCurrency: 'USD',
     showFiatConversion: true,
     pushNotificationsEnabled: false,
+    // Showing details is the default; a wallet saved before this setting existed gets it on merge.
+    pushShowContent: true,
     swapPushMode: 'off',
     hideNotificationInForeground: true,
   } as WalletSettings

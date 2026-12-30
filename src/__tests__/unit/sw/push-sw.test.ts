@@ -50,7 +50,7 @@ function worker(over: { language?: string; content?: unknown; visible?: boolean 
 describe('push-sw.js with a v3 push', () => {
   beforeEach(async () => {
     await new PushContentStore().clear()
-    await new PushContentStore().save({ secrets: [me.privateKeyHex], friends: [{ pub: alice.publicKeyHex, name: '홍길동' }] })
+    await new PushContentStore().save({ secrets: [me.privateKeyHex], friends: [{ pub: alice.publicKeyHex, name: '홍길동' }], unit: 'sats' })
   })
   afterEach(() => vi.useRealTimers())
 

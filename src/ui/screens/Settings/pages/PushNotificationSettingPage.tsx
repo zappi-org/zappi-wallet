@@ -3,141 +3,151 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore, type Toast } from '@/store'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { DEFAULT_RELAYS } from '@/core/constants'
-import { ChevronDown } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Switch } from '@/ui/components/common/Switch'
 import { Button } from '@/ui/components/common/Button'
+import { ContactSheetHeader } from '@/ui/screens/Contacts/ContactSheetHeader'
 import { cn } from '@/ui/lib/utils'
 import type { SwapPushMode } from '@/core/types/wallet'
 import { SettingsDetailPage } from '../components/SettingsDetailPage'
 import type { PushDevToolsAdapter } from '@/adapters/runtime/push-dev-tools.adapter'
 import { PUSH_LABEL_TITLE, PUSH_LABEL_ZAPPI_NIP_17, type PushDevOptions } from '@/adapters/runtime/web-push.adapter'
 
-const SWAP_PUSH_MODES: readonly SwapPushMode[] = ['off', 'reminder', 'chain']
+const SWAP_PUSH_MODES: readonly SwapPushMode[] = ['chain', 'reminder', 'off']
+
+/** What a push shows: friends' names and amounts, the plain wording for everyone, or no push at all. */
+type PushLevel = 'content' | 'hidden' | 'off'
+const PUSH_LEVELS: readonly PushLevel[] = ['content', 'hidden', 'off']
 
 interface PushNotificationSettingPageProps {
   onBack: () => void
   saveSettings: (updates: Record<string, unknown>) => Promise<void>
-  onRelayManagement?: () => void
 }
 
 export function PushNotificationSettingPage({
   onBack,
   saveSettings,
-  onRelayManagement,
 }: PushNotificationSettingPageProps) {
   const { t } = useTranslation()
   const registry = useServiceRegistry()
   const gateway = registry.pushNotifications
   const relays = useAppStore((s) => s.settings.relays)
   const enabled = useAppStore((s) => s.settings.pushNotificationsEnabled ?? false)
+  const showContent = useAppStore((s) => s.settings.pushShowContent ?? true)
   const hideInForeground = useAppStore((s) => s.settings.hideNotificationInForeground ?? true)
   const swapPushMode = useAppStore((s) => s.settings.swapPushMode ?? 'off')
   const addToast = useAppStore((s) => s.addToast)
 
   const [busy, setBusy] = useState(false)
   const [modeSheetOpen, setModeSheetOpen] = useState(false)
+  const [offSheetOpen, setOffSheetOpen] = useState(false)
   // Picker choice before it is confirmed; dismissing the sheet drops it.
   const [draftMode, setDraftMode] = useState<SwapPushMode>(swapPushMode)
   const [permission, setPermission] = useState(() => gateway.permission())
 
-  const handleToggle = useCallback(
-    async (next: boolean) => {
+  /** Turns the push subscription on (asks for permission). False when it could not be turned on. */
+  const subscribe = useCallback(async () => {
+    // Watch the same relay set the gateway receives on, not just settings
+    const result = await gateway.enableDetailed([...new Set([...DEFAULT_RELAYS, ...relays])])
+    setPermission(gateway.permission())
+    if (result === 'ok') return true
+    addToast({
+      type: 'error',
+      message: t(result === 'denied' ? 'settings.pushNotificationsDenied' : 'settings.pushNotificationsFailed'),
+      duration: 4000,
+    })
+    return false
+  }, [gateway, relays, addToast, t])
+
+  // Push alerts and swap alerts are chosen apart; the subscription stays while either is on.
+  const swapOn = swapPushMode !== 'off'
+
+  const handleLevel = useCallback(
+    async (next: PushLevel) => {
       if (busy) return
+      if (next === 'off') {
+        setOffSheetOpen(true)
+        return
+      }
       setBusy(true)
       try {
-        if (next) {
-          // Watch the same relay set the gateway receives on, not just settings
-          const result = await gateway.enableDetailed([
-            ...new Set([...DEFAULT_RELAYS, ...relays]),
-          ])
-          setPermission(gateway.permission())
-          if (result !== 'ok') {
-            addToast({
-              type: 'error',
-              message: t(
-                result === 'denied'
-                  ? 'settings.pushNotificationsDenied'
-                  : 'settings.pushNotificationsFailed',
-              ),
-              duration: 4000,
-            })
-            return
-          }
-          await saveSettings({ pushNotificationsEnabled: true })
-          addToast({
-            type: 'success',
-            message: t('settings.pushNotificationsOn'),
-            duration: 3000,
-          })
+        if (!enabled) {
+          if (!swapOn && !(await subscribe())) return
+          await saveSettings({ pushNotificationsEnabled: true, pushShowContent: next === 'content' })
+          addToast({ type: 'success', message: t('settings.pushNotificationsOn'), duration: 3000 })
         } else {
-          await gateway.disable()
-          setPermission(gateway.permission())
-          await saveSettings({ pushNotificationsEnabled: false })
+          await saveSettings({ pushShowContent: next === 'content' })
         }
       } catch (error) {
-        console.warn('[push] toggle failed:', error)
+        console.warn('[push] level change failed:', error)
         addToast({ type: 'error', message: t('lock.errorOccurred'), duration: 4000 })
       } finally {
         setBusy(false)
       }
     },
-    [busy, gateway, relays, saveSettings, addToast, t],
+    [busy, enabled, swapOn, subscribe, saveSettings, addToast, t],
   )
 
-  const handleConfirmMode = useCallback(() => {
-    setModeSheetOpen(false)
-    if (draftMode !== swapPushMode) void saveSettings({ swapPushMode: draftMode })
-  }, [draftMode, swapPushMode, saveSettings])
+  const handleConfirmOff = useCallback(async () => {
+    setOffSheetOpen(false)
+    setBusy(true)
+    try {
+      if (!swapOn) {
+        await gateway.disable()
+        setPermission(gateway.permission())
+      }
+      await saveSettings({ pushNotificationsEnabled: false })
+    } catch (error) {
+      console.warn('[push] turning off failed:', error)
+      addToast({ type: 'error', message: t('lock.errorOccurred'), duration: 4000 })
+    } finally {
+      setBusy(false)
+    }
+  }, [gateway, swapOn, saveSettings, addToast, t])
 
-  const handleTest = useCallback(() => {
-    void gateway.notifyIncoming(t('settings.pushNotificationsTestBody'))
-  }, [gateway, t])
+  const handleConfirmMode = useCallback(async () => {
+    setModeSheetOpen(false)
+    if (draftMode === swapPushMode) return
+    setBusy(true)
+    try {
+      if (draftMode !== 'off' && !enabled && !swapOn && !(await subscribe())) return
+      await saveSettings({ swapPushMode: draftMode })
+      if (draftMode === 'off' && !enabled) {
+        await gateway.disable()
+        setPermission(gateway.permission())
+      }
+    } catch (error) {
+      console.warn('[push] swap alert change failed:', error)
+      addToast({ type: 'error', message: t('lock.errorOccurred'), duration: 4000 })
+    } finally {
+      setBusy(false)
+    }
+  }, [draftMode, swapPushMode, enabled, swapOn, subscribe, gateway, saveSettings, addToast, t])
 
   const supported = gateway.supported
-  const modeDisabled = !supported || !enabled
+  const modeDisabled = !supported || busy
   const denied = supported && permission === 'denied'
-  const active = enabled && permission === 'granted'
+  const level: PushLevel = !enabled ? 'off' : showContent ? 'content' : 'hidden'
 
   return (
     <SettingsDetailPage title={t('settings.pushNotifications')} onBack={onBack}>
-      <div className="px-5 py-4 flex items-center justify-between border-b border-border">
-        <div className="flex-1 mr-3">
-          <p className="text-body font-medium">{t('settings.pushNotifications')}</p>
-          <p className="text-caption text-foreground-muted mt-0.5">
-            {t('settings.pushNotificationsDescription')}
-          </p>
+      <div className="px-4 pt-2 pb-4 flex flex-col gap-2">
+        <p className="text-[11px] leading-[17px] text-foreground-muted">{t('settings.pushVisibility')}</p>
+        <div role="radiogroup" aria-label={t('settings.pushVisibility')} className="flex flex-col gap-2">
+          {PUSH_LEVELS.map((value) => (
+            <OptionCard
+              key={value}
+              selected={level === value}
+              disabled={!supported || busy}
+              testId={`push-level-${value}`}
+              title={t(`settings.pushLevel.${value}`)}
+              description={t(`settings.pushLevel.${value}Description`)}
+              onClick={() => void handleLevel(value)}
+            />
+          ))}
         </div>
-        <Switch
-          checked={enabled}
-          disabled={!supported || busy}
-          label={t('settings.pushNotifications')}
-          onChange={handleToggle}
-        />
-      </div>
 
-      <div className="px-5 py-4 flex items-center justify-between border-b border-border">
-        <div className="flex-1 mr-3">
-          <p className="text-body font-medium">
-            {t('settings.hideNotificationInForeground')}
-          </p>
-          <p className="text-caption text-foreground-muted mt-0.5">
-            {t('settings.hideNotificationInForegroundDescription')}
-          </p>
-        </div>
-        <Switch
-          checked={hideInForeground}
-          disabled={!supported}
-          label={t('settings.hideNotificationInForeground')}
-          onChange={(next) => void saveSettings({ hideNotificationInForeground: next })}
-        />
-      </div>
-
-      <div className="px-5 py-4 border-b border-border">
-        <p className="text-body font-medium">{t('settings.swapPushNotifications')}</p>
-        <p className="text-caption text-foreground-muted mt-0.5 mb-2">
-          {t('settings.swapPushNotificationsDescription')}
-        </p>
         <button
           type="button"
           aria-haspopup="dialog"
@@ -149,59 +159,84 @@ export function PushNotificationSettingPage({
           }}
           data-testid="swap-push-mode-trigger"
           className={cn(
-            'w-full min-h-11 flex items-center justify-between gap-2 rounded-card border border-border px-3 py-2.5 text-left transition-colors',
+            'w-full min-h-12 flex items-center justify-between gap-2 rounded-[14px] bg-background-card px-4 py-3.5 text-left transition-colors',
             modeDisabled && 'opacity-50 cursor-not-allowed',
           )}
         >
-          <span className="text-body font-medium">{t(`settings.swapPushMode.${swapPushMode}`)}</span>
-          <ChevronDown className="w-4 h-4 shrink-0 text-foreground-muted" strokeWidth={1.8} />
+          <span className="text-[13.5px] font-medium">{t('settings.swapPushNotifications')}</span>
+          <span className="flex items-center gap-1.5 text-[12px] text-foreground-muted">
+            {t(`settings.swapPushMode.${swapPushMode}`)}
+            <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+          </span>
         </button>
+
+        <div className="rounded-[14px] bg-background-card px-4 py-3 flex items-center gap-2.5">
+          <div className="flex-1">
+            <p className="text-[13.5px] font-medium">{t('settings.hideNotificationInForeground')}</p>
+            <p className="text-[11px] leading-[1.5] text-foreground-muted mt-0.5">
+              {t('settings.hideNotificationInForegroundDescription')}
+            </p>
+          </div>
+          <Switch
+            checked={hideInForeground}
+            disabled={!supported}
+            label={t('settings.hideNotificationInForeground')}
+            onChange={(next) => void saveSettings({ hideNotificationInForeground: next })}
+          />
+        </div>
       </div>
 
       <BottomSheet
         isOpen={modeSheetOpen}
         onClose={() => setModeSheetOpen(false)}
-        title={t('settings.swapPushNotifications')}
+        ariaLabelledBy="swap-push-title"
         portal
         closeWhenCovered
       >
+        <ContactSheetHeader
+          id="swap-push-title"
+          title={t('settings.swapPushNotifications')}
+          onClose={() => setModeSheetOpen(false)}
+        />
         <div role="radiogroup" aria-label={t('settings.swapPushNotifications')} className="px-5 pt-2 pb-app flex flex-col gap-2">
-          {SWAP_PUSH_MODES.map((mode) => {
-            const selected = draftMode === mode
-            return (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                data-testid={`swap-push-mode-${mode}`}
-                onClick={() => setDraftMode(mode)}
-                className={cn(
-                  'w-full min-h-11 text-left rounded-card border px-3 py-2.5 transition-colors',
-                  selected ? 'border-brand bg-brand/5' : 'border-border',
-                )}
-              >
-                <span className="text-body font-medium">{t(`settings.swapPushMode.${mode}`)}</span>
-                <span className="block text-caption text-foreground-muted mt-0.5">
-                  {t(`settings.swapPushMode.${mode}Description`)}
-                </span>
-              </button>
-            )
-          })}
-          <Button variant="primary" size="lg" className="mt-2" onClick={handleConfirmMode}>
+          {SWAP_PUSH_MODES.map((mode) => (
+            <OptionCard
+              key={mode}
+              selected={draftMode === mode}
+              testId={`swap-push-mode-${mode}`}
+              title={t(`settings.swapPushMode.${mode}`)}
+              description={t(`settings.swapPushMode.${mode}Description`)}
+              onClick={() => setDraftMode(mode)}
+            />
+          ))}
+          <Button variant="primary" size="lg" className="mt-2" onClick={() => void handleConfirmMode()}>
             {t('common.confirm')}
           </Button>
         </div>
       </BottomSheet>
 
-      <p className="px-5 py-3 text-caption text-foreground-muted border-b border-border">
-        {t('settings.pushNotificationsRelayNote')}{' '}
-        {onRelayManagement && (
-          <button type="button" onClick={onRelayManagement} className="text-brand underline">
-            {t('settings.manageRelays')}
-          </button>
-        )}
-      </p>
+      <BottomSheet
+        isOpen={offSheetOpen}
+        onClose={() => setOffSheetOpen(false)}
+        ariaLabelledBy="push-off-title"
+        portal
+        closeWhenCovered
+      >
+        <ContactSheetHeader
+          id="push-off-title"
+          title={t('settings.pushOffConfirmTitle')}
+          onClose={() => setOffSheetOpen(false)}
+        />
+        <div className="px-5 pt-2 pb-app flex flex-col gap-3">
+          <p className="text-body text-foreground-muted">{t('settings.pushOffConfirmBody')}</p>
+          <Button variant="primary" size="lg" onClick={() => void handleConfirmOff()}>
+            {t('settings.pushOffConfirmAction')}
+          </Button>
+          <Button variant="secondary" size="lg" onClick={() => setOffSheetOpen(false)}>
+            {t('common.cancel')}
+          </Button>
+        </div>
+      </BottomSheet>
 
       {!supported && (
         <p className="px-5 py-3 text-caption text-foreground-muted">
@@ -215,18 +250,56 @@ export function PushNotificationSettingPage({
         </p>
       )}
 
-      {active && (
-        <div className="px-5 py-4">
-          <Button variant="secondary" size="md" onClick={handleTest}>
-            {t('settings.pushNotificationsTest')}
-          </Button>
-        </div>
-      )}
-
       {registry.pushDevTools && (
         <PushDevToolsSection tools={registry.pushDevTools} relays={relays} addToast={addToast} />
       )}
     </SettingsDetailPage>
+  )
+}
+
+/** One choice of a radio group: a radio, a title and a line under it. Selected is told by the border and the dot, not by colour alone. */
+function OptionCard({
+  selected,
+  disabled,
+  testId,
+  title,
+  description,
+  onClick,
+}: {
+  selected: boolean
+  disabled?: boolean
+  testId: string
+  title: string
+  description: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      disabled={disabled}
+      data-testid={testId}
+      onClick={onClick}
+      className={cn(
+        'w-full flex items-start gap-2.5 text-left rounded-[14px] border-[1.25px] px-3.5 py-3 transition-colors disabled:opacity-50',
+        selected ? 'border-brand bg-brand/5' : 'border-transparent bg-background-card',
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'mt-[1px] w-[18px] h-[18px] shrink-0 rounded-full border-2 flex items-center justify-center',
+          selected ? 'border-brand' : 'border-border',
+        )}
+      >
+        {selected && <span className="w-[9px] h-[9px] rounded-full bg-brand" />}
+      </span>
+      <span className="flex-1">
+        <span className="block text-[13.5px] leading-[1.5] font-semibold">{title}</span>
+        <span className="block text-[11px] leading-[1.5] text-foreground-muted mt-0.5">{description}</span>
+      </span>
+    </button>
   )
 }
 

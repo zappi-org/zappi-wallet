@@ -263,14 +263,14 @@ describe('swapPushSettings', () => {
   const set = (patch: Record<string, unknown>) =>
     useAppStore.setState((state) => ({ settings: { ...state.settings, ...patch } }))
 
-  it('is off unless push notifications are on, whatever the swap setting says', () => {
+  it('follows the swap setting alone, whether or not the other push alerts are on', () => {
     const gate = swapPushSettings()
     set({ pushNotificationsEnabled: false, swapPushMode: 'chain' })
-    expect(gate.mode()).toBe('off')
-    set({ pushNotificationsEnabled: true })
     expect(gate.mode()).toBe('chain')
-    set({ swapPushMode: 'reminder' })
+    set({ pushNotificationsEnabled: true, swapPushMode: 'reminder' })
     expect(gate.mode()).toBe('reminder')
+    set({ swapPushMode: 'off' })
+    expect(gate.mode()).toBe('off')
   })
 
   it('notifies only when the effective level changes, not on unrelated store changes', () => {

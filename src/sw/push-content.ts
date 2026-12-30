@@ -12,7 +12,9 @@ import {
   PUSH_FRIENDS_KEY,
   PUSH_NOTIFY_KEY,
   PUSH_SEEN_KEY,
+  PUSH_UNIT_KEY,
   openPushDb,
+  type PushUnit,
 } from '@/adapters/runtime/push-db'
 
 /** How many shown ids are kept, and for how long: a push older than a day is refused anyway. */
@@ -25,6 +27,8 @@ export interface PushSnapshot {
   friends: { pub: string; name: string | null }[]
   /** [id, shownAt] of pushes already shown. */
   seen: [string, number][]
+  /** How the user writes amounts; `bip177` (₿1,000) when the page kept nothing. */
+  unit?: PushUnit
 }
 
 export interface ShownPush {
@@ -35,12 +39,12 @@ export interface ShownPush {
 
 type Language = 'ko' | 'en' | 'ja' | 'es' | 'id'
 
-const MESSAGES: Record<Language, { fixed: string; named: (name: string, sats: string) => string; anonymous: (sats: string) => string }> = {
-  ko: { fixed: '입금이 도착했어요', named: (n, s) => `${n} · ${s} sats 입금`, anonymous: (s) => `${s} sats 입금` },
-  en: { fixed: 'Payment received', named: (n, s) => `${n} · ${s} sats received`, anonymous: (s) => `${s} sats received` },
-  ja: { fixed: '入金がありました', named: (n, s) => `${n} · ${s} sats 入金`, anonymous: (s) => `${s} sats 入金` },
-  es: { fixed: 'Pago recibido', named: (n, s) => `${n} · ${s} sats recibidos`, anonymous: (s) => `${s} sats recibidos` },
-  id: { fixed: 'Pembayaran diterima', named: (n, s) => `${n} · ${s} sats diterima`, anonymous: (s) => `${s} sats diterima` },
+const MESSAGES: Record<Language, { fixed: string; named: (name: string, amount: string) => string; anonymous: (amount: string) => string }> = {
+  ko: { fixed: '입금이 도착했어요', named: (n, a) => `${n} · ${a} 입금`, anonymous: (a) => `${a} 입금` },
+  en: { fixed: 'Payment received', named: (n, a) => `${n} · ${a} received`, anonymous: (a) => `${a} received` },
+  ja: { fixed: '入金がありました', named: (n, a) => `${n} · ${a} 入金`, anonymous: (a) => `${a} 入金` },
+  es: { fixed: 'Pago recibido', named: (n, a) => `${n} · ${a} recibidos`, anonymous: (a) => `${a} recibidos` },
+  id: { fixed: 'Pembayaran diterima', named: (n, a) => `${n} · ${a} diterima`, anonymous: (a) => `${a} diterima` },
 }
 
 const languageOf = (tag: string): Language => {
@@ -53,6 +57,12 @@ export function genericTitle(language: string): string {
   return MESSAGES[languageOf(language)].fixed
 }
 
+/** The amount the way the app writes it: ₿1,000, or 1,000 sats when the user chose sats. */
+function amountText(sats: number, unit: PushUnit, language: string): string {
+  const n = sats.toLocaleString(language)
+  return unit === 'sats' ? `${n} ${sats === 1 ? 'sat' : 'sats'}` : `₿${n}`
+}
+
 /** What to show for a blob, or null when it cannot be vouched for or was shown already. Pure: `readPush` adds the database. */
 export function describePush(blob: string, snapshot: PushSnapshot, now: number, language: string): ShownPush | null {
   const pubs = snapshot.friends.map((f) => f.pub)
@@ -62,8 +72,8 @@ export function describePush(blob: string, snapshot: PushSnapshot, now: number, 
     if (snapshot.seen.some(([id]) => id === opened.id)) return null
     const name = snapshot.friends.find((f) => f.pub === opened.from)?.name ?? null
     const text = MESSAGES[languageOf(language)]
-    const sats = opened.content.sats.toLocaleString(language)
-    return { title: name ? text.named(name, sats) : text.anonymous(sats), tag: `zappi-payment-${opened.id}`, id: opened.id }
+    const amount = amountText(opened.content.sats, snapshot.unit ?? 'bip177', language)
+    return { title: name ? text.named(name, amount) : text.anonymous(amount), tag: `zappi-payment-${opened.id}`, id: opened.id }
   }
   return null
 }
@@ -80,7 +90,7 @@ async function load(db: IDBDatabase): Promise<PushSnapshot | null> {
         request.onsuccess = () => done(request.result as Record<string, unknown> | undefined)
         request.onerror = () => done(undefined)
       })
-    void Promise.all([get(PUSH_NOTIFY_KEY), get(PUSH_FRIENDS_KEY), get(PUSH_SEEN_KEY)]).then(([notify, friends, seen]) => {
+    void Promise.all([get(PUSH_NOTIFY_KEY), get(PUSH_FRIENDS_KEY), get(PUSH_SEEN_KEY), get(PUSH_UNIT_KEY)]).then(([notify, friends, seen, unit]) => {
       const secrets = Array.isArray(notify?.secrets) ? (notify.secrets as unknown[]).filter((s): s is string => typeof s === 'string') : []
       if (secrets.length === 0) return resolve(null)
       const list = Array.isArray(friends?.friends)
@@ -91,7 +101,7 @@ async function load(db: IDBDatabase): Promise<PushSnapshot | null> {
       const ids = Array.isArray(seen?.ids)
         ? (seen.ids as unknown[]).flatMap((e) => (Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'number' ? [[e[0], e[1]] as [string, number]] : []))
         : []
-      resolve({ secrets, friends: list, seen: ids })
+      resolve({ secrets, friends: list, seen: ids, unit: unit?.unit === 'sats' ? 'sats' : 'bip177' })
     })
   })
 }

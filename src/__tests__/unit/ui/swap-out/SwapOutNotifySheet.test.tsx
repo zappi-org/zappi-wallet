@@ -96,7 +96,7 @@ describe('SwapOutNotifySheet', () => {
     pick(level)
     await confirm()
     expect(gateway.enable).toHaveBeenCalledTimes(1)
-    expect(saveSettings).toHaveBeenCalledWith({ pushNotificationsEnabled: true, swapPushMode: level })
+    expect(saveSettings).toHaveBeenCalledWith({ swapPushMode: level })
   })
 
   it('does not save the level when permission is denied, and says so', async () => {

@@ -42,7 +42,7 @@ const defaultSettings: WalletSettings = {
   showFiatConversion: true,
   senderPrivacyMode: false,
   pushNotificationsEnabled: false,
-  pushShowContent: false,
+  pushShowContent: true,
   swapPushMode: 'off',
   hideNotificationInForeground: true,
 }

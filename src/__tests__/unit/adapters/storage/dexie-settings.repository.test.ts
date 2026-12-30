@@ -74,3 +74,28 @@ describe('DexieSettingsRepository — usageStats consent', () => {
     expect((await repo.getSettings()).usageStats).toBe(value)
   })
 })
+
+describe('DexieSettingsRepository — push details default', () => {
+  beforeEach(async () => {
+    await resetDatabase()
+  })
+
+  it('shows push details for a wallet saved before the setting existed, and for a new one', async () => {
+    const repo = new DexieSettingsRepository()
+    expect((await repo.getSettings()).pushShowContent).toBe(true)
+
+    const base = await repo.getSettings()
+    const old = { ...base, pushNotificationsEnabled: true } as Partial<WalletSettings>
+    delete old.pushShowContent
+    await getDatabase().settings.put({ ...old, id: 'current' } as unknown as SettingsRecord)
+    const loaded = await repo.getSettings()
+    expect(loaded.pushNotificationsEnabled).toBe(true)
+    expect(loaded.pushShowContent).toBe(true)
+  })
+
+  it('keeps a choice the user made', async () => {
+    const repo = new DexieSettingsRepository()
+    await repo.saveSettings({ ...(await repo.getSettings()), pushShowContent: false })
+    expect((await repo.getSettings()).pushShowContent).toBe(false)
+  })
+})

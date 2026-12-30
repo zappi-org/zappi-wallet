@@ -42,16 +42,18 @@ export function SwapOutNotifySheet({ isOpen, onDone, saveSettings }: SwapOutNoti
       if (choice === 'off') {
         // Opting out never prompts for permission.
         await saveSettings({ swapPushMode: 'off' })
+        // Nothing else needs the subscription any more.
+        if (!enabled) await gateway.disable()
         return
       }
-      if (!enabled || gateway.permission() !== 'granted') {
+      if ((!enabled && current === 'off') || gateway.permission() !== 'granted') {
         // Watch the same relay set the gateway receives on, as the settings page does.
         const granted = await gateway.enable([...new Set([...DEFAULT_RELAYS, ...relays])])
         if (!granted) {
           addToast({ type: 'error', message: t('settings.pushNotificationsDenied'), duration: 4000 })
           return
         }
-        await saveSettings({ pushNotificationsEnabled: true, swapPushMode: choice })
+        await saveSettings({ swapPushMode: choice })
         addToast({ type: 'success', message: t('settings.pushNotificationsOn'), duration: 3000 })
         return
       }
@@ -64,7 +66,7 @@ export function SwapOutNotifySheet({ isOpen, onDone, saveSettings }: SwapOutNoti
       setConfirmingOff(false)
       onDone()
     }
-  }, [busy, choice, confirmingOff, enabled, gateway, relays, saveSettings, addToast, t, onDone])
+  }, [busy, choice, confirmingOff, enabled, current, gateway, relays, saveSettings, addToast, t, onDone])
 
   return (
     <BottomSheet isOpen={isOpen} onClose={onDone} portal closeWhenCovered>

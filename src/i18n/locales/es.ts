@@ -457,12 +457,22 @@ export default {
     // Push notifications
     pushNotifications: 'Notificaciones',
     pushNotificationsDescription: 'Mostrar una notificación cuando llegue un pago con la aplicación cerrada',
+    pushVisibility: 'Qué muestran los avisos',
+    pushLevel: {
+      content: 'Mostrar detalles',
+      contentDescription: 'Solo los avisos de amigos muestran nombre e importe. Los demás usan el texto genérico.',
+      hidden: 'No mostrar',
+      hiddenDescription: 'Oculta quién pagó y cuánto en todos los avisos.',
+      off: 'Desactivar',
+      offDescription: 'No recibes avisos. Abre la app para enterarte.',
+    },
+    pushOffConfirmTitle: '¿Desactivar los avisos push?',
+    pushOffConfirmBody: 'Si los desactivas, tendrás que abrir la app para ver solicitudes y solicitudes de amistad. Los avisos de swap se eligen aparte.',
+    pushOffConfirmAction: 'Desactivar',
     pushNotificationsDenied: 'El permiso de notificaciones está bloqueado. Permite las notificaciones en la configuración del navegador.',
     pushNotificationsFailed: 'No se pudieron activar las notificaciones push. Comprueba tu conexión e inténtalo de nuevo.',
     pushNotificationsUnsupported: 'Las notificaciones push no son compatibles con este dispositivo o navegador.',
     pushNotificationsOn: 'Notificaciones en segundo plano activadas',
-    pushNotificationsTest: 'Enviar notificación de prueba',
-    pushNotificationsTestBody: 'Notificación de prueba',
     hideNotificationInForeground: 'Ocultar notificaciones mientras usas la app',
     hideNotificationInForegroundDescription: 'Solo mostrar notificaciones push cuando la app esté en segundo plano',
     swapPushNotifications: 'Avisos del progreso del swap',
@@ -483,7 +493,6 @@ export default {
       chainDescription: 'Recordatorios más avisos cuando el depósito on-chain y el envío llegan y se confirman. El servidor puede consultar la dirección y el importe de ese swap.',
 
     },
-    pushNotificationsRelayNote: 'Las suscripciones push siguen tu configuración de relés',
 
     // Descriptions
   },

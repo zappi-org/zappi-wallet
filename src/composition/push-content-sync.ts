@@ -9,6 +9,7 @@
 
 import { normalizePubkey } from '@/adapters/nostr/internal/nostr-crypto'
 import type { PushContentFriend, PushContentState } from '@/adapters/runtime/push-content-store'
+import type { PushUnit } from '@/adapters/runtime/push-db'
 import type { Contact } from '@/core/domain/contact'
 import type { RelationUseCase } from '@/core/ports/driving/relation.usecase'
 import type { InboxKeys } from './inbox-keys'
@@ -17,7 +18,7 @@ import type { InboxKeys } from './inbox-keys'
 export const PUSH_CONTENT_SYNC_DELAY_MS = 500
 
 export interface PushContentSyncDeps {
-  settings: () => { pushNotificationsEnabled?: boolean; pushShowContent?: boolean }
+  settings: () => { pushNotificationsEnabled?: boolean; pushShowContent?: boolean; unitDisplay?: PushUnit }
   keys: Pick<InboxKeys, 'notifyCurrent' | 'notifyDiscard'>
   relation: Pick<RelationUseCase, 'list'>
   contacts: { list(): Promise<Contact[]> }
@@ -66,14 +67,14 @@ export class PushContentSync {
 
   private async write(): Promise<void> {
     try {
-      const { pushNotificationsEnabled, pushShowContent } = this.deps.settings()
+      const { pushNotificationsEnabled, pushShowContent, unitDisplay } = this.deps.settings()
       if (!pushNotificationsEnabled || !pushShowContent) {
         this.deps.keys.notifyDiscard()
         return await this.deps.store.clear()
       }
       const secrets = [this.deps.keys.notifyCurrent().privateKeyHex]
       const friends = await this.friends()
-      await this.deps.store.save({ secrets, friends })
+      await this.deps.store.save({ secrets, friends, unit: unitDisplay ?? 'bip177' })
     } catch (error) {
       console.warn('[PushContent] could not update the service worker store:', error instanceof Error ? error.message : 'unknown')
     }

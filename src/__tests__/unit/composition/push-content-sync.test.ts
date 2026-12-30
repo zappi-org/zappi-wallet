@@ -14,7 +14,7 @@ const contact = (name: string, values: { type: 'npub' | 'nprofile' | 'nip05'; va
 const relation = (pubkey: string, state: Relation['state']): Relation => ({ pubkey, state, version: 1, changeId: 'b'.repeat(32), closedAt: 0, source: 'local' })
 const key = (n: number) => ({ privateKeyHex: hex(n), publicKeyHex: pubOf(n) })
 
-type Flags = { pushNotificationsEnabled?: boolean; pushShowContent?: boolean }
+type Flags = { pushNotificationsEnabled?: boolean; pushShowContent?: boolean; unitDisplay?: 'bip177' | 'sats' }
 
 function setup(over: Omit<Partial<PushContentSyncDeps>, 'settings'> & { settings?: Flags } = {}) {
   let settings = over.settings ?? { pushNotificationsEnabled: true, pushShowContent: true }
@@ -52,7 +52,7 @@ describe('PushContentSync', () => {
     sync.start()
     await settle()
 
-    expect(store.save).toHaveBeenCalledWith({ secrets: [hex(1)], friends: [{ pub: alice, name: 'Alice' }] })
+    expect(store.save).toHaveBeenCalledWith({ secrets: [hex(1)], friends: [{ pub: alice, name: 'Alice' }], unit: 'bip177' })
     expect(store.clear).not.toHaveBeenCalled()
   })
 
@@ -213,5 +213,17 @@ describe('PushContentSync', () => {
 
     expect(listen).toHaveBeenCalledTimes(1)
     expect(store.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the unit the user chose, and writes again when they change it', async () => {
+    const { sync, store, set } = setup({ settings: { pushNotificationsEnabled: true, pushShowContent: true, unitDisplay: 'sats' } })
+    sync.start()
+    await settle()
+    expect(store.save).toHaveBeenLastCalledWith(expect.objectContaining({ unit: 'sats' }))
+
+    set({ pushNotificationsEnabled: true, pushShowContent: true, unitDisplay: 'bip177' })
+    await settle()
+    expect(store.save).toHaveBeenCalledTimes(2)
+    expect(store.save).toHaveBeenLastCalledWith(expect.objectContaining({ unit: 'bip177' }))
   })
 })
