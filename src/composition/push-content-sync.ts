@@ -55,10 +55,13 @@ export class PushContentSync {
 
   private schedule(): void {
     if (this.timer !== null) clearTimeout(this.timer)
+    // Turning content off does not wait: the key is thrown away before the app can be closed on it.
+    const { pushNotificationsEnabled, pushShowContent } = this.deps.settings()
+    const delay = pushNotificationsEnabled && pushShowContent ? (this.deps.delayMs ?? PUSH_CONTENT_SYNC_DELAY_MS) : 0
     this.timer = setTimeout(() => {
       this.timer = null
       this.running = this.running.then(() => this.write())
-    }, this.deps.delayMs ?? PUSH_CONTENT_SYNC_DELAY_MS)
+    }, delay)
   }
 
   private async write(): Promise<void> {

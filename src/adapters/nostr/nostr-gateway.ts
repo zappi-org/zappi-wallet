@@ -197,7 +197,7 @@ export class NostrGatewayAdapter implements NostrGateway {
       if (ok.length === 0) throw new Error('Failed to publish to any relay')
       return
     }
-    await this.connect(relays)
+    // The pool opens these relays itself: connecting through `connect` would replace the relays this gateway keeps.
     const results = await Promise.allSettled(this.pool.publish(relays, signed))
     if (!results.some((r) => r.status === 'fulfilled')) throw new Error('Failed to publish to any relay')
   }

@@ -167,6 +167,13 @@ describe('NostrGatewayAdapter', () => {
       expect(mockPublish).toHaveBeenCalledWith(['wss://other.test'], signed)
     })
 
+    it('leaves the relays the gateway keeps as they were', async () => {
+      await gateway.connect(['wss://mine.test'])
+      await gateway.publishSignedTo(signed, ['wss://other.test'])
+
+      expect(gateway.getRelayStatus().map((r) => r.url)).toEqual(['wss://mine.test'])
+    })
+
     it('throws when no relay took it', async () => {
       mockPublish.mockReturnValueOnce([Promise.reject(new Error('refused'))])
       await expect(gateway.publishSignedTo(signed, ['wss://other.test'])).rejects.toThrow('Failed to publish to any relay')

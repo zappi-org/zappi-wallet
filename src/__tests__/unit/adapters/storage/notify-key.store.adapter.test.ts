@@ -41,6 +41,14 @@ describe('LocalNotifyKeyStore', () => {
     expect(new LocalNotifyKeyStore().get()).toBeNull()
   })
 
+  it('sees a clear that another instance made, so a logout or another tab is not undone', () => {
+    const mine = new LocalNotifyKeyStore()
+    mine.set(KEY)
+    new LocalNotifyKeyStore().clear()
+
+    expect(mine.get()).toBeNull()
+  })
+
   it('keeps the key for this run when storage refuses it, and still clears', () => {
     vi.stubGlobal('localStorage', closed)
     const store = new LocalNotifyKeyStore()

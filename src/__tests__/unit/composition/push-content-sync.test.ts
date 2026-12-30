@@ -97,6 +97,17 @@ describe('PushContentSync', () => {
     expect(store.save).not.toHaveBeenCalled()
   })
 
+  it('does not make turning content off wait for the delay', async () => {
+    const { sync, store, notifyDiscard, set } = setup()
+    sync.start()
+    await settle()
+    set({ pushNotificationsEnabled: true, pushShowContent: false })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(notifyDiscard).toHaveBeenCalledTimes(1)
+    expect(store.clear).toHaveBeenCalledTimes(1)
+  })
+
   it('throws the notify key away when content is off, and keeps it while content is on', async () => {
     const off = setup({ settings: { pushNotificationsEnabled: true, pushShowContent: false } })
     off.sync.start()
