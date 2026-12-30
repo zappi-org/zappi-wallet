@@ -353,8 +353,8 @@ describe('CardRefresher and my push target', () => {
     return { send, store, refresher, set: (pushTarget?: string) => { source = { ...A, pushTarget }; onChange() } }
   }
 
-  // What an app that did not know push targets recorded as sent.
-  const BEFORE = JSON.stringify([A.mints, [...A.relays].sort()])
+  // What an app that did not know push targets recorded as sent: mints, relays and no receive key.
+  const BEFORE = JSON.stringify([A.mints, [...A.relays].sort(), null])
 
   it('sends the card when push is turned on, replaced, and turned off', async () => {
     const { send, refresher, set } = setup(BEFORE)
