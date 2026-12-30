@@ -20,6 +20,7 @@ const snapshot = (over: Partial<PushSnapshot> = {}): PushSnapshot => ({
   secrets: [me.privateKeyHex],
   friends: [{ pub: alice.publicKeyHex, name: '홍길동' }],
   seen: [],
+  unit: 'sats',
   ...over,
 })
 
@@ -70,6 +71,33 @@ describe('describePush', () => {
   })
 })
 
+describe('the amount follows the unit the user chose', () => {
+  it('writes ₿ for bip177 and sats for sats, in every language', () => {
+    const blob = seal(alice, 1234567)
+    expect(describePush(blob, snapshot({ unit: 'bip177' }), NOW, 'ko-KR')?.title).toBe('홍길동 · ₿1,234,567 입금')
+    expect(describePush(blob, snapshot({ unit: 'bip177' }), NOW, 'en-US')?.title).toBe('홍길동 · ₿1,234,567 received')
+    expect(describePush(blob, snapshot({ unit: 'bip177' }), NOW, 'id')?.title).toBe('홍길동 · ₿1.234.567 diterima')
+    expect(describePush(blob, snapshot({ unit: 'sats' }), NOW, 'ko-KR')?.title).toBe('홍길동 · 1,234,567 sats 입금')
+  })
+
+  it('says sat for one sat, like the app does', () => {
+    expect(describePush(seal(alice, 1), snapshot({ unit: 'sats' }), NOW, 'en')?.title).toBe('홍길동 · 1 sat received')
+    expect(describePush(seal(alice, 1), snapshot({ unit: 'bip177' }), NOW, 'en')?.title).toBe('홍길동 · ₿1 received')
+  })
+
+  it('uses the app default (₿) when the page never kept a unit', () => {
+    expect(describePush(seal(), snapshot({ unit: undefined }), NOW, 'ko')?.title).toBe('홍길동 · ₿1,000 입금')
+  })
+
+  it('reads the unit the page kept, and ₿ again once it is cleared', async () => {
+    const store = new PushContentStore()
+    await store.save({ secrets: [me.privateKeyHex], friends: [{ pub: alice.publicKeyHex, name: '홍길동' }], unit: 'bip177' })
+    expect((await readPush(seal(alice, 1000, me, Date.now()), 'ko'))?.title).toBe('홍길동 · ₿1,000 입금')
+    await store.save({ secrets: [me.privateKeyHex], friends: [{ pub: alice.publicKeyHex, name: '홍길동' }], unit: 'sats' })
+    expect((await readPush(seal(alice, 1000, me, Date.now()), 'ko'))?.title).toBe('홍길동 · 1,000 sats 입금')
+  })
+})
+
 describe('genericTitle', () => {
   it('is the fixed line in the language of the device', () => {
     expect(genericTitle('ko-KR')).toBe('입금이 도착했어요')
@@ -79,7 +107,7 @@ describe('genericTitle', () => {
 })
 
 describe('readPush', () => {
-  const state = { secrets: [me.privateKeyHex], friends: [{ pub: alice.publicKeyHex, name: '홍길동' }] }
+  const state = { secrets: [me.privateKeyHex], friends: [{ pub: alice.publicKeyHex, name: '홍길동' }], unit: 'sats' as const }
   const seen = async (): Promise<unknown> => {
     const db = await openPushDb()
     try {
@@ -160,11 +188,13 @@ describe('readPush', () => {
       store.put({ key: 'notify', secrets: [1, null, me.privateKeyHex] })
       store.put({ key: 'friends', friends: [7, { pub: alice.publicKeyHex, name: 5 }, { name: 'x' }] })
       store.put({ key: PUSH_SEEN_KEY, ids: ['x', [1, 2], ['ab', 'c']] })
+      store.put({ key: 'unit', unit: 7 })
       tx.oncomplete = () => resolve()
     })
     db.close()
 
     const shown = await readPush(seal(alice, 1000, me, Date.now()), 'ko')
-    expect(shown?.title).toBe('1,000 sats 입금')
+    // A unit it cannot read is the app default.
+    expect(shown?.title).toBe('₿1,000 입금')
   })
 })

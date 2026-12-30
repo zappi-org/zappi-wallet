@@ -13,6 +13,9 @@ export const PUSH_CONFIG_STORE = 'config'
 export const PUSH_NOTIFY_KEY = 'notify'
 export const PUSH_FRIENDS_KEY = 'friends'
 export const PUSH_SEEN_KEY = 'seen'
+/** How the user wants amounts written: the same setting the app uses (`unitDisplay`). */
+export const PUSH_UNIT_KEY = 'unit'
+export type PushUnit = 'bip177' | 'sats'
 
 /** Opens the database without asking for a version, so it never waits on or aborts another connection (iOS). */
 export function openPushDb(): Promise<IDBDatabase> {

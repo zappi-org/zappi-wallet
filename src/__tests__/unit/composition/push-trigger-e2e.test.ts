@@ -82,8 +82,9 @@ describe('a payment wakes the friend, end to end', () => {
     const payload = { v: 3, c: trigger.text! }
 
     // The friend's service worker: their notify key and their friends (I am one).
-    const shown = describePush(payload.c, { secrets: [friendNotify.privateKeyHex], friends: [{ pub: mePub, name: '홍길동' }], seen: [] }, NOW, 'ko-KR')
-    expect(shown?.title).toBe('홍길동 · 1,234 sats 입금')
+    const friendView = (unit: 'bip177' | 'sats') => ({ secrets: [friendNotify.privateKeyHex], friends: [{ pub: mePub, name: '홍길동' }], seen: [], unit })
+    expect(describePush(payload.c, friendView('sats'), NOW, 'ko-KR')?.title).toBe('홍길동 · 1,234 sats 입금')
+    expect(describePush(payload.c, friendView('bip177'), NOW, 'ko-KR')?.title).toBe('홍길동 · ₿1,234 입금')
 
     // A stranger who is not their friend does not get a name shown for the same push.
     const stranger = describePush(payload.c, { secrets: [friendNotify.privateKeyHex], friends: [{ pub: '2'.repeat(64), name: '낯선 사람' }], seen: [] }, NOW, 'ko-KR')
