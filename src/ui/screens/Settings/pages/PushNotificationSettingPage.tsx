@@ -132,43 +132,20 @@ export function PushNotificationSettingPage({
 
   return (
     <SettingsDetailPage title={t('settings.pushNotifications')} onBack={onBack}>
-      <div className="px-5 pt-4 pb-4 flex flex-col gap-2 border-b border-border">
-        <p className="text-caption text-foreground-muted">{t('settings.pushVisibility')}</p>
+      <div className="px-4 pt-2 pb-4 flex flex-col gap-2">
+        <p className="text-[11px] leading-[17px] text-foreground-muted">{t('settings.pushVisibility')}</p>
         <div role="radiogroup" aria-label={t('settings.pushVisibility')} className="flex flex-col gap-2">
-          {PUSH_LEVELS.map((value) => {
-            const selected = level === value
-            return (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={!supported || busy}
-                data-testid={`push-level-${value}`}
-                onClick={() => void handleLevel(value)}
-                className={cn(
-                  'w-full min-h-11 flex items-start gap-3 text-left rounded-card px-3 py-3 transition-colors disabled:opacity-50',
-                  selected ? 'border-2 border-brand bg-brand/5' : 'border border-border',
-                )}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'mt-0.5 w-[18px] h-[18px] shrink-0 rounded-full border-2 flex items-center justify-center',
-                    selected ? 'border-brand' : 'border-border',
-                  )}
-                >
-                  {selected && <span className="w-[9px] h-[9px] rounded-full bg-brand" />}
-                </span>
-                <span className="flex-1">
-                  <span className="block text-body font-medium">{t(`settings.pushLevel.${value}`)}</span>
-                  <span className="block text-caption text-foreground-muted mt-0.5">
-                    {t(`settings.pushLevel.${value}Description`)}
-                  </span>
-                </span>
-              </button>
-            )
-          })}
+          {PUSH_LEVELS.map((value) => (
+            <OptionCard
+              key={value}
+              selected={level === value}
+              disabled={!supported || busy}
+              testId={`push-level-${value}`}
+              title={t(`settings.pushLevel.${value}`)}
+              description={t(`settings.pushLevel.${value}Description`)}
+              onClick={() => void handleLevel(value)}
+            />
+          ))}
         </div>
 
         <button
@@ -182,21 +159,21 @@ export function PushNotificationSettingPage({
           }}
           data-testid="swap-push-mode-trigger"
           className={cn(
-            'w-full min-h-12 flex items-center justify-between gap-2 rounded-card border border-border px-4 py-3 text-left transition-colors',
+            'w-full min-h-12 flex items-center justify-between gap-2 rounded-[14px] bg-background-card px-4 py-3.5 text-left transition-colors',
             modeDisabled && 'opacity-50 cursor-not-allowed',
           )}
         >
-          <span className="text-body font-medium">{t('settings.swapPushNotifications')}</span>
-          <span className="flex items-center gap-1 text-caption text-foreground-muted">
+          <span className="text-[13.5px] font-medium">{t('settings.swapPushNotifications')}</span>
+          <span className="flex items-center gap-1.5 text-[12px] text-foreground-muted">
             {t(`settings.swapPushMode.${swapPushMode}`)}
             <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.8} />
           </span>
         </button>
 
-        <div className="rounded-card border border-border px-4 py-3 flex items-center gap-2.5">
+        <div className="rounded-[14px] bg-background-card px-4 py-3 flex items-center gap-2.5">
           <div className="flex-1">
-            <p className="text-body font-medium">{t('settings.hideNotificationInForeground')}</p>
-            <p className="text-caption text-foreground-muted mt-0.5">
+            <p className="text-[13.5px] font-medium">{t('settings.hideNotificationInForeground')}</p>
+            <p className="text-[11px] leading-[1.5] text-foreground-muted mt-0.5">
               {t('settings.hideNotificationInForegroundDescription')}
             </p>
           </div>
@@ -222,28 +199,16 @@ export function PushNotificationSettingPage({
           onClose={() => setModeSheetOpen(false)}
         />
         <div role="radiogroup" aria-label={t('settings.swapPushNotifications')} className="px-5 pt-2 pb-app flex flex-col gap-2">
-          {SWAP_PUSH_MODES.map((mode) => {
-            const selected = draftMode === mode
-            return (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                data-testid={`swap-push-mode-${mode}`}
-                onClick={() => setDraftMode(mode)}
-                className={cn(
-                  'w-full min-h-11 text-left rounded-card border px-3 py-2.5 transition-colors',
-                  selected ? 'border-brand bg-brand/5' : 'border-border',
-                )}
-              >
-                <span className="text-body font-medium">{t(`settings.swapPushMode.${mode}`)}</span>
-                <span className="block text-caption text-foreground-muted mt-0.5">
-                  {t(`settings.swapPushMode.${mode}Description`)}
-                </span>
-              </button>
-            )
-          })}
+          {SWAP_PUSH_MODES.map((mode) => (
+            <OptionCard
+              key={mode}
+              selected={draftMode === mode}
+              testId={`swap-push-mode-${mode}`}
+              title={t(`settings.swapPushMode.${mode}`)}
+              description={t(`settings.swapPushMode.${mode}Description`)}
+              onClick={() => setDraftMode(mode)}
+            />
+          ))}
           <Button variant="primary" size="lg" className="mt-2" onClick={() => void handleConfirmMode()}>
             {t('common.confirm')}
           </Button>
@@ -289,6 +254,52 @@ export function PushNotificationSettingPage({
         <PushDevToolsSection tools={registry.pushDevTools} relays={relays} addToast={addToast} />
       )}
     </SettingsDetailPage>
+  )
+}
+
+/** One choice of a radio group: a radio, a title and a line under it. Selected is told by the border and the dot, not by colour alone. */
+function OptionCard({
+  selected,
+  disabled,
+  testId,
+  title,
+  description,
+  onClick,
+}: {
+  selected: boolean
+  disabled?: boolean
+  testId: string
+  title: string
+  description: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      disabled={disabled}
+      data-testid={testId}
+      onClick={onClick}
+      className={cn(
+        'w-full flex items-start gap-2.5 text-left rounded-[14px] border-[1.25px] px-3.5 py-3 transition-colors disabled:opacity-50',
+        selected ? 'border-brand bg-brand/5' : 'border-transparent bg-background-card',
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'mt-[1px] w-[18px] h-[18px] shrink-0 rounded-full border-2 flex items-center justify-center',
+          selected ? 'border-brand' : 'border-border',
+        )}
+      >
+        {selected && <span className="w-[9px] h-[9px] rounded-full bg-brand" />}
+      </span>
+      <span className="flex-1">
+        <span className="block text-[13.5px] leading-[1.5] font-semibold">{title}</span>
+        <span className="block text-[11px] leading-[1.5] text-foreground-muted mt-0.5">{description}</span>
+      </span>
+    </button>
   )
 }
 
