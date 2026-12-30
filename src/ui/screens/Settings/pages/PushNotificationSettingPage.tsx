@@ -7,6 +7,7 @@ import { ChevronRight } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Switch } from '@/ui/components/common/Switch'
 import { Button } from '@/ui/components/common/Button'
+import { ContactSheetHeader } from '@/ui/screens/Contacts/ContactSheetHeader'
 import { cn } from '@/ui/lib/utils'
 import type { SwapPushMode } from '@/core/types/wallet'
 import { SettingsDetailPage } from '../components/SettingsDetailPage'
@@ -211,10 +212,15 @@ export function PushNotificationSettingPage({
       <BottomSheet
         isOpen={modeSheetOpen}
         onClose={() => setModeSheetOpen(false)}
-        title={t('settings.swapPushNotifications')}
+        ariaLabelledBy="swap-push-title"
         portal
         closeWhenCovered
       >
+        <ContactSheetHeader
+          id="swap-push-title"
+          title={t('settings.swapPushNotifications')}
+          onClose={() => setModeSheetOpen(false)}
+        />
         <div role="radiogroup" aria-label={t('settings.swapPushNotifications')} className="px-5 pt-2 pb-app flex flex-col gap-2">
           {SWAP_PUSH_MODES.map((mode) => {
             const selected = draftMode === mode
@@ -247,10 +253,15 @@ export function PushNotificationSettingPage({
       <BottomSheet
         isOpen={offSheetOpen}
         onClose={() => setOffSheetOpen(false)}
-        title={t('settings.pushOffConfirmTitle')}
+        ariaLabelledBy="push-off-title"
         portal
         closeWhenCovered
       >
+        <ContactSheetHeader
+          id="push-off-title"
+          title={t('settings.pushOffConfirmTitle')}
+          onClose={() => setOffSheetOpen(false)}
+        />
         <div className="px-5 pt-2 pb-app flex flex-col gap-3">
           <p className="text-body text-foreground-muted">{t('settings.pushOffConfirmBody')}</p>
           <Button variant="primary" size="lg" onClick={() => void handleConfirmOff()}>

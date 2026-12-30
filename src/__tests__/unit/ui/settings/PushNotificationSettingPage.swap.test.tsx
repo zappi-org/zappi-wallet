@@ -231,3 +231,26 @@ describe('hide while the app is in use', () => {
     expect(screen.queryByText('settings.pushByKind')).toBeNull()
   })
 })
+
+describe('sheet headers', () => {
+  it('the swap alerts sheet has its title on the left and a close button that closes it', () => {
+    setSettings({ pushNotificationsEnabled: true, swapPushMode: 'reminder' })
+    const save = renderPage()
+    fireEvent.click(screen.getByTestId('swap-push-mode-trigger'))
+    expect(screen.getByRole('heading', { name: 'settings.swapPushNotifications' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
+    expect(screen.queryByRole('radiogroup', { name: 'settings.swapPushNotifications' })).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('the turn-off sheet closes from its close button without turning anything off', () => {
+    setSettings({ pushNotificationsEnabled: true, pushShowContent: true, swapPushMode: 'off' })
+    const save = renderPage()
+    fireEvent.click(screen.getByTestId('push-level-off'))
+    expect(screen.getByRole('heading', { name: 'settings.pushOffConfirmTitle' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
+    expect(screen.queryByText('settings.pushOffConfirmAction')).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+    expect(gateway.disable).not.toHaveBeenCalled()
+  })
+})
