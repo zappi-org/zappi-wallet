@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { deriveInboxKeyPair } from '@/adapters/nostr/internal/inbox-key'
+import { deriveNotifyKeyPair } from '@/adapters/nostr/internal/notify-key'
 import { createInboxKeys, MAX_RETIRED_INBOX_KEYS, rotateOnFriendEnded } from '@/composition/inbox-keys'
 
 const SEED = new Uint8Array(64).map((_, i) => i + 1)
@@ -261,5 +262,42 @@ describe('rotateOnFriendEnded', () => {
     stop()
 
     expect(off).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the notify key', () => {
+  const notifyPub = (n: number) => deriveNotifyKeyPair(SEED, n).publicKeyHex
+
+  it('is made from the same number as the receive key, and is not the receive key', () => {
+    const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(2) })
+
+    expect(keys.notifyCurrent()).toEqual(deriveNotifyKeyPair(SEED, 2))
+    expect(keys.notifyCurrent()?.publicKeyHex).not.toBe(keys.current()?.publicKeyHex)
+  })
+
+  it('is none while the wallet has no seed, and has no earlier keys', () => {
+    const keys = createInboxKeys({ getSeed: () => null, epoch: store(3) })
+
+    expect(keys.notifyCurrent()).toBeNull()
+    expect(keys.notifyRetired()).toEqual([])
+  })
+
+  it('changes with the receive key, and keeps the last one and the one this run began with', () => {
+    const epoch = store(0)
+    const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+    keys.expose()
+
+    for (let i = 0; i < 4; i++) {
+      keys.rotate()
+      keys.expose()
+    }
+
+    expect(keys.notifyCurrent()?.publicKeyHex).toBe(notifyPub(4))
+    // Not the whole run of receive keys: each key tried costs a push the work of every friend.
+    expect(keys.notifyRetired().map((k) => k.publicKeyHex)).toEqual([notifyPub(3), notifyPub(0)])
+  })
+
+  it('has no earlier keys before the first change', () => {
+    expect(createInboxKeys({ getSeed: () => SEED, epoch: store(0) }).notifyRetired()).toEqual([])
   })
 })

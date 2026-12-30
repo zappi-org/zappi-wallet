@@ -234,6 +234,11 @@ export interface WalletSettings {
   usageStats?: boolean
   /** Background push notifications for incoming payments (requires a push server; default: false) */
   pushNotificationsEnabled?: boolean
+  /**
+   * Show who paid and how much in a push notification instead of a fixed line (default: false).
+   * It puts the notify key where the service worker can read it, so it is the user's choice.
+   */
+  pushShowContent?: boolean
   /** Suppress push notifications while the app is in the foreground (default: true) */
   hideNotificationInForeground?: boolean
   /**

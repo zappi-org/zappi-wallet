@@ -5,6 +5,7 @@ import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { build as viteBuild } from 'vite'
 import { buildReleaseInfo } from './src/pwa/release-info'
 
 function readPackageVersion(): string {
@@ -92,6 +93,33 @@ function devServiceWorkerKillSwitch() {
         res.setHeader('Cache-Control', 'no-store')
         res.end(SELF_DESTROYING_SW)
       })
+    },
+  }
+}
+
+// The service worker reads a push's text with its own copy of the sealing code: one script with no imports,
+// because importScripts cannot load modules and must not pull in the app. Emitted as a plain asset at a fixed
+// name, which the service worker imports before push-sw.js.
+function pushContentPlugin() {
+  return {
+    name: 'zappi-push-content',
+    apply: 'build' as const,
+    async generateBundle(this: { emitFile: (file: { type: 'asset'; fileName: string; source: string }) => void }) {
+      const result = await viteBuild({
+        configFile: false,
+        logLevel: 'silent',
+        resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
+        build: {
+          write: false,
+          target: 'es2020',
+          minify: true,
+          lib: { entry: path.resolve(__dirname, 'src/sw/push-content.ts'), name: 'ZappiPushContent', formats: ['iife'] },
+        },
+      })
+      const output = (Array.isArray(result) ? result[0] : result) as { output: { type: string; code?: string }[] }
+      const chunk = output.output.find((o) => o.type === 'chunk')
+      if (!chunk?.code) throw new Error('push-content.js was not built')
+      this.emitFile({ type: 'asset', fileName: 'push-content.js', source: chunk.code })
     },
   }
 }
@@ -259,6 +287,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     devServiceWorkerKillSwitch(),
     releaseInfoPlugin(appVersion),
+    pushContentPlugin(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -312,7 +341,7 @@ export default defineConfig(({ command }) => ({
         // Kkachi push/notificationclick handlers live in public/push-sw.js. Appending
         // them here avoids switching to injectManifest (which would require porting
         // the whole workbox config into a hand-written src/sw.ts).
-        importScripts: ['push-sw.js'],
+        importScripts: ['push-content.js', 'push-sw.js'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

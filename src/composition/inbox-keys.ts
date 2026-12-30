@@ -7,6 +7,7 @@
  */
 
 import { deriveInboxKeyPair } from '@/adapters/nostr/internal/inbox-key'
+import { deriveNotifyKeyPair } from '@/adapters/nostr/internal/notify-key'
 import type { EventBus } from '@/core/events/event-bus'
 import type { InboxEpochStore } from '@/core/ports/driven/inbox-epoch.store.port'
 import type { IncomingSubscription } from './incoming-subscription'
@@ -23,12 +24,22 @@ export interface InboxKeys {
   expose(): InboxKey | null
   /** The keys I used before, newest first. A friend that has not yet heard of the new key still writes to one. */
   retired(): InboxKey[]
+  /** The key friends seal push text to. It changes with the receive key and opens notification text only. */
+  notifyCurrent(): InboxKey | null
+  /** The notify keys before it that a friend's card may still name, newest first. */
+  notifyRetired(): InboxKey[]
   /**
    * Replaces the current key with the next one. Does nothing, and says false, when no card has named the
    * current key yet: whoever I ended since then holds an older key, which is already replaced.
    */
   rotate(): boolean
 }
+
+/**
+ * How many earlier notify keys the service worker also tries, besides the one this run started with: each
+ * one multiplies the work of opening a push, and a push older than a day is refused anyway.
+ */
+export const MAX_RETIRED_NOTIFY_KEYS = 1
 
 /**
  * How many earlier keys are still listened on, besides the one this run started with.
@@ -48,6 +59,10 @@ export function createInboxKeys(deps: { getSeed: () => Uint8Array | null; epoch:
   const at = (n: number): InboxKey | null => {
     const seed = deps.getSeed()
     return seed ? deriveInboxKeyPair(seed, n) : null
+  }
+  const notifyAt = (n: number): InboxKey | null => {
+    const seed = deps.getSeed()
+    return seed ? deriveNotifyKeyPair(seed, n) : null
   }
   const begin = (): number => {
     if (epoch === null) epoch = first = deps.epoch.get()
@@ -70,6 +85,18 @@ export function createInboxKeys(deps: { getSeed: () => Uint8Array | null; epoch:
       for (let n = now - 1; n >= Math.max(0, now - MAX_RETIRED_INBOX_KEYS); n--) numbers.add(n)
       if (first < now) numbers.add(first)
       return [...numbers].sort((a, b) => b - a).flatMap((n) => at(n) ?? [])
+    },
+    notifyCurrent() {
+      if (epoch === null && !deps.getSeed()) return null
+      return notifyAt(begin())
+    },
+    notifyRetired() {
+      if (epoch === null && !deps.getSeed()) return []
+      const now = begin()
+      const numbers = new Set<number>()
+      for (let n = now - 1; n >= Math.max(0, now - MAX_RETIRED_NOTIFY_KEYS); n--) numbers.add(n)
+      if (first < now) numbers.add(first)
+      return [...numbers].sort((a, b) => b - a).flatMap((n) => notifyAt(n) ?? [])
     },
     rotate() {
       if (!exposed) return false

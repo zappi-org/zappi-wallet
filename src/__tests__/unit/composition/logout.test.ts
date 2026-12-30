@@ -315,7 +315,8 @@ describe('wipeAccountData', () => {
 
     try {
       const wipe = wipeAccountData(deps)
-      await vi.advanceTimersByTimeAsync(5_000)
+      // The delete gives up after 5s; the fake timers also stall the push store wipe that follows, which gives up after 2s.
+      await vi.advanceTimersByTimeAsync(5_000 + 2_000)
       await wipe
 
       expect(warnSpy).toHaveBeenCalledWith(
@@ -357,6 +358,30 @@ describe('wipeAccountData', () => {
       expect(deps.security.deleteWallet).toHaveBeenCalled()
     } finally {
       warnSpy.mockRestore()
+    }
+  })
+
+  it('wipes the notify key and friend names kept for the service worker, and does not wait on a database that never answers', async () => {
+    const { PushContentStore } = await import('@/adapters/runtime/push-content-store')
+    const clear = vi.spyOn(PushContentStore.prototype, 'clear').mockResolvedValue(undefined)
+    makeDb()
+    await wipeAccountData(makeDeps())
+    expect(clear).toHaveBeenCalledTimes(1)
+
+    vi.useFakeTimers()
+    clear.mockImplementation(() => new Promise<void>(() => {}))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      makeDb()
+      const deps = makeDeps()
+      const wipe = wipeAccountData(deps)
+      await vi.advanceTimersByTimeAsync(2_000)
+      await wipe
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('push content wipe failed'), expect.any(Error))
+      expect(deps.security.deleteWallet).toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+      clear.mockRestore()
     }
   })
 

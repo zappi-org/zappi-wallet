@@ -59,6 +59,7 @@ import {
 import { SwapOutActiveError } from '@/core/errors/swap-out'
 import { deleteLegacyGraceDatabase } from '@/adapters/storage/legacy-grace-cleanup'
 import { AnchorStoreAdapter } from '@/adapters/storage/anchor-store.adapter'
+import { PushContentStore } from '@/adapters/runtime/push-content-store'
 import { PushTargetCache } from '@/adapters/runtime/push-target-cache'
 import { LocalInboxEpochStore } from '@/adapters/storage/inbox-epoch.store.adapter'
 import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, NUTZAP_INFO_RETIRED_KEY, SentFingerprintStore } from '@/adapters/storage/sent-fingerprint.store.adapter'
@@ -72,6 +73,8 @@ import { setSwapOutIntroSeen } from '@/ui/utils/swap-out-intro'
 import { setSwapOutNotifySeen } from '@/ui/utils/swap-out-notify'
 
 const ZAPPI_DB_DELETE_TIMEOUT_MS = 5_000
+/** The service worker's push store is small and best effort: a database that does not answer must not hold logout. */
+const PUSH_CONTENT_CLEAR_TIMEOUT_MS = 2_000
 
 export interface WipeAccountDeps {
   /** Delete the encrypted wallet record in zappi-secure */
@@ -160,6 +163,10 @@ export async function wipeAccountData(deps: WipeAccountDeps): Promise<void> {
     new SentFingerprintStore(CARD_SENT_KEY).clear()
     // The sealed push target is for this account's subscription: a new account must not put it on its own card.
     new PushTargetCache().clear()
+    // The notify key and my friends' names kept for the service worker: a new account must not read this one's pushes.
+    await withTimeout(new PushContentStore().clear(), PUSH_CONTENT_CLEAR_TIMEOUT_MS, 'push content wipe').catch((e) =>
+      console.warn('[Logout] push content wipe failed (best effort):', e),
+    )
     new SentFingerprintStore(MINT_BACKUP_SENT_KEY).clear()
     // The number of my receive key: a new account starts at the first key, not the old one's.
     new LocalInboxEpochStore().clear()

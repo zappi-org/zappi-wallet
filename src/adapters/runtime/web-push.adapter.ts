@@ -16,10 +16,9 @@ export type PushPermission = 'unsupported' | 'default' | 'granted' | 'denied'
 export const INCOMING_TAG = 'zappi-incoming'
 
 /** IndexedDB where the adapter stores label tokens for the service worker (shared origin). */
-export const PUSH_DB_NAME = 'zappi-push-labels'
-export const PUSH_STORE_NAME = 'labels'
+import { PUSH_CONFIG_STORE, PUSH_DB_NAME, PUSH_STORE_NAME } from './push-db'
+export { PUSH_CONFIG_STORE, PUSH_DB_NAME, PUSH_STORE_NAME }
 /** Persisted dev/production registration intent — sync() re-registers from this. */
-export const PUSH_CONFIG_STORE = 'config'
 export const PUSH_INTENT_KEY = 'push-intent'
 
 /** Gift-wrap wake-up subscription kind — the kkachi server ALLOWED_KINDS whitelist needs it. */
