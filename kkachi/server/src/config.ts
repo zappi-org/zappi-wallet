@@ -11,6 +11,23 @@ export type VapidConfig = {
   subject: string
 }
 
+/** The v3 trigger path: the server's own Nostr key, and how it treats what arrives for that key. */
+export type TriggerConfig = {
+  /** 64 hex. Opens push targets and the gift wraps addressed to the server. */
+  secretKey: string
+  /** How far back the first subscription asks, in seconds; a trigger older than this is not worth waking a device for. */
+  backfillSec: number
+  /** A trigger dated more than this many seconds ago is refused (a stored wrap replayed later). */
+  maxAgeSec: number
+  /** How long a push service may hold a push for a device that is off. */
+  ttlSec: number
+  /** Cap on triggers handled at all, whoever sent them. */
+  rateBurst: number
+  rateRefillPerMin: number
+  /** Push service hosts allowed besides the built-in ones. */
+  extraEndpointHosts: string[]
+}
+
 export type TlsConfig = {
   /** PEM file paths. Enables HTTPS (needed when the PWA dev server is HTTPS: mixed content). */
   certFile: string
@@ -26,6 +43,8 @@ export type Config = {
   /** Optional TLS for local HTTPS dev. */
   tls?: TlsConfig
   relays: string[]
+  /** Unset: triggers are off and the server only polls. */
+  trigger?: TriggerConfig
   vapid: VapidConfig
   /** Persistence: undefined = in-memory, `sqlite:...` = SQLite, `postgres://` = Postgres. */
   databaseUrl?: string
@@ -85,6 +104,34 @@ function parseAllowedKinds(value: string | undefined): number[] {
   return kinds.length > 0 ? [...new Set(kinds)] : [GIFT_WRAP_KIND]
 }
 
+/** A number from the environment that must be finite and above `min`: a typo stops the server instead of quietly turning a limit off. */
+function triggerNumber(env: Record<string, string | undefined>, name: string, fallback: number, min = 0): number {
+  const raw = env[name]?.trim()
+  if (raw === undefined || raw === '') return fallback
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n < min) throw new Error(`${name} must be a number of at least ${min}`)
+  return n
+}
+
+function loadTrigger(env: Record<string, string | undefined>, pollLookbackSec: number): TriggerConfig | undefined {
+  const secretKey = env.SERVER_SECRET_KEY?.trim().toLowerCase()
+  if (!secretKey) return undefined
+  // A server that was meant to take triggers and quietly does not would look healthy: stop instead.
+  if (!/^[0-9a-f]{64}$/.test(secretKey)) throw new Error('SERVER_SECRET_KEY must be 64 hex characters')
+  const maxAgeSec = triggerNumber(env, 'TRIGGER_MAX_AGE_SEC', 600, 1)
+  // Seen ids are pruned after the poll lookback; a trigger that can outlive its id could be replayed.
+  if (maxAgeSec >= pollLookbackSec) throw new Error('TRIGGER_MAX_AGE_SEC must be shorter than POLL_LOOKBACK_SEC')
+  return {
+    secretKey,
+    backfillSec: triggerNumber(env, 'TRIGGER_BACKFILL_SEC', 300, 1),
+    maxAgeSec,
+    ttlSec: triggerNumber(env, 'TRIGGER_TTL_SEC', 3600, 0),
+    rateBurst: triggerNumber(env, 'TRIGGER_RATE_BURST', 200, 1),
+    rateRefillPerMin: triggerNumber(env, 'TRIGGER_RATE_REFILL_PER_MIN', 6000, 0),
+    extraEndpointHosts: splitList(env.PUSH_ENDPOINT_HOSTS).map((h) => h.toLowerCase()),
+  }
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const vapid = {
     publicKey: env.VAPID_PUBLIC_KEY ?? '',
@@ -92,6 +139,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     subject: env.VAPID_SUBJECT ?? 'mailto:admin@localhost',
   }
   const relays = splitList(env.RELAYS)
+  const pollLookbackSec = Number(env.POLL_LOOKBACK_SEC ?? TWO_DAYS_SEC + 6 * 3600)
   const pollBaseMs = Number(env.POLL_BASE_MS ?? 60_000)
   // spread must not exceed base, or jitter goes negative (setTimeout clamps to
   // 1ms -> tight polling loop).
@@ -107,11 +155,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
         ? { certFile: env.TLS_CERT, keyFile: env.TLS_KEY }
         : undefined,
     relays: relays.length > 0 ? relays : ['ws://localhost:4444/relay'],
+    trigger: loadTrigger(env, pollLookbackSec),
     vapid,
     databaseUrl: env.DATABASE_URL,
     pollBaseMs,
     pollSpreadMs,
-    pollLookbackSec: Number(env.POLL_LOOKBACK_SEC ?? TWO_DAYS_SEC + 6 * 3600),
+    pollLookbackSec,
     pollLimit: Number(env.POLL_LIMIT ?? 500),
     pollMaxPages: Number(env.POLL_MAX_PAGES ?? 10),
     pollMaxEvents: Number(env.POLL_MAX_EVENTS ?? 5000),

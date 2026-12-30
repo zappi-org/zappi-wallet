@@ -10,7 +10,7 @@
  * npub, no IP logging.
  */
 
-import { verifyEvent } from 'nostr-tools'
+import { SimplePool, verifyEvent } from 'nostr-tools'
 import {
   isInboxPub,
   isPutWatchReq,
@@ -29,6 +29,7 @@ import { createStore, type Store } from './store.ts'
 import { createRelayClient } from './relay-client.ts'
 import { createWebPushSender } from './push-sender.ts'
 import { createPoller } from './poller.ts'
+import { createTriggerListener } from './trigger-listener.ts'
 import { createEsploraClient } from './chain-client.ts'
 import { createWatchPoller } from './watch-poller.ts'
 import { loadConfig } from './config.ts'
@@ -348,6 +349,16 @@ export async function startServer(config: Config) {
   })
   const sender = createWebPushSender(config.vapid)
   const poller = createPoller({ store, relayClient, sender, config })
+  // Triggers come in over a subscription that stays open, which the pool keeps alive across drops.
+  const subscribeClient = config.trigger
+    ? createRelayClient(new SimplePool({ enableReconnect: true, enablePing: true }), {
+        onRelayError: (relay, err) => console.warn(`[relay] ${relay}:`, err instanceof Error ? err.message : err),
+      })
+    : undefined
+  const triggerListener =
+    config.trigger && subscribeClient
+      ? createTriggerListener({ store, relayClient: subscribeClient, sender, config: { ...config, trigger: config.trigger } })
+      : undefined
   const watchPoller = createWatchPoller({
     store,
     chain: createEsploraClient(config.chainApiUrl, { timeoutMs: config.chainTimeoutMs }),
@@ -363,16 +374,20 @@ export async function startServer(config: Config) {
   })
   poller.start()
   watchPoller.start()
+  triggerListener?.start()
 
   return {
     server,
     store,
     poller,
     watchPoller,
+    triggerListener,
     async stop(close = true) {
       poller.stop()
       watchPoller.stop()
+      triggerListener?.stop()
       relayClient.close()
+      subscribeClient?.close()
       server.stop(close)
       await store.close()
     },
@@ -389,5 +404,7 @@ if (import.meta.main) {
   // Public key is not secret (clients receive it). Logs help compare with the
   // browser subscription's applicationServerKey on VapidPkHashMismatch.
   console.log(`kkachi: VAPID public ${config.vapid.publicKey}`)
+  // Also public: it is the key apps seal push targets to and send triggers to.
+  console.log(app.triggerListener ? `kkachi: triggers on, server key ${app.triggerListener.serverPubkey}` : 'kkachi: triggers off (SERVER_SECRET_KEY not set)')
   console.log(`kkachi: listening on ${config.tls ? 'https' : 'http'}://localhost:${app.server.port}`)
 }

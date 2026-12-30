@@ -22,6 +22,11 @@ export type RelayClient = {
   querySync(relays: string[], filter: FirehoseFilter): Promise<NostrEvent[]>
 }
 
+/** A subscription that stays open: events arrive as the relays get them. The pool reconnects and asks again from the last event it saw. */
+export type RelaySubscriber = {
+  subscribe(relays: string[], filter: FirehoseFilter, onEvent: (event: NostrEvent) => void): { close(): void }
+}
+
 export type RelayStat = {
   relay: string
   pages: number
@@ -64,9 +69,10 @@ export function clampLimit(limit?: number, max?: number): number | undefined {
 export function createRelayClient(
   pool: SimplePool = new SimplePool(),
   opts: RelayClientOptions = {},
-): RelayClient & {
-  close(): void
-} {
+): RelayClient &
+  RelaySubscriber & {
+    close(): void
+  } {
   const maxWait = opts.timeoutMs ?? 10_000
   const maxPages = opts.maxPages ?? 10
   const maxEvents = opts.maxEvents ?? Number.POSITIVE_INFINITY
@@ -130,6 +136,13 @@ export function createRelayClient(
       )
 
       return [...byId.values()]
+    },
+    subscribe(relays, filter, onEvent) {
+      assertFirehose(filter)
+      const sub = pool.subscribeMany(relays, filter, {
+        onevent: (event) => onEvent(event as unknown as NostrEvent),
+      })
+      return { close: () => sub.close() }
     },
     close() {
       pool.close([])
