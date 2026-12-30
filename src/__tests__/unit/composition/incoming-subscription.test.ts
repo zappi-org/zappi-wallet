@@ -48,11 +48,12 @@ describe('createIncomingRouter', () => {
 describe('createIncomingSubscription', () => {
   function setup(
     route: (m: UnwrappedMessage, ctx: { source: 'live' | 'recovery' }) => Promise<void> = vi.fn().mockResolvedValue(undefined),
-    extras?: () => { pubkey: string; secret: string }[],
+    extras?: () => { pubkey: string; secret: string; unlessBlocked?: boolean }[],
+    isBlocked?: (pubkey: string) => Promise<boolean>,
   ) {
     const unsub = vi.fn()
     const gateway = { subscribeGiftWraps: vi.fn().mockReturnValue(unsub) }
-    const sub = createIncomingSubscription({ gateway, route, getPersistentRelays: () => ['wss://r'], getExtraRecipients: extras })
+    const sub = createIncomingSubscription({ gateway, route, getPersistentRelays: () => ['wss://r'], getExtraRecipients: extras, isBlocked })
     return { sub, gateway, unsub, route }
   }
 
@@ -130,6 +131,114 @@ describe('createIncomingSubscription', () => {
       sub.start('pk')
 
       expect(gateway.subscribeGiftWraps).toHaveBeenCalledTimes(2)
+    })
+
+    describe('a key marked unless-blocked', () => {
+      const retired = () => [{ pubkey: 'old-pk', secret: 'old-sk', unlessBlocked: true }]
+      const arrive = async (isBlocked: ((p: string) => Promise<boolean>) | undefined, sender = 'someone') => {
+        const route = vi.fn().mockResolvedValue(undefined)
+        const { sub, gateway } = setup(route, retired, isBlocked)
+        sub.start('pk')
+        const onOld = gateway.subscribeGiftWraps.mock.calls.find(([p]) => p.recipientPubkey === 'old-pk')![1]
+        await onOld({ ...msg('x'), sender })
+        return route
+      }
+
+      it('passes on what someone not blocked wrote to it, a friend or not, as on my npub', async () => {
+        const route = await arrive(async () => false)
+
+        expect(route).toHaveBeenCalledOnce()
+      })
+
+      it('drops what someone I blocked wrote to it', async () => {
+        const route = await arrive(async (p) => p === 'blocked-one', 'blocked-one')
+
+        expect(route).not.toHaveBeenCalled()
+      })
+
+      it('drops everything when it cannot tell who is blocked', async () => {
+        const route = await arrive(undefined)
+
+        expect(route).not.toHaveBeenCalled()
+      })
+
+      it('drops it when asking who is blocked fails, rather than letting it through', async () => {
+        const route = await arrive(async () => { throw new Error('db closed') })
+
+        expect(route).not.toHaveBeenCalled()
+      })
+
+      it('asks about the sender of the message, not the key', async () => {
+        const isBlocked = vi.fn().mockResolvedValue(false)
+
+        await arrive(isBlocked, 'the-sender')
+
+        expect(isBlocked).toHaveBeenCalledExactlyOnceWith('the-sender')
+      })
+
+      it('does not hold back what arrives on the wallet key or on a key not marked', async () => {
+        const route = vi.fn().mockResolvedValue(undefined)
+        const { sub, gateway } = setup(route, () => [{ pubkey: 'cur-pk', secret: 'cur-sk' }], async () => true)
+        sub.start('pk')
+
+        for (const [, handler] of gateway.subscribeGiftWraps.mock.calls) await handler({ ...msg('x'), sender: 'blocked-one' })
+
+        expect(route).toHaveBeenCalledTimes(2)
+      })
+    })
+
+    describe('refresh', () => {
+      it('opens the subscriptions again with the keys as they are now', () => {
+        let key = 'first'
+        const { sub, gateway, unsub } = setup(undefined, () => [{ pubkey: key, secret: 's' }])
+        sub.start('pk')
+
+        key = 'second'
+        sub.refresh()
+
+        expect(unsub).toHaveBeenCalledTimes(2)
+        expect(gateway.subscribeGiftWraps.mock.calls.map(([p]) => p.recipientPubkey)).toEqual(['pk', 'first', 'pk', 'second'])
+      })
+
+      it('keeps listening on the wallet key it was started with', () => {
+        const { sub, gateway } = setup(undefined, extras)
+        sub.start('the-wallet')
+
+        sub.refresh()
+
+        expect(gateway.subscribeGiftWraps.mock.calls[2][0].recipientPubkey).toBe('the-wallet')
+      })
+
+      it('does nothing before it was started', () => {
+        const { sub, gateway } = setup(undefined, extras)
+
+        sub.refresh()
+
+        expect(gateway.subscribeGiftWraps).not.toHaveBeenCalled()
+      })
+
+      it('does nothing after it was stopped', () => {
+        const { sub, gateway } = setup(undefined, extras)
+        sub.start('pk')
+        sub.stop()
+        gateway.subscribeGiftWraps.mockClear()
+
+        sub.refresh()
+
+        expect(gateway.subscribeGiftWraps).not.toHaveBeenCalled()
+      })
+
+      it('can still be stopped, and then started, as before', () => {
+        const { sub, gateway, unsub } = setup(undefined, extras)
+        sub.start('pk')
+        sub.refresh()
+
+        sub.stop()
+        expect(unsub).toHaveBeenCalledTimes(4)
+        sub.start('pk')
+
+        expect(gateway.subscribeGiftWraps).toHaveBeenCalledTimes(6)
+      })
     })
 
     it('opens only the wallet key when there is no extra key', () => {

@@ -170,9 +170,12 @@ export class RelationService implements RelationUseCase {
 
     const { relation, effects } = outcome.value
     if (outcome.value.changed) {
-      this.announce()
       // `before` is set inside the transaction above; TypeScript cannot see the assignment.
-      if ((before as Relation | null)?.state === 'friend' && relation.state !== 'friend') await this.forgetCard(pubkey)
+      const friendEnded = (before as Relation | null)?.state === 'friend' && relation.state !== 'friend'
+      // Told before the announcement, so my receive key is already replaced when the backup is scheduled.
+      if (friendEnded) this.eventBus?.emit({ type: 'relation:friend-ended', payload: { pubkey } })
+      this.announce()
+      if (friendEnded) await this.forgetCard(pubkey)
     }
     return Ok({ relation, delivered: await this.send(pubkey, effects) })
   }

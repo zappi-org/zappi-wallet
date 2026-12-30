@@ -292,6 +292,59 @@ describe('RelationService events and cards', () => {
     expect(cards.delete).toHaveBeenCalledExactlyOnceWith(key(3))
   })
 
+  describe('the friend-ended event', () => {
+    const ended = (pubkey: string) => ({ type: 'relation:friend-ended', payload: { pubkey } })
+
+    it.each(['unfriend', 'block'] as const)('is sent when I %s a friend', async (action) => {
+      await befriend(6)
+      emit.mockClear()
+
+      await service.act(key(6), action)
+
+      expect(emit).toHaveBeenCalledWith(ended(key(6)))
+    })
+
+    it('is sent before the relation change is announced', async () => {
+      await befriend(7)
+      emit.mockClear()
+
+      await service.act(key(7), 'block')
+
+      expect(emit.mock.calls.map(([e]) => e.type)).toEqual(['relation:friend-ended', 'relations:changed'])
+    })
+
+    it('is sent once for each friend that ends', async () => {
+      await befriend(8)
+      await befriend(9)
+      emit.mockClear()
+
+      await service.act(key(8), 'block')
+      await service.act(key(9), 'unfriend')
+
+      expect(emit.mock.calls.filter(([e]) => e.type === 'relation:friend-ended')).toHaveLength(2)
+    })
+
+    it.each([
+      ['a request I declined', async () => { await service.receive(key(10), 'request', clock); await service.act(key(10), 'decline') }],
+      ['a stranger I blocked', async () => { await service.act(key(11), 'block') }],
+      ['a request that arrived', async () => { await service.receive(key(12), 'request', clock) }],
+    ])('is not sent for %s, who never held my card', async (_name, run) => {
+      await run()
+
+      expect(emit.mock.calls.filter(([e]) => e.type === 'relation:friend-ended')).toEqual([])
+    })
+
+    it('is not sent when a block changes nothing', async () => {
+      await befriend(13)
+      await service.act(key(13), 'block')
+      emit.mockClear()
+
+      await service.act(key(13), 'block')
+
+      expect(emit).not.toHaveBeenCalled()
+    })
+  })
+
   it('keeps cards when a relation that was not a friendship ends', async () => {
     await service.receive(key(4), 'request', clock)
 

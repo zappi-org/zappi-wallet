@@ -28,7 +28,7 @@ import { CardRefresher } from "./card-refresher";
 import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
 import { NostrMintBackupStore } from "@/adapters/nostr/nostr-mint-backup-store.adapter";
 import { MintBackupRefresher } from "./mint-backup-refresher";
-import { createInboxKeys } from "./inbox-keys";
+import { createInboxKeys, rotateOnFriendEnded } from "./inbox-keys";
 import { LocalInboxEpochStore } from "@/adapters/storage/inbox-epoch.store.adapter";
 import { createFriendPaymentRequests } from "./friend-payment-request";
 import { FriendPaymentRequestSender } from "@/core/services/friend-payment-request-sender.service";
@@ -307,13 +307,21 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     nostrGateway,
     eventBus,
     getSettings: () => useAppStore.getState().settings,
-    getInboxPub: () => inboxKeys.current()?.publicKeyHex,
+    getInboxPub: () => inboxKeys.expose()?.publicKeyHex,
   });
 
   const cardRefresher = new CardRefresher(
     relation,
     () => ({ ...useAppStore.getState().settings, inboxPub: inboxKeys.current()?.publicKeyHex }),
-    (onChange) => useAppStore.subscribe((s) => s.settings, onChange),
+    (onChange) => {
+      // A friend ending replaces my receive key, which the card names, so the friends that remain are told.
+      const offSettings = useAppStore.subscribe((s) => s.settings, onChange);
+      const offFriend = eventBus.on("relation:friend-ended", onChange);
+      return () => {
+        offSettings();
+        offFriend();
+      };
+    },
     new SentFingerprintStore(CARD_SENT_KEY),
   );
   const mintBackupRefresher = new MintBackupRefresher(
@@ -349,6 +357,9 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       friendPaymentRequest,
       inboxKeys,
     });
+
+  // A friend I end still holds the card with my receive key: make a new one and listen on it.
+  rotateOnFriendEnded({ eventBus, inboxKeys, incomingSubscription });
 
   // The one account backup service: the restore from a phrase and the automatic saves share its queue.
   const accountBackup = createAccountBackup({
