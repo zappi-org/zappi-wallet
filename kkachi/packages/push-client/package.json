@@ -10,7 +10,8 @@
     "./protocol": "./src/protocol.ts",
     "./inbox-key": "./src/inbox-key.ts",
     "./register": "./src/register.ts",
-    "./push-target": "./src/push-target.ts"
+    "./push-target": "./src/push-target.ts",
+    "./trigger": "./src/trigger.ts"
   },
   "files": [
     "src",

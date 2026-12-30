@@ -54,3 +54,44 @@ describe('loadConfig (.env driven)', () => {
     expect(loadConfig({ ALLOWED_KINDS: '' }).allowedKinds).toEqual([1059])
   })
 })
+
+describe('loadConfig trigger path', () => {
+  const KEY = 'ab'.repeat(32)
+
+  test('is off until the server has a key', () => {
+    expect(loadConfig({}).trigger).toBeUndefined()
+    expect(loadConfig({ SERVER_SECRET_KEY: '   ' }).trigger).toBeUndefined()
+  })
+
+  test('reads the key and the limits, with defaults', () => {
+    const c = loadConfig({ SERVER_SECRET_KEY: KEY.toUpperCase() })
+    expect(c.trigger).toEqual({
+      secretKey: KEY,
+      backfillSec: 300,
+      maxAgeSec: 600,
+      ttlSec: 3600,
+      rateBurst: 200,
+      rateRefillPerMin: 6000,
+      extraEndpointHosts: [],
+    })
+    const custom = loadConfig({
+      SERVER_SECRET_KEY: KEY,
+      TRIGGER_BACKFILL_SEC: '60',
+      TRIGGER_MAX_AGE_SEC: '90',
+      TRIGGER_TTL_SEC: '120',
+      TRIGGER_RATE_BURST: '7',
+      TRIGGER_RATE_REFILL_PER_MIN: '8',
+      PUSH_ENDPOINT_HOSTS: 'Push.Example.org, other.example',
+    })
+    expect(custom.trigger).toMatchObject({
+      backfillSec: 60, maxAgeSec: 90, ttlSec: 120, rateBurst: 7, rateRefillPerMin: 8,
+      extraEndpointHosts: ['push.example.org', 'other.example'],
+    })
+  })
+
+  test('stops on a key that is not 64 hex, instead of starting without triggers', () => {
+    for (const bad of ['abc', 'zz'.repeat(32), KEY + 'a']) {
+      expect(() => loadConfig({ SERVER_SECRET_KEY: bad })).toThrow('SERVER_SECRET_KEY')
+    }
+  })
+})

@@ -1,6 +1,6 @@
 /**
- * [shell] Web Push delivery (VAPID). The payload is always content-less; this
- * sender never sees or builds content.
+ * [shell] Web Push delivery (VAPID). This sender never builds content: the payload is a wake-up hint, or
+ * for a v3 trigger the text the sending friend sealed to the receiving device, passed on unread.
  */
 
 import webpush from 'web-push'
@@ -16,7 +16,8 @@ export class PushGoneError extends Error {
   }
 }
 
-export type PushSender = (sub: PushMaterial, payload: string) => Promise<void>
+/** `ttl`: seconds the push service may hold the push for a device that is off. Default 60. */
+export type PushSender = (sub: PushMaterial, payload: string, options?: { ttl?: number }) => Promise<void>
 
 /** Injected for tests; defaults to web-push's real sender. */
 export type WebPushSend = (
@@ -30,9 +31,9 @@ export function createWebPushSender(
   send: WebPushSend = webpush.sendNotification as unknown as WebPushSend,
 ): PushSender {
   webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey)
-  return async (sub, payload) => {
+  return async (sub, payload, options) => {
     try {
-      await send(sub, payload, { TTL: 60, urgency: 'normal' })
+      await send(sub, payload, { TTL: options?.ttl ?? 60, urgency: 'normal' })
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode
       if (status === 404 || status === 410) throw new PushGoneError(sub.endpoint)
