@@ -25,8 +25,11 @@ vi.mock('@/ui/components/common/BottomSheet', () => ({
     ) : null,
 }))
 
+let gateway: ReturnType<typeof createPushGatewayMock>
+
 function renderPage(saveSettings = vi.fn().mockResolvedValue(undefined)) {
-  const registry = createMockRegistry({ pushNotifications: createPushGatewayMock() as never })
+  gateway = createPushGatewayMock()
+  const registry = createMockRegistry({ pushNotifications: gateway as never })
   render(
     <ServiceContext.Provider value={registry}>
       <PushNotificationSettingPage onBack={vi.fn()} saveSettings={saveSettings} />
@@ -48,7 +51,7 @@ describe('swap alerts level', () => {
   it('shows the current level in a dropdown field, off by default', () => {
     renderPage()
     expect(trigger()).toHaveTextContent('settings.swapPushMode.off')
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'settings.swapPushNotifications' })).toBeNull()
   })
 
   it('is unavailable until push notifications are on', () => {
@@ -79,7 +82,7 @@ describe('swap alerts level', () => {
     fireEvent.click(confirmButton())
     expect(save).toHaveBeenCalledTimes(1)
     expect(save).toHaveBeenCalledWith({ swapPushMode: mode })
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'settings.swapPushNotifications' })).toBeNull()
   })
 
   it('confirming an unchanged level just closes the picker', () => {
@@ -88,7 +91,7 @@ describe('swap alerts level', () => {
     fireEvent.click(trigger())
     fireEvent.click(confirmButton())
     expect(save).not.toHaveBeenCalled()
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'settings.swapPushNotifications' })).toBeNull()
   })
 
   it('discards the draft when the picker is dismissed, and reopens on the saved level', () => {
@@ -97,10 +100,63 @@ describe('swap alerts level', () => {
     fireEvent.click(trigger())
     fireEvent.click(option('chain'))
     fireEvent.click(screen.getByTestId('sheet-dismiss'))
-    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'settings.swapPushNotifications' })).toBeNull()
     expect(save).not.toHaveBeenCalled()
     fireEvent.click(trigger())
     expect(option('reminder')).toHaveAttribute('aria-checked', 'true')
     expect(option('chain')).toHaveAttribute('aria-checked', 'false')
+  })
+})
+
+describe('what pushes show', () => {
+  const radio = (level: string) => screen.getByTestId(`push-level-${level}`)
+
+  it('shows details when push is on and details are not turned off', () => {
+    setSettings({ pushNotificationsEnabled: true, pushShowContent: undefined })
+    renderPage()
+    expect(radio('content')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it.each([
+    [{ pushNotificationsEnabled: true, pushShowContent: false }, 'hidden'],
+    [{ pushNotificationsEnabled: false, pushShowContent: true }, 'off'],
+  ])('reads %j as %s', (settings, level) => {
+    setSettings(settings)
+    renderPage()
+    expect(radio(level)).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('switches between showing and hiding without touching the push subscription', () => {
+    setSettings({ pushNotificationsEnabled: true, pushShowContent: true })
+    const save = renderPage()
+    fireEvent.click(radio('hidden'))
+    expect(save).toHaveBeenCalledWith({ pushShowContent: false })
+  })
+
+  it('asks before turning push off and only then turns it off', async () => {
+    setSettings({ pushNotificationsEnabled: true, pushShowContent: true })
+    const save = renderPage()
+    fireEvent.click(radio('off'))
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('settings.pushOffConfirmAction'))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ pushNotificationsEnabled: false }))
+    expect(gateway.disable).toHaveBeenCalled()
+  })
+
+  it('cancelling the confirmation leaves push on', () => {
+    setSettings({ pushNotificationsEnabled: true, pushShowContent: true })
+    const save = renderPage()
+    fireEvent.click(radio('off'))
+    fireEvent.click(screen.getByText('common.cancel'))
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('turns push on together with the chosen level', async () => {
+    setSettings({ pushNotificationsEnabled: false, pushShowContent: true })
+    const save = renderPage()
+    fireEvent.click(radio('hidden'))
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenCalledWith({ pushNotificationsEnabled: true, pushShowContent: false }),
+    )
   })
 })

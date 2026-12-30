@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore, type Toast } from '@/store'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { DEFAULT_RELAYS } from '@/core/constants'
-import { ChevronDown } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Switch } from '@/ui/components/common/Switch'
 import { Button } from '@/ui/components/common/Button'
@@ -14,6 +14,10 @@ import type { PushDevToolsAdapter } from '@/adapters/runtime/push-dev-tools.adap
 import { PUSH_LABEL_TITLE, PUSH_LABEL_ZAPPI_NIP_17, type PushDevOptions } from '@/adapters/runtime/web-push.adapter'
 
 const SWAP_PUSH_MODES: readonly SwapPushMode[] = ['off', 'reminder', 'chain']
+
+/** What a push shows: friends' names and amounts, the plain wording for everyone, or no push at all. */
+type PushLevel = 'content' | 'hidden' | 'off'
+const PUSH_LEVELS: readonly PushLevel[] = ['content', 'hidden', 'off']
 
 interface PushNotificationSettingPageProps {
   onBack: () => void
@@ -31,22 +35,28 @@ export function PushNotificationSettingPage({
   const gateway = registry.pushNotifications
   const relays = useAppStore((s) => s.settings.relays)
   const enabled = useAppStore((s) => s.settings.pushNotificationsEnabled ?? false)
+  const showContent = useAppStore((s) => s.settings.pushShowContent ?? true)
   const hideInForeground = useAppStore((s) => s.settings.hideNotificationInForeground ?? true)
   const swapPushMode = useAppStore((s) => s.settings.swapPushMode ?? 'off')
   const addToast = useAppStore((s) => s.addToast)
 
   const [busy, setBusy] = useState(false)
   const [modeSheetOpen, setModeSheetOpen] = useState(false)
+  const [offSheetOpen, setOffSheetOpen] = useState(false)
   // Picker choice before it is confirmed; dismissing the sheet drops it.
   const [draftMode, setDraftMode] = useState<SwapPushMode>(swapPushMode)
   const [permission, setPermission] = useState(() => gateway.permission())
 
-  const handleToggle = useCallback(
-    async (next: boolean) => {
+  const handleLevel = useCallback(
+    async (next: PushLevel) => {
       if (busy) return
+      if (next === 'off') {
+        setOffSheetOpen(true)
+        return
+      }
       setBusy(true)
       try {
-        if (next) {
+        if (!enabled) {
           // Watch the same relay set the gateway receives on, not just settings
           const result = await gateway.enableDetailed([
             ...new Set([...DEFAULT_RELAYS, ...relays]),
@@ -64,26 +74,39 @@ export function PushNotificationSettingPage({
             })
             return
           }
-          await saveSettings({ pushNotificationsEnabled: true })
+          await saveSettings({ pushNotificationsEnabled: true, pushShowContent: next === 'content' })
           addToast({
             type: 'success',
             message: t('settings.pushNotificationsOn'),
             duration: 3000,
           })
         } else {
-          await gateway.disable()
-          setPermission(gateway.permission())
-          await saveSettings({ pushNotificationsEnabled: false })
+          await saveSettings({ pushShowContent: next === 'content' })
         }
       } catch (error) {
-        console.warn('[push] toggle failed:', error)
+        console.warn('[push] level change failed:', error)
         addToast({ type: 'error', message: t('lock.errorOccurred'), duration: 4000 })
       } finally {
         setBusy(false)
       }
     },
-    [busy, gateway, relays, saveSettings, addToast, t],
+    [busy, enabled, gateway, relays, saveSettings, addToast, t],
   )
+
+  const handleConfirmOff = useCallback(async () => {
+    setOffSheetOpen(false)
+    setBusy(true)
+    try {
+      await gateway.disable()
+      setPermission(gateway.permission())
+      await saveSettings({ pushNotificationsEnabled: false })
+    } catch (error) {
+      console.warn('[push] turning off failed:', error)
+      addToast({ type: 'error', message: t('lock.errorOccurred'), duration: 4000 })
+    } finally {
+      setBusy(false)
+    }
+  }, [gateway, saveSettings, addToast, t])
 
   const handleConfirmMode = useCallback(() => {
     setModeSheetOpen(false)
@@ -98,22 +121,48 @@ export function PushNotificationSettingPage({
   const modeDisabled = !supported || !enabled
   const denied = supported && permission === 'denied'
   const active = enabled && permission === 'granted'
+  const level: PushLevel = !enabled ? 'off' : showContent ? 'content' : 'hidden'
 
   return (
     <SettingsDetailPage title={t('settings.pushNotifications')} onBack={onBack}>
-      <div className="px-5 py-4 flex items-center justify-between border-b border-border">
-        <div className="flex-1 mr-3">
-          <p className="text-body font-medium">{t('settings.pushNotifications')}</p>
-          <p className="text-caption text-foreground-muted mt-0.5">
-            {t('settings.pushNotificationsDescription')}
-          </p>
+      <div className="px-5 pt-4 pb-2">
+        <p className="text-caption text-foreground-muted mb-2">{t('settings.pushVisibility')}</p>
+        <div role="radiogroup" aria-label={t('settings.pushVisibility')} className="flex flex-col gap-2">
+          {PUSH_LEVELS.map((value) => {
+            const selected = level === value
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={!supported || busy}
+                data-testid={`push-level-${value}`}
+                onClick={() => void handleLevel(value)}
+                className={cn(
+                  'w-full min-h-11 flex items-start gap-3 text-left rounded-card px-3 py-3 transition-colors disabled:opacity-50',
+                  selected ? 'border-2 border-brand' : 'border border-border',
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    'mt-0.5 w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center',
+                    selected ? 'border-brand' : 'border-border',
+                  )}
+                >
+                  {selected && <span className="w-2.5 h-2.5 rounded-full bg-brand" />}
+                </span>
+                <span className="flex-1">
+                  <span className="block text-body font-medium">{t(`settings.pushLevel.${value}`)}</span>
+                  <span className="block text-caption text-foreground-muted mt-0.5">
+                    {t(`settings.pushLevel.${value}Description`)}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
         </div>
-        <Switch
-          checked={enabled}
-          disabled={!supported || busy}
-          label={t('settings.pushNotifications')}
-          onChange={handleToggle}
-        />
       </div>
 
       <div className="px-5 py-4 flex items-center justify-between border-b border-border">
@@ -133,11 +182,8 @@ export function PushNotificationSettingPage({
         />
       </div>
 
-      <div className="px-5 py-4 border-b border-border">
-        <p className="text-body font-medium">{t('settings.swapPushNotifications')}</p>
-        <p className="text-caption text-foreground-muted mt-0.5 mb-2">
-          {t('settings.swapPushNotificationsDescription')}
-        </p>
+      <div className="px-5 pt-2 pb-4 border-b border-border">
+        <p className="text-caption text-foreground-muted mb-2">{t('settings.pushByKind')}</p>
         <button
           type="button"
           aria-haspopup="dialog"
@@ -153,8 +199,11 @@ export function PushNotificationSettingPage({
             modeDisabled && 'opacity-50 cursor-not-allowed',
           )}
         >
-          <span className="text-body font-medium">{t(`settings.swapPushMode.${swapPushMode}`)}</span>
-          <ChevronDown className="w-4 h-4 shrink-0 text-foreground-muted" strokeWidth={1.8} />
+          <span className="text-body font-medium">{t('settings.swapPushNotifications')}</span>
+          <span className="flex items-center gap-1 text-caption text-foreground-muted">
+            {t(`settings.swapPushMode.${swapPushMode}`)}
+            <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+          </span>
         </button>
       </div>
 
@@ -190,6 +239,24 @@ export function PushNotificationSettingPage({
           })}
           <Button variant="primary" size="lg" className="mt-2" onClick={handleConfirmMode}>
             {t('common.confirm')}
+          </Button>
+        </div>
+      </BottomSheet>
+
+      <BottomSheet
+        isOpen={offSheetOpen}
+        onClose={() => setOffSheetOpen(false)}
+        title={t('settings.pushOffConfirmTitle')}
+        portal
+        closeWhenCovered
+      >
+        <div className="px-5 pt-2 pb-app flex flex-col gap-3">
+          <p className="text-body text-foreground-muted">{t('settings.pushOffConfirmBody')}</p>
+          <Button variant="primary" size="lg" onClick={() => void handleConfirmOff()}>
+            {t('settings.pushOffConfirmAction')}
+          </Button>
+          <Button variant="secondary" size="lg" onClick={() => setOffSheetOpen(false)}>
+            {t('common.cancel')}
           </Button>
         </div>
       </BottomSheet>
