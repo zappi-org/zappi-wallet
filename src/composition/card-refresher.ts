@@ -15,6 +15,8 @@ interface CardSource {
   mints: string[]
   relays: string[]
   inboxPub?: string
+  /** The key friends seal notification text to; a change of it is a change of the card. */
+  notifyPub?: string
   /** My sealed push target; a change of it is a change of the card. */
   pushTarget?: string
 }
@@ -26,10 +28,11 @@ interface CardSource {
  */
 const fingerprint = (source: CardSource): string => {
   const card = buildContactCard(
-    { mints: source.mints ?? [], relays: source.relays ?? [], inboxPub: source.inboxPub, pushTarget: source.pushTarget },
+    { mints: source.mints ?? [], relays: source.relays ?? [], inboxPub: source.inboxPub, notifyPub: source.notifyPub, pushTarget: source.pushTarget },
     Date.now(),
   )
   const parts: unknown[] = [card.mints, [...card.relays].sort(), card.inboxPub ?? null]
+  if (card.notifyPub) parts.push(card.notifyPub)
   if (card.pushTarget) parts.push(card.pushTarget)
   return JSON.stringify(parts)
 }

@@ -183,3 +183,34 @@ describe('push target on the card', () => {
   })
 })
 
+
+describe('notify key on the card', () => {
+  const KEY = 'ab'.repeat(32)
+  const source = { mints: ['https://mint.example'], relays: ['wss://relay.example'] }
+
+  it('names the key when it is one, and leaves it out otherwise', () => {
+    expect(buildContactCard({ ...source, notifyPub: KEY }, NOW).notifyPub).toBe(KEY)
+    expect(buildContactCard(source, NOW)).not.toHaveProperty('notifyPub')
+    for (const bad of ['', 'xyz', 'AB'.repeat(32), 'ab'.repeat(31), 'ab'.repeat(33)]) {
+      expect(buildContactCard({ ...source, notifyPub: bad }, NOW)).not.toHaveProperty('notifyPub')
+    }
+  })
+
+  it('is read from a friend’s card, and a malformed one is dropped without failing the card', () => {
+    const ok = parse(card({ notifyPub: KEY }))
+    expect((ok as { value: ContactCard }).value.notifyPub).toBe(KEY)
+
+    for (const bad of ['xyz', 7, null, 'AB'.repeat(32)]) {
+      const result = parse(card({ notifyPub: bad, inboxPub: 'c'.repeat(64) }))
+      expect(result.ok).toBe(true)
+      const value = (result as { value: ContactCard }).value
+      expect(value).not.toHaveProperty('notifyPub')
+      expect(value.inboxPub).toBe('c'.repeat(64))
+    }
+  })
+
+  it('does not stop a card from reaching an app that does not know it', () => {
+    const value = (parse(card({ notifyPub: KEY })) as { value: ContactCard }).value
+    expect(JSON.parse(serializeContactCard(value)).notifyPub).toBe(KEY)
+  })
+})

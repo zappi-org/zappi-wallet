@@ -413,3 +413,48 @@ describe('CardRefresher and my push target', () => {
   })
 })
 
+
+describe('CardRefresher and my notify key', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  const KEY = 'cd'.repeat(32)
+  const OTHER = 'ef'.repeat(32)
+  // What an app that did not know the notify key recorded as sent: mints, relays and no receive key.
+  const BEFORE = JSON.stringify([A.mints, [...A.relays].sort(), null])
+
+  function setup(stored: string | null, notifyPub?: string) {
+    let source: { mints: string[]; relays: string[]; notifyPub?: string } = { ...A, notifyPub }
+    let onChange: () => void = () => {}
+    const send = sendMock()
+    const store = memoryStore(stored)
+    const refresher = new CardRefresher({ sendCardToFriends: send }, () => source, (cb) => { onChange = cb; return () => {} }, store)
+    return { send, refresher, set: (next?: string) => { source = { ...A, notifyPub: next }; onChange() } }
+  }
+
+  it('sends the card when friends are first told the key, when it changes, and when it is withdrawn', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    expect(send).not.toHaveBeenCalled() // upgrading alone sends nothing
+
+    set(KEY)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(1)
+
+    set(OTHER)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(2)
+
+    set(undefined)
+    await wait()
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it('ignores a key that is not one: the card would not carry it', async () => {
+    const { send, refresher, set } = setup(BEFORE)
+    refresher.start()
+    set('not a key')
+    await wait()
+    expect(send).not.toHaveBeenCalled()
+  })
+})
