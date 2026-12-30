@@ -13,11 +13,13 @@ import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repos
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import { sealPushContent } from './internal/push-content'
 
-/** Relays to publish a trigger to: those of the server I also use, else all of the server's. */
-export function chooseTriggerRelays(serverRelays: string[], mine: string[]): string[] {
-  const own = new Set(mine.map((r) => r.replace(/\/+$/, '').toLowerCase()))
-  const shared = serverRelays.filter((r) => own.has(r.replace(/\/+$/, '').toLowerCase()))
-  return shared.length > 0 ? shared : serverRelays
+/** The server's relays that I also use (tried first, since I chose them), and the rest (tried if those fail). */
+export function chooseTriggerRelays(serverRelays: string[], mine: string[]): { first: string[]; rest: string[] } {
+  const norm = (r: string) => r.replace(/\/+$/, '').toLowerCase()
+  const own = new Set(mine.map(norm))
+  const shared = serverRelays.filter((r) => own.has(norm(r)))
+  if (shared.length === 0) return { first: serverRelays, rest: [] }
+  return { first: shared, rest: serverRelays.filter((r) => !own.has(norm(r))) }
 }
 
 export class NostrPushWaker implements PushWaker {
@@ -43,7 +45,14 @@ export class NostrPushWaker implements PushWaker {
 
       const text = card.notifyPub ? this.seal(card.notifyPub, params.amountSats) : undefined
       const wrap = createPushTriggerWrap(this.deps.serverPubkey, { target: card.pushTarget, ...(text ? { text } : {}) }, Math.floor(this.now() / 1000))
-      await this.gateway.publishSignedTo(wrap, chooseTriggerRelays(this.deps.serverRelays, this.deps.myRelays()))
+      const { first, rest } = chooseTriggerRelays(this.deps.serverRelays, this.deps.myRelays())
+      try {
+        await this.gateway.publishSignedTo(wrap, first)
+      } catch (error) {
+        // The relays I chose did not take it: the others the server listens on still may.
+        if (rest.length === 0) throw error
+        await this.gateway.publishSignedTo(wrap, rest)
+      }
     } catch (error) {
       // Not a reason to fail a payment that already went through; the friend's own sync still finds it.
       console.warn('[PushWaker] could not wake the friend:', error instanceof Error ? error.message : 'unknown')

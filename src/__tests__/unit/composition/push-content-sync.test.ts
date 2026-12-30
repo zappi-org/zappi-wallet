@@ -150,15 +150,38 @@ describe('PushContentSync', () => {
     warn.mockRestore()
   })
 
-  it('stops listening, and writes nothing that was still waiting', async () => {
+  it('stops listening, and writes a change that was still waiting instead of dropping it', async () => {
     const { sync, store, stopListening, change } = setup()
     sync.start()
     change()
     await sync.stop()
-    await settle()
 
     expect(stopListening).toHaveBeenCalledTimes(1)
+    expect(store.save).toHaveBeenCalledTimes(1)
+    await settle()
+    expect(store.save).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not lose turning content off to a stop that comes right after', async () => {
+    const { sync, store, set } = setup()
+    sync.start()
+    await settle()
+    store.save.mockClear()
+    set({ pushNotificationsEnabled: true, pushShowContent: false })
+    await sync.stop()
+
+    expect(store.clear).toHaveBeenCalledTimes(1)
     expect(store.save).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing on stop when nothing was waiting', async () => {
+    const { sync, store } = setup()
+    sync.start()
+    await settle()
+    store.save.mockClear()
+    await sync.stop()
+    expect(store.save).not.toHaveBeenCalled()
+    expect(store.clear).not.toHaveBeenCalled()
   })
 
   it('starts only once', async () => {

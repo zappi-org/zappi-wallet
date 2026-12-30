@@ -40,12 +40,16 @@ export class PushContentSync {
     this.schedule()
   }
 
-  /** Resolves when a write that already started has finished. */
+  /** Resolves when the writes that are waiting or have started have finished. */
   stop(): Promise<void> {
     this.stopListening?.()
     this.stopListening = null
-    if (this.timer !== null) clearTimeout(this.timer)
-    this.timer = null
+    if (this.timer !== null) {
+      clearTimeout(this.timer)
+      this.timer = null
+      // A change still waiting its turn is written now, not dropped: turning content off must not be lost to a lock or a closing tab.
+      this.running = this.running.then(() => this.write())
+    }
     return this.running
   }
 

@@ -125,7 +125,8 @@ async function buildContent(
 ): Promise<{ content: string; sats?: number }> {
   try {
     const decoded = await decodeToken(token)
-    const sats = decoded.proofs.reduce((sum, p) => sum + p.amount, 0)
+    // The friend's device says "sats", so only a token that is in sats can be announced.
+    const sats = (decoded.unit || 'sat') === 'sat' ? decoded.proofs.reduce((sum, p) => sum + p.amount, 0) : undefined
 
     const payload = buildPaymentPayload({
       mint: decoded.mint,

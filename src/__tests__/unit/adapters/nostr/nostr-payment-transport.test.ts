@@ -221,6 +221,14 @@ describe('NostrPaymentTransport — waking the friend', () => {
     expect(waker.wake).not.toHaveBeenCalled()
   })
 
+  it('does not announce a token that is not in sats as if it were', async () => {
+    const waker = { wake: vi.fn(async () => {}) }
+    const usd = vi.fn().mockResolvedValue({ mint: 'https://mint.test', unit: 'usd', proofs: [{ amount: 500 }] })
+    const transport = new NostrPaymentTransport(makeGateway(relays), usd, undefined, Date.now, waker)
+    expect((await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })).success).toBe(true)
+    expect(waker.wake).not.toHaveBeenCalled()
+  })
+
   it('does not wake anyone when the amount is not known (the raw token went out)', async () => {
     const waker = { wake: vi.fn(async () => {}) }
     const failing = vi.fn().mockRejectedValue(new Error('cannot decode'))

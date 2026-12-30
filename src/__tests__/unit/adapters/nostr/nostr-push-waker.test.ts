@@ -98,6 +98,19 @@ describe('NostrPushWaker', () => {
     expect(published[0]!.relays).toEqual(['wss://b.example'])
   })
 
+  it('falls back to the rest of the server\'s relays when the ones I use do not take it', async () => {
+    const tried: string[][] = []
+    const gateway = {
+      publishSignedTo: vi.fn(async (_e: NostrEvent, relays: string[]) => {
+        tried.push(relays)
+        if (relays.includes('wss://b.example')) throw new Error('refused')
+      }),
+    }
+    const waker = new NostrPushWaker(gateway, { get: async () => card() }, { senderSecretHex: meHex, serverPubkey: serverPub, serverRelays: SERVER_RELAYS, myRelays: () => ['wss://b.example'] }, () => NOW)
+    await waker.wake({ recipientPubkey: friendPub, amountSats: 10 })
+    expect(tried).toEqual([['wss://b.example'], ['wss://a.example']])
+  })
+
   it('never throws: a relay that refuses is only a warning', async () => {
     const { waker } = setup({ publish: async () => { throw new Error('no relay took it') } })
     await expect(waker.wake({ recipientPubkey: friendPub, amountSats: 10 })).resolves.toBeUndefined()
@@ -112,9 +125,12 @@ describe('NostrPushWaker', () => {
 })
 
 describe('chooseTriggerRelays', () => {
-  it('takes the shared ones, ignoring case and a trailing slash, else all of the server\'s', () => {
-    expect(chooseTriggerRelays(['wss://a.example', 'wss://b.example'], ['WSS://A.example/'])).toEqual(['wss://a.example'])
-    expect(chooseTriggerRelays(['wss://a.example'], ['wss://x.example'])).toEqual(['wss://a.example'])
-    expect(chooseTriggerRelays(['wss://a.example'], [])).toEqual(['wss://a.example'])
+  it('puts the shared ones first, ignoring case and a trailing slash, and keeps the rest for later', () => {
+    expect(chooseTriggerRelays(['wss://a.example', 'wss://b.example'], ['WSS://A.example/'])).toEqual({ first: ['wss://a.example'], rest: ['wss://b.example'] })
+  })
+
+  it('uses all of the server\'s relays when none are shared', () => {
+    expect(chooseTriggerRelays(['wss://a.example'], ['wss://x.example'])).toEqual({ first: ['wss://a.example'], rest: [] })
+    expect(chooseTriggerRelays(['wss://a.example'], [])).toEqual({ first: ['wss://a.example'], rest: [] })
   })
 })
