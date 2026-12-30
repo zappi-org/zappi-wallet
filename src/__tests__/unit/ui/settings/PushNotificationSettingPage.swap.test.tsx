@@ -47,6 +47,7 @@ describe('swap alerts level', () => {
 
   const trigger = () => screen.getByTestId('swap-push-mode-trigger')
   const option = (mode: string) => screen.getByTestId(`swap-push-mode-${mode}`)
+  const confirmButton = () => screen.getByText('common.confirm')
 
   it('shows the current level in a dropdown field, off by default', () => {
     renderPage()
@@ -54,9 +55,45 @@ describe('swap alerts level', () => {
     expect(screen.queryByRole('radiogroup', { name: 'settings.swapPushNotifications' })).toBeNull()
   })
 
-  it('is unavailable until push notifications are on', () => {
+  it('can be chosen while the other push alerts are off', () => {
     renderPage()
-    expect(trigger()).toBeDisabled()
+    expect(trigger()).toBeEnabled()
+  })
+
+  it('lists the levels from most to least alerting', () => {
+    renderPage()
+    fireEvent.click(trigger())
+    const order = screen.getAllByRole('radio', { name: /settings\.swapPushMode\./ }).map((r) => r.getAttribute('data-testid'))
+    expect(order).toEqual(['swap-push-mode-chain', 'swap-push-mode-reminder', 'swap-push-mode-off'])
+  })
+
+  it('subscribes when a level is chosen with every other alert off', async () => {
+    const save = renderPage()
+    fireEvent.click(trigger())
+    fireEvent.click(option('reminder'))
+    fireEvent.click(confirmButton())
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ swapPushMode: 'reminder' }))
+    expect(gateway.enableDetailed).toHaveBeenCalled()
+  })
+
+  it('keeps the subscription when swap alerts go off but push alerts stay on', async () => {
+    setSettings({ pushNotificationsEnabled: true, swapPushMode: 'chain' })
+    const save = renderPage()
+    fireEvent.click(trigger())
+    fireEvent.click(option('off'))
+    fireEvent.click(confirmButton())
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ swapPushMode: 'off' }))
+    expect(gateway.disable).not.toHaveBeenCalled()
+  })
+
+  it('drops the subscription when the last alert goes off', async () => {
+    setSettings({ pushNotificationsEnabled: false, swapPushMode: 'chain' })
+    const save = renderPage()
+    fireEvent.click(trigger())
+    fireEvent.click(option('off'))
+    fireEvent.click(confirmButton())
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ swapPushMode: 'off' }))
+    await vi.waitFor(() => expect(gateway.disable).toHaveBeenCalled())
   })
 
   it('opens a picker with all three levels and their descriptions', () => {
@@ -70,7 +107,6 @@ describe('swap alerts level', () => {
     }
   })
 
-  const confirmButton = () => screen.getByText('common.confirm')
 
   it.each(['off', 'reminder', 'chain'] as const)('selecting %s does not save until confirmed', (mode) => {
     setSettings({ pushNotificationsEnabled: true, swapPushMode: mode === 'off' ? 'chain' : 'off' })
@@ -134,7 +170,7 @@ describe('what pushes show', () => {
   })
 
   it('asks before turning push off and only then turns it off', async () => {
-    setSettings({ pushNotificationsEnabled: true, pushShowContent: true })
+    setSettings({ pushNotificationsEnabled: true, pushShowContent: true, swapPushMode: 'off' })
     const save = renderPage()
     fireEvent.click(radio('off'))
     expect(save).not.toHaveBeenCalled()
@@ -158,5 +194,21 @@ describe('what pushes show', () => {
     await vi.waitFor(() =>
       expect(save).toHaveBeenCalledWith({ pushNotificationsEnabled: true, pushShowContent: false }),
     )
+  })
+
+  it('keeps the subscription when push alerts go off but swap alerts stay on', async () => {
+    setSettings({ pushNotificationsEnabled: true, pushShowContent: true, swapPushMode: 'chain' })
+    const save = renderPage()
+    fireEvent.click(radio('off'))
+    fireEvent.click(screen.getByText('settings.pushOffConfirmAction'))
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith({ pushNotificationsEnabled: false }))
+    expect(gateway.disable).not.toHaveBeenCalled()
+  })
+
+  it('does not offer a test notification or relay settings', () => {
+    setSettings({ pushNotificationsEnabled: true })
+    renderPage()
+    expect(screen.queryByText('settings.pushNotificationsTest')).toBeNull()
+    expect(screen.queryByText('settings.manageRelays')).toBeNull()
   })
 })

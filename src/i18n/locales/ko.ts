@@ -462,7 +462,7 @@ export default {
     pushNotifications: '알림',
     pushNotificationsDescription: '앱이 닫혀 있을 때 결제가 도착하면 알림을 표시합니다',
     pushVisibility: '푸시에 보이는 내용',
-    pushByKind: '종류별',
+    pushByKind: '스왑',
     pushLevel: {
       content: '내용 표시',
       contentDescription: '친구가 보낸 알림만 이름과 금액이 보여요. 그 밖에는 일반 문구예요.',
@@ -471,15 +471,13 @@ export default {
       off: '알림 끄기',
       offDescription: '푸시를 받지 않아요. 앱을 열어야 알 수 있어요.',
     },
-    pushOffConfirmTitle: '알림을 끌까요?',
-    pushOffConfirmBody: '끄면 요청, 친구 요청, 스왑 완료를 앱을 열어야 알 수 있어요. 스왑 환불 마감 알림도 오지 않아요.',
-    pushOffConfirmAction: '알림 끄기',
+    pushOffConfirmTitle: '푸시 알림을 끌까요?',
+    pushOffConfirmBody: '끄면 요청과 친구 요청을 앱을 열어야 알 수 있어요. 스왑 알림은 따로 정해요.',
+    pushOffConfirmAction: '푸시 알림 끄기',
     pushNotificationsDenied: '알림 권한이 차단되어 있습니다. 브라우저 설정에서 알림을 허용하세요.',
     pushNotificationsFailed: '푸시 알림을 켜지 못했습니다. 연결을 확인하고 다시 시도하세요.',
     pushNotificationsUnsupported: '이 기기 또는 브라우저에서는 푸시 알림을 지원하지 않습니다.',
     pushNotificationsOn: '백그라운드 알림이 활성화되었습니다',
-    pushNotificationsTest: '테스트 알림 보내기',
-    pushNotificationsTestBody: '테스트 알림',
     hideNotificationInForeground: '앱 사용 중 알림 숨기기',
     hideNotificationInForegroundDescription: '앱을 보고 있을 때는 푸시 알림을 표시하지 않습니다',
     swapPushNotifications: '스왑 진행 알림',
@@ -487,20 +485,19 @@ export default {
 
     swapPushMode: {
 
-      off: '끔',
+      off: '끄기',
 
-      offDescription: '스왑 정보를 서버에 보내지 않아요. 알림도 없어요.',
+      offDescription: '스왑 정보를 서버에 보내지 않아요. 환불 마감 알림도 오지 않아요.',
 
       reminder: '리마인드만',
 
-      reminderDescription: '알릴 시각만 서버에 보내요. 주소나 금액 같은 체인 정보는 보내지 않아요.',
+      reminderDescription: '알릴 시각만 서버에 보내요. 주소나 금액은 보내지 않아요.',
 
-      chain: '진행 알림',
+      chain: '상태 업데이트',
 
-      chainDescription: '리마인드에 더해, 온체인 입금과 전송이 올라오고 확정될 때 알려요. 서버가 이 스왑의 주소와 금액을 조회할 수 있어요.',
+      chainDescription: '리마인드에 더해 입금과 확정을 알려요. 서버가 주소와 금액을 볼 수 있어요.',
 
     },
-    pushNotificationsRelayNote: '구독 릴레이는 사용자의 릴레이 설정을 따릅니다',
 
     // Descriptions
   },

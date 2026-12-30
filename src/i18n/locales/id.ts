@@ -458,7 +458,7 @@ export default {
     pushNotifications: 'Notifikasi',
     pushNotificationsDescription: 'Tampilkan notifikasi saat pembayaran tiba ketika aplikasi tertutup',
     pushVisibility: 'Isi yang tampil di notifikasi',
-    pushByKind: 'Menurut jenis',
+    pushByKind: 'Swap',
     pushLevel: {
       content: 'Tampilkan detail',
       contentDescription: 'Hanya notifikasi dari teman yang menampilkan nama dan jumlah. Selain itu memakai teks umum.',
@@ -467,15 +467,13 @@ export default {
       off: 'Matikan',
       offDescription: 'Kamu tidak menerima notifikasi. Buka aplikasi untuk mengetahuinya.',
     },
-    pushOffConfirmTitle: 'Matikan notifikasi?',
-    pushOffConfirmBody: 'Jika dimatikan, kamu harus membuka aplikasi untuk melihat permintaan, permintaan teman, dan swap yang selesai. Pengingat batas refund swap juga tidak akan datang.',
+    pushOffConfirmTitle: 'Matikan notifikasi push?',
+    pushOffConfirmBody: 'Jika dimatikan, kamu harus membuka aplikasi untuk melihat permintaan dan permintaan teman. Notifikasi swap diatur terpisah.',
     pushOffConfirmAction: 'Matikan',
     pushNotificationsDenied: 'Izin notifikasi diblokir. Izinkan notifikasi di pengaturan browser.',
     pushNotificationsFailed: 'Gagal mengaktifkan notifikasi push. Periksa koneksi Anda dan coba lagi.',
     pushNotificationsUnsupported: 'Notifikasi push tidak didukung di perangkat atau browser ini.',
     pushNotificationsOn: 'Notifikasi latar belakang diaktifkan',
-    pushNotificationsTest: 'Kirim notifikasi uji',
-    pushNotificationsTestBody: 'Notifikasi uji',
     hideNotificationInForeground: 'Sembunyikan notifikasi saat menggunakan aplikasi',
     hideNotificationInForegroundDescription: 'Hanya tampilkan notifikasi push saat aplikasi di latar belakang',
     swapPushNotifications: 'Notifikasi progres swap',
@@ -496,7 +494,6 @@ export default {
       chainDescription: 'Pengingat ditambah notifikasi saat setoran on-chain dan pengiriman masuk dan terkonfirmasi. Server dapat melihat alamat dan jumlah swap tersebut.',
 
     },
-    pushNotificationsRelayNote: 'Langganan push mengikuti pengaturan relay Anda',
 
     // Descriptions
   },

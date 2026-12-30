@@ -458,7 +458,7 @@ export default {
     pushNotifications: 'Notificaciones',
     pushNotificationsDescription: 'Mostrar una notificación cuando llegue un pago con la aplicación cerrada',
     pushVisibility: 'Qué muestran los avisos',
-    pushByKind: 'Por tipo',
+    pushByKind: 'Swaps',
     pushLevel: {
       content: 'Mostrar detalles',
       contentDescription: 'Solo los avisos de amigos muestran nombre e importe. Los demás usan el texto genérico.',
@@ -467,15 +467,13 @@ export default {
       off: 'Desactivar',
       offDescription: 'No recibes avisos. Abre la app para enterarte.',
     },
-    pushOffConfirmTitle: '¿Desactivar las notificaciones?',
-    pushOffConfirmBody: 'Si las desactivas, tendrás que abrir la app para ver solicitudes, solicitudes de amistad y swaps terminados. Tampoco llegará el aviso del plazo de reembolso del swap.',
+    pushOffConfirmTitle: '¿Desactivar los avisos push?',
+    pushOffConfirmBody: 'Si los desactivas, tendrás que abrir la app para ver solicitudes y solicitudes de amistad. Los avisos de swap se eligen aparte.',
     pushOffConfirmAction: 'Desactivar',
     pushNotificationsDenied: 'El permiso de notificaciones está bloqueado. Permite las notificaciones en la configuración del navegador.',
     pushNotificationsFailed: 'No se pudieron activar las notificaciones push. Comprueba tu conexión e inténtalo de nuevo.',
     pushNotificationsUnsupported: 'Las notificaciones push no son compatibles con este dispositivo o navegador.',
     pushNotificationsOn: 'Notificaciones en segundo plano activadas',
-    pushNotificationsTest: 'Enviar notificación de prueba',
-    pushNotificationsTestBody: 'Notificación de prueba',
     hideNotificationInForeground: 'Ocultar notificaciones mientras usas la app',
     hideNotificationInForegroundDescription: 'Solo mostrar notificaciones push cuando la app esté en segundo plano',
     swapPushNotifications: 'Avisos del progreso del swap',
@@ -496,7 +494,6 @@ export default {
       chainDescription: 'Recordatorios más avisos cuando el depósito on-chain y el envío llegan y se confirman. El servidor puede consultar la dirección y el importe de ese swap.',
 
     },
-    pushNotificationsRelayNote: 'Las suscripciones push siguen tu configuración de relés',
 
     // Descriptions
   },

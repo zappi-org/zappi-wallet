@@ -211,12 +211,9 @@ export function connectSwapPush(deps: SwapPushDeps): () => void {
   }
 }
 
-/** The wallet setting gate: swap alerts need push notifications on as well. */
+/** The wallet setting gate: swap alerts are chosen apart from the other push alerts. */
 export function swapPushSettings(): Pick<SwapPushDeps, 'mode' | 'onModeChange'> {
-  const mode = (): SwapPushMode => {
-    const settings = useAppStore.getState().settings
-    return settings.pushNotificationsEnabled ? (settings.swapPushMode ?? 'off') : 'off'
-  }
+  const mode = (): SwapPushMode => useAppStore.getState().settings.swapPushMode ?? 'off'
   return {
     mode,
     onModeChange: (listener) => {

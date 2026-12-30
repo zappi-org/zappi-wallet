@@ -458,7 +458,7 @@ export default {
     pushNotifications: '通知',
     pushNotificationsDescription: 'アプリが閉じている間に支払いが届くと通知します',
     pushVisibility: 'プッシュに表示する内容',
-    pushByKind: '種類別',
+    pushByKind: 'スワップ',
     pushLevel: {
       content: '内容を表示',
       contentDescription: '友だちからの通知だけ、名前と金額が表示されます。それ以外は一般的な文言です。',
@@ -467,15 +467,13 @@ export default {
       off: '通知をオフ',
       offDescription: 'プッシュを受け取りません。アプリを開くと確認できます。',
     },
-    pushOffConfirmTitle: '通知をオフにしますか？',
-    pushOffConfirmBody: 'オフにすると、リクエスト、友だち申請、スワップ完了はアプリを開かないとわかりません。スワップの返金期限の通知も届きません。',
-    pushOffConfirmAction: '通知をオフ',
+    pushOffConfirmTitle: 'プッシュ通知をオフにしますか？',
+    pushOffConfirmBody: 'オフにすると、リクエストと友だち申請はアプリを開かないとわかりません。スワップの通知は別に設定します。',
+    pushOffConfirmAction: 'オフにする',
     pushNotificationsDenied: '通知の許可がブロックされています。ブラウザ設定で通知を許可してください。',
     pushNotificationsFailed: 'プッシュ通知をオンにできませんでした。接続を確認してもう一度お試しください。',
     pushNotificationsUnsupported: 'このデバイスまたはブラウザはプッシュ通知に対応していません。',
     pushNotificationsOn: 'バックグラウンド通知が有効になりました',
-    pushNotificationsTest: 'テスト通知を送信',
-    pushNotificationsTestBody: 'テスト通知',
     hideNotificationInForeground: 'アプリ使用中は通知を非表示',
     hideNotificationInForegroundDescription: 'アプリを開いている間はプッシュ通知を表示しません',
     swapPushNotifications: 'スワップ進行の通知',
@@ -496,7 +494,6 @@ export default {
       chainDescription: 'リマインドに加え、オンチェーン入金と送金が載った時と確定した時に通知します。サーバーはそのスワップのアドレスと金額を調べられます。',
 
     },
-    pushNotificationsRelayNote: '購読リレーはユーザーのリレー設定に従います',
 
     // Descriptions
   },

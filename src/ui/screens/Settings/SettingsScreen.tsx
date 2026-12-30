@@ -586,7 +586,6 @@ export function SettingsScreen({
           <PushNotificationSettingPage
             onBack={closeDetail}
             saveSettings={saveSettings}
-            onRelayManagement={onRelayManagement}
           />
         )
       case 'support':

@@ -462,7 +462,7 @@ export default {
     pushNotifications: 'Notifications',
     pushNotificationsDescription: 'Show a notification when a payment arrives while the app is closed',
     pushVisibility: 'What pushes show',
-    pushByKind: 'By type',
+    pushByKind: 'Swaps',
     pushLevel: {
       content: 'Show details',
       contentDescription: 'Only friends\' notifications show a name and amount. Everyone else gets the plain wording.',
@@ -471,15 +471,13 @@ export default {
       off: 'Turn off',
       offDescription: 'You get no pushes. Open the app to find out.',
     },
-    pushOffConfirmTitle: 'Turn off notifications?',
-    pushOffConfirmBody: 'If you turn them off, you have to open the app to see requests, friend requests and finished swaps. Swap refund deadline alerts stop too.',
+    pushOffConfirmTitle: 'Turn off push alerts?',
+    pushOffConfirmBody: 'If you turn them off, you have to open the app to see requests and friend requests. Swap alerts are set separately.',
     pushOffConfirmAction: 'Turn off',
     pushNotificationsDenied: 'Notification permission is blocked. Allow notifications in your browser settings.',
     pushNotificationsFailed: 'Could not turn on push notifications. Check your connection and try again.',
     pushNotificationsUnsupported: 'Push notifications are not supported on this device or browser.',
     pushNotificationsOn: 'Background notifications enabled',
-    pushNotificationsTest: 'Send test notification',
-    pushNotificationsTestBody: 'Test notification',
     hideNotificationInForeground: 'Hide notifications while using the app',
     hideNotificationInForegroundDescription: 'Only show push notifications when the app is in the background',
     swapPushNotifications: 'Swap progress alerts',
@@ -500,7 +498,6 @@ export default {
       chainDescription: 'Reminders plus alerts when the on-chain deposit and payout show up and confirm. The server can look up that swap\'s address and amount.',
 
     },
-    pushNotificationsRelayNote: 'Push subscriptions follow your relay settings',
 
     // Descriptions
   },

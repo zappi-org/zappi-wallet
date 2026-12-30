@@ -13,7 +13,7 @@ import { SettingsDetailPage } from '../components/SettingsDetailPage'
 import type { PushDevToolsAdapter } from '@/adapters/runtime/push-dev-tools.adapter'
 import { PUSH_LABEL_TITLE, PUSH_LABEL_ZAPPI_NIP_17, type PushDevOptions } from '@/adapters/runtime/web-push.adapter'
 
-const SWAP_PUSH_MODES: readonly SwapPushMode[] = ['off', 'reminder', 'chain']
+const SWAP_PUSH_MODES: readonly SwapPushMode[] = ['chain', 'reminder', 'off']
 
 /** What a push shows: friends' names and amounts, the plain wording for everyone, or no push at all. */
 type PushLevel = 'content' | 'hidden' | 'off'
@@ -22,13 +22,11 @@ const PUSH_LEVELS: readonly PushLevel[] = ['content', 'hidden', 'off']
 interface PushNotificationSettingPageProps {
   onBack: () => void
   saveSettings: (updates: Record<string, unknown>) => Promise<void>
-  onRelayManagement?: () => void
 }
 
 export function PushNotificationSettingPage({
   onBack,
   saveSettings,
-  onRelayManagement,
 }: PushNotificationSettingPageProps) {
   const { t } = useTranslation()
   const registry = useServiceRegistry()
@@ -47,6 +45,23 @@ export function PushNotificationSettingPage({
   const [draftMode, setDraftMode] = useState<SwapPushMode>(swapPushMode)
   const [permission, setPermission] = useState(() => gateway.permission())
 
+  /** Turns the push subscription on (asks for permission). False when it could not be turned on. */
+  const subscribe = useCallback(async () => {
+    // Watch the same relay set the gateway receives on, not just settings
+    const result = await gateway.enableDetailed([...new Set([...DEFAULT_RELAYS, ...relays])])
+    setPermission(gateway.permission())
+    if (result === 'ok') return true
+    addToast({
+      type: 'error',
+      message: t(result === 'denied' ? 'settings.pushNotificationsDenied' : 'settings.pushNotificationsFailed'),
+      duration: 4000,
+    })
+    return false
+  }, [gateway, relays, addToast, t])
+
+  // Push alerts and swap alerts are chosen apart; the subscription stays while either is on.
+  const swapOn = swapPushMode !== 'off'
+
   const handleLevel = useCallback(
     async (next: PushLevel) => {
       if (busy) return
@@ -57,29 +72,9 @@ export function PushNotificationSettingPage({
       setBusy(true)
       try {
         if (!enabled) {
-          // Watch the same relay set the gateway receives on, not just settings
-          const result = await gateway.enableDetailed([
-            ...new Set([...DEFAULT_RELAYS, ...relays]),
-          ])
-          setPermission(gateway.permission())
-          if (result !== 'ok') {
-            addToast({
-              type: 'error',
-              message: t(
-                result === 'denied'
-                  ? 'settings.pushNotificationsDenied'
-                  : 'settings.pushNotificationsFailed',
-              ),
-              duration: 4000,
-            })
-            return
-          }
+          if (!swapOn && !(await subscribe())) return
           await saveSettings({ pushNotificationsEnabled: true, pushShowContent: next === 'content' })
-          addToast({
-            type: 'success',
-            message: t('settings.pushNotificationsOn'),
-            duration: 3000,
-          })
+          addToast({ type: 'success', message: t('settings.pushNotificationsOn'), duration: 3000 })
         } else {
           await saveSettings({ pushShowContent: next === 'content' })
         }
@@ -90,15 +85,17 @@ export function PushNotificationSettingPage({
         setBusy(false)
       }
     },
-    [busy, enabled, gateway, relays, saveSettings, addToast, t],
+    [busy, enabled, swapOn, subscribe, saveSettings, addToast, t],
   )
 
   const handleConfirmOff = useCallback(async () => {
     setOffSheetOpen(false)
     setBusy(true)
     try {
-      await gateway.disable()
-      setPermission(gateway.permission())
+      if (!swapOn) {
+        await gateway.disable()
+        setPermission(gateway.permission())
+      }
       await saveSettings({ pushNotificationsEnabled: false })
     } catch (error) {
       console.warn('[push] turning off failed:', error)
@@ -106,21 +103,30 @@ export function PushNotificationSettingPage({
     } finally {
       setBusy(false)
     }
-  }, [gateway, saveSettings, addToast, t])
+  }, [gateway, swapOn, saveSettings, addToast, t])
 
-  const handleConfirmMode = useCallback(() => {
+  const handleConfirmMode = useCallback(async () => {
     setModeSheetOpen(false)
-    if (draftMode !== swapPushMode) void saveSettings({ swapPushMode: draftMode })
-  }, [draftMode, swapPushMode, saveSettings])
-
-  const handleTest = useCallback(() => {
-    void gateway.notifyIncoming(t('settings.pushNotificationsTestBody'))
-  }, [gateway, t])
+    if (draftMode === swapPushMode) return
+    setBusy(true)
+    try {
+      if (draftMode !== 'off' && !enabled && !swapOn && !(await subscribe())) return
+      await saveSettings({ swapPushMode: draftMode })
+      if (draftMode === 'off' && !enabled) {
+        await gateway.disable()
+        setPermission(gateway.permission())
+      }
+    } catch (error) {
+      console.warn('[push] swap alert change failed:', error)
+      addToast({ type: 'error', message: t('lock.errorOccurred'), duration: 4000 })
+    } finally {
+      setBusy(false)
+    }
+  }, [draftMode, swapPushMode, enabled, swapOn, subscribe, gateway, saveSettings, addToast, t])
 
   const supported = gateway.supported
-  const modeDisabled = !supported || !enabled
+  const modeDisabled = !supported || busy
   const denied = supported && permission === 'denied'
-  const active = enabled && permission === 'granted'
   const level: PushLevel = !enabled ? 'off' : showContent ? 'content' : 'hidden'
 
   return (
@@ -237,7 +243,7 @@ export function PushNotificationSettingPage({
               </button>
             )
           })}
-          <Button variant="primary" size="lg" className="mt-2" onClick={handleConfirmMode}>
+          <Button variant="primary" size="lg" className="mt-2" onClick={() => void handleConfirmMode()}>
             {t('common.confirm')}
           </Button>
         </div>
@@ -261,15 +267,6 @@ export function PushNotificationSettingPage({
         </div>
       </BottomSheet>
 
-      <p className="px-5 py-3 text-caption text-foreground-muted border-b border-border">
-        {t('settings.pushNotificationsRelayNote')}{' '}
-        {onRelayManagement && (
-          <button type="button" onClick={onRelayManagement} className="text-brand underline">
-            {t('settings.manageRelays')}
-          </button>
-        )}
-      </p>
-
       {!supported && (
         <p className="px-5 py-3 text-caption text-foreground-muted">
           {t('settings.pushNotificationsUnsupported')}
@@ -280,14 +277,6 @@ export function PushNotificationSettingPage({
         <p className="px-5 py-3 text-caption text-accent-danger">
           {t('settings.pushNotificationsDenied')}
         </p>
-      )}
-
-      {active && (
-        <div className="px-5 py-4">
-          <Button variant="secondary" size="md" onClick={handleTest}>
-            {t('settings.pushNotificationsTest')}
-          </Button>
-        </div>
       )}
 
       {registry.pushDevTools && (
