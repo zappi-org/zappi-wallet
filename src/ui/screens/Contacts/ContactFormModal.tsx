@@ -12,6 +12,7 @@ import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
 import type { ContactListAddressType as ContactAddressType } from '@/ui/hooks/use-contacts'
 import { LIMITS } from '@/core/constants'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
+import { useKeyboardInset } from '@/ui/hooks/use-keyboard-inset'
 import { RecipientEndpointIcon } from '@/ui/components/payment/RecipientEndpointIcon'
 import { addressPubkey, type AddressKind } from '@/utils/contact-relation'
 
@@ -107,6 +108,7 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
   const [addresses, setAddresses] = useState<string[]>(contact?.addresses.map((a) => a.value) ?? [])
   const [error, setError] = useState('')
   const [showAdd, setShowAdd] = useState(false)
+  const keyboardInset = useKeyboardInset()
   // The address a send goes to without asking: set from the send sheet, shown and cleared here.
   const [defaultValue, setDefaultValue] = useState<string | null>(
     () => contact?.addresses.find((a) => a.id === contact.defaultAddressId)?.value ?? null,
@@ -194,7 +196,15 @@ function ContactFormInner({ isOpen, contact, onSave, onClose, kindOf, friend, on
   return (
     <>
       {/* The form and the add sheet take turns with the sheets' own slide; nothing stacks. */}
-      <BottomSheet isOpen={isOpen && !showAdd} onClose={onClose} ariaLabelledBy="contact-form-title" portal closeWhenCovered>
+      <BottomSheet
+        isOpen={isOpen && !showAdd}
+        onClose={onClose}
+        ariaLabelledBy="contact-form-title"
+        portal
+        closeWhenCovered
+        bottomOffset={keyboardInset}
+        sheetClassName="bg-background-elevated rounded-t-sheet max-h-[85vh] overflow-hidden transition-[bottom] duration-200 ease-out motion-reduce:transition-none"
+      >
       <ContactSheetHeader id="contact-form-title" title={contact ? t('contacts.editContact') : t('contacts.addContact')} onClose={onClose} />
       <div className="space-y-4 px-5 pb-6">
         {/* Name, with the friend state: a friend merges into the name line, anyone else gets a zone below it */}
