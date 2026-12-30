@@ -89,6 +89,25 @@ describe('loadConfig trigger path', () => {
     })
   })
 
+  test('stops on a number that is not a number, instead of quietly turning a limit off', () => {
+    for (const [name, value] of [
+      ['TRIGGER_MAX_AGE_SEC', '10m'], ['TRIGGER_MAX_AGE_SEC', 'Infinity'], ['TRIGGER_MAX_AGE_SEC', '0'], ['TRIGGER_MAX_AGE_SEC', '-5'],
+      ['TRIGGER_BACKFILL_SEC', 'NaN'], ['TRIGGER_TTL_SEC', 'abc'], ['TRIGGER_TTL_SEC', '-1'],
+      ['TRIGGER_RATE_BURST', 'Infinity'], ['TRIGGER_RATE_BURST', '0'], ['TRIGGER_RATE_REFILL_PER_MIN', '-1'],
+    ] as const) {
+      expect(() => loadConfig({ SERVER_SECRET_KEY: KEY, [name]: value })).toThrow(name)
+    }
+  })
+
+  test('an empty value means the default', () => {
+    expect(loadConfig({ SERVER_SECRET_KEY: KEY, TRIGGER_MAX_AGE_SEC: '' }).trigger?.maxAgeSec).toBe(600)
+  })
+
+  test('a trigger may not outlive the ids that stop it being replayed', () => {
+    expect(() => loadConfig({ SERVER_SECRET_KEY: KEY, POLL_LOOKBACK_SEC: '600', TRIGGER_MAX_AGE_SEC: '600' })).toThrow('POLL_LOOKBACK_SEC')
+    expect(loadConfig({ SERVER_SECRET_KEY: KEY, POLL_LOOKBACK_SEC: '601', TRIGGER_MAX_AGE_SEC: '600' }).trigger?.maxAgeSec).toBe(600)
+  })
+
   test('stops on a key that is not 64 hex, instead of starting without triggers', () => {
     for (const bad of ['abc', 'zz'.repeat(32), KEY + 'a']) {
       expect(() => loadConfig({ SERVER_SECRET_KEY: bad })).toThrow('SERVER_SECRET_KEY')

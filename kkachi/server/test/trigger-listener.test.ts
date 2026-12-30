@@ -89,10 +89,10 @@ describe('trigger listener', () => {
   test('wakes the device with the sender\'s text, passed on unread, and a ttl', async () => {
     const { listener, sent } = setup()
     const m = material()
-    expect(await run(listener, wrap('sealed-text', m))).toBe('pushed')
+    expect(await run(listener, wrap('c2VhbGVkLXRleHQ=', m))).toBe('pushed')
     expect(sent).toHaveLength(1)
     expect(sent[0]!.sub).toEqual(m)
-    expect(JSON.parse(sent[0]!.payload)).toEqual({ v: 3, c: 'sealed-text' })
+    expect(JSON.parse(sent[0]!.payload)).toEqual({ v: 3, c: 'c2VhbGVkLXRleHQ=' })
     expect(sent[0]!.ttl).toBe(3600)
   })
 
@@ -232,6 +232,73 @@ describe('trigger listener', () => {
     })
     expect(await run(listener, wrap('x'))).toBe('failed')
     expect(errors).toHaveLength(1)
+  })
+
+  test('handles a wrap once when two relays deliver it at the same moment', async () => {
+    const { listener, sent } = setup()
+    const w = wrap('x')
+    const out = await Promise.all([run(listener, w), run(listener, w), run(listener, w)])
+    expect(out.filter((o) => o === 'pushed')).toHaveLength(1)
+    expect(sent).toHaveLength(1)
+  })
+
+  test('writes down only a wrap that opened as a trigger', async () => {
+    const { listener, store } = setup()
+    const junk = nip59.wrapEvent({ kind: 14, content: 'hi', created_at: NOW, tags: [] }, generateSecretKey(), serverPub) as unknown as NostrEvent
+    const good = wrap('x')
+    await run(listener, junk)
+    await run(listener, good)
+    const unseen = await store.filterUnseen([junk.id, good.id])
+    expect(unseen.has(junk.id)).toBe(true)
+    expect(unseen.has(good.id)).toBe(false)
+  })
+
+  test('counts a device once however its endpoint is spelled', async () => {
+    const { listener } = setup()
+    const out: TriggerOutcome[] = []
+    for (const host of ['fcm.googleapis.com', 'FCM.GOOGLEAPIS.COM', 'fcm.googleapis.com:443', 'fcm.googleapis.com', 'fcm.googleapis.com', 'FCM.googleapis.com', 'fcm.GOOGLEAPIS.com:443']) {
+      out.push(await run(listener, wrap('x', material(`https://${host}/fcm/send/same-device`))))
+    }
+    expect(out.filter((o) => o === 'pushed')).toHaveLength(5)
+  })
+
+  test('a failed send logs the status and not the receiver\'s endpoint', async () => {
+    const m = material('https://fcm.googleapis.com/fcm/send/secret-device-token')
+    const { listener, errors } = setup({}, async () => {
+      throw Object.assign(new Error('Received unexpected response code'), { statusCode: 500, endpoint: m.endpoint })
+    })
+    expect(await run(listener, wrap('x', m))).toBe('failed')
+    expect((errors[0] as Error).message).toBe('push failed (500)')
+    expect(JSON.stringify(errors)).not.toContain('secret-device-token')
+  })
+
+  test('reopens the subscription now and then, from as far back as a trigger can still be fresh', () => {
+    const calls: Array<{ filter: FirehoseFilter; closed: boolean }> = []
+    const l = createTriggerListener({
+      store: createMemoryStore(),
+      relayClient: {
+        subscribe(_r, filter) {
+          const call = { filter, closed: false }
+          calls.push(call)
+          return { close: () => void (call.closed = true) }
+        },
+      },
+      sender: async () => {},
+      config: config(),
+      now: () => NOW_MS,
+      resubscribeEveryMs: 20,
+    })
+    l.start()
+    return new Promise<void>((resolve) =>
+      setTimeout(() => {
+        l.stop()
+        expect(calls.length).toBeGreaterThanOrEqual(2)
+        expect(calls[0]!.closed).toBe(true)
+        expect(calls[0]!.filter.since).toBe(NOW - 300)
+        expect(calls[1]!.filter.since).toBe(NOW - 600)
+        resolve()
+      }, 70),
+    )
   })
 
   test('start listens for wraps to the server key from a little before now', () => {

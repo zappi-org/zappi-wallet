@@ -94,7 +94,7 @@ test('a trigger published to a relay wakes the device once, with the sender\'s s
     const nowSec = Math.floor(Date.now() / 1000)
     const target = sealPushTarget(serverPub, device)
     const publisher = new SimplePool()
-    const wrap = createPushTriggerWrap(serverPub, { target, text: 'sealed-for-the-device' }, nowSec)
+    const wrap = createPushTriggerWrap(serverPub, { target, text: 'c2VhbGVkLWZvci10aGUtZGV2aWNl' }, nowSec)
     await Promise.all(publisher.publish([url], wrap as never))
     await Promise.all(publisher.publish([url], wrap as never)) // the same wrap again, as a second relay would send
     await Promise.all(publisher.publish([url], createPushTriggerWrap(serverPub, { target }, nowSec - 3600) as never)) // stored wrap replayed later
@@ -103,7 +103,7 @@ test('a trigger published to a relay wakes the device once, with the sender\'s s
     await new Promise((r) => setTimeout(r, 300))
     expect(sent).toHaveLength(1)
     expect(sent[0]!.sub).toEqual(device)
-    expect(JSON.parse(sent[0]!.payload)).toEqual({ v: 3, c: 'sealed-for-the-device' })
+    expect(JSON.parse(sent[0]!.payload)).toEqual({ v: 3, c: 'c2VhbGVkLWZvci10aGUtZGV2aWNl' })
     publisher.close([url])
   } finally {
     listener.stop()

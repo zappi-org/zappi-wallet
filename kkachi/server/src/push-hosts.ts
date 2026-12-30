@@ -11,7 +11,14 @@ const BUILT_IN_HOSTS = [
   'notify.windows.com', // Windows Notification Service
 ] as const
 
+// The host as written, straight after `https://`. web-push sends with Node's legacy `url.parse`, which reads
+// `https:/host/x` as no host at all (and then connects to localhost); the allowlist reads with `URL`, which
+// calls that host `host`. Only an endpoint both read the same way is allowed.
+const WRITTEN_HOST = /^https:\/\/([^/?#\\@:]+)(?::443)?(?:[/?#]|$)/i
+
 export function isAllowedPushEndpoint(endpoint: string, extraHosts: readonly string[] = []): boolean {
+  const written = WRITTEN_HOST.exec(endpoint)
+  if (!written) return false
   let url: URL
   try {
     url = new URL(endpoint)
@@ -21,5 +28,6 @@ export function isAllowedPushEndpoint(endpoint: string, extraHosts: readonly str
   if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return false
   if (url.port !== '' && url.port !== '443') return false
   const host = url.hostname.toLowerCase()
+  if (host !== written[1]!.toLowerCase()) return false
   return [...BUILT_IN_HOSTS, ...extraHosts].some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
 }

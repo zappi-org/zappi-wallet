@@ -23,6 +23,8 @@ const SEALED_TARGET_CHARS = Math.ceil(PUSH_TARGET_BYTES / 3) * 4
 /** 1,084 bytes leave one byte over in the last group: two characters, the second with its low bits clear, then `==`. */
 const SEALED_TARGET = /^[A-Za-z0-9+/]{1445}[AQgw]==$/
 const HEX64 = /^[0-9a-f]{64}$/
+/** Sealed text is NIP-44 payload text: standard base64. Anything else is not from this app, and would only make the push larger. */
+const SEALED_TEXT = /^[A-Za-z0-9+/]+={0,2}$/
 
 export interface PushTrigger {
   /** The friend's sealed push target. */
@@ -35,10 +37,14 @@ export function isSealedPushTarget(value: unknown): value is string {
   return typeof value === 'string' && value.length === SEALED_TARGET_CHARS && SEALED_TARGET.test(value)
 }
 
+function isSealedText(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_TRIGGER_TEXT_CHARS && SEALED_TEXT.test(value)
+}
+
 export function buildPushTrigger(trigger: PushTrigger): string {
   if (!isSealedPushTarget(trigger.target)) throw new TypeError('push trigger needs a sealed push target')
-  if (trigger.text !== undefined && (trigger.text.length === 0 || trigger.text.length > MAX_TRIGGER_TEXT_CHARS)) {
-    throw new RangeError('push trigger text is empty or too long')
+  if (trigger.text !== undefined && !isSealedText(trigger.text)) {
+    throw new RangeError('push trigger text is empty, too long or not base64')
   }
   return JSON.stringify({ v: 1, t: trigger.target, ...(trigger.text !== undefined ? { c: trigger.text } : {}) })
 }
@@ -56,7 +62,7 @@ export function parsePushTrigger(content: string): PushTrigger | null {
   const r = raw as Record<string, unknown>
   if (r.v !== 1 || !isSealedPushTarget(r.t)) return null
   if (r.c === undefined) return { target: r.t }
-  if (typeof r.c !== 'string' || r.c.length === 0 || r.c.length > MAX_TRIGGER_TEXT_CHARS) return null
+  if (!isSealedText(r.c)) return null
   return { target: r.t, text: r.c }
 }
 

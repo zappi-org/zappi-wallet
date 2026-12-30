@@ -24,7 +24,7 @@ describe('push trigger content', () => {
   test('carries the target, and the text when there is one', () => {
     const t = target()
     expect(parsePushTrigger(buildPushTrigger({ target: t }))).toEqual({ target: t })
-    expect(parsePushTrigger(buildPushTrigger({ target: t, text: 'sealed' }))).toEqual({ target: t, text: 'sealed' })
+    expect(parsePushTrigger(buildPushTrigger({ target: t, text: 'c2VhbGVk' }))).toEqual({ target: t, text: 'c2VhbGVk' })
   })
 
   test('only a sealed target counts as one', () => {
@@ -50,6 +50,8 @@ describe('push trigger content', () => {
       JSON.stringify({ v: 1, t: 'x' }),
       JSON.stringify({ v: 1, t, c: '' }),
       JSON.stringify({ v: 1, t, c: 5 }),
+      JSON.stringify({ v: 1, t, c: '\u0000'.repeat(500) }),
+      JSON.stringify({ v: 1, t, c: 'not base64!' }),
       JSON.stringify({ v: 1, t, c: 'x'.repeat(MAX_TRIGGER_TEXT_CHARS + 1) }),
       'x'.repeat(100_000),
     ]) {
@@ -66,7 +68,7 @@ describe('push trigger content', () => {
 describe('createPushTriggerWrap', () => {
   test('is a signed gift wrap to the server, dated now, that only the server opens', () => {
     const t = target()
-    const wrap = createPushTriggerWrap(serverPub, { target: t, text: 'sealed' }, NOW)
+    const wrap = createPushTriggerWrap(serverPub, { target: t, text: 'c2VhbGVk' }, NOW)
 
     expect(wrap.kind).toBe(1059)
     expect(wrap.created_at).toBe(NOW)
@@ -75,7 +77,7 @@ describe('createPushTriggerWrap', () => {
 
     const rumor = nip59.unwrapEvent(wrap as Parameters<typeof nip59.unwrapEvent>[0], server)
     expect(rumor.kind).toBe(PUSH_TRIGGER_KIND)
-    expect(parsePushTrigger(rumor.content)).toEqual({ target: t, text: 'sealed' })
+    expect(parsePushTrigger(rumor.content)).toEqual({ target: t, text: 'c2VhbGVk' })
     expect(() => nip59.unwrapEvent(wrap as Parameters<typeof nip59.unwrapEvent>[0], generateSecretKey())).toThrow()
   })
 

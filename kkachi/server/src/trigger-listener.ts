@@ -32,6 +32,8 @@ const RECENT_IDS_MAX = 10_000
 const GONE_MEMORY_MS = 60 * 60 * 1000
 const GONE_MEMORY_MAX = 10_000
 const PRUNE_EVERY_MS = 60 * 60 * 1000
+/** The pool remembers every event id of an open subscription for as long as it lives, so it is closed and reopened. */
+export const RESUBSCRIBE_EVERY_MS = 60 * 60 * 1000
 
 export type TriggerOutcome =
   | 'pushed'
@@ -54,14 +56,26 @@ export type TriggerListenerDeps = {
   onError?: (err: unknown) => void
   /** Per-target limiter. Injectable for tests. */
   targetLimiter?: RateLimiter<string>
+  resubscribeEveryMs?: number
 }
 
 // Keyed on the endpoint, not the sealed text: the server's key is public, so anyone can seal the same endpoint
 // again into a different-looking target and would otherwise get a fresh limit each time.
-const targetKey = (endpoint: string): string => createHash('sha256').update(endpoint).digest('hex').slice(0, 32)
+// Normalised too, so a different spelling of the same URL (host case, :443) is the same device.
+const targetKey = (endpoint: string): string =>
+  createHash('sha256').update(new URL(endpoint).href).digest('hex').slice(0, 32)
 
 export function createTriggerListener(deps: TriggerListenerDeps) {
-  const { store, relayClient, sender, config, now = () => Date.now(), onError = (err) => console.error('[trigger]', err) } = deps
+  const {
+    store,
+    relayClient,
+    sender,
+    config,
+    now = () => Date.now(),
+    // Not the error itself: a push service's error carries the receiver's endpoint.
+    onError = (err) => console.error('[trigger]', err instanceof Error ? err.message : String(err)),
+    resubscribeEveryMs = RESUBSCRIBE_EVERY_MS,
+  } = deps
   const trigger = config.trigger
   const secret = hexToBytes(trigger.secretKey)
   const serverPubkey = pushServerPubkey(secret)
@@ -76,6 +90,17 @@ export function createTriggerListener(deps: TriggerListenerDeps) {
   const gone = new Map<string, number>()
   let subscription: { close(): void } | undefined
   let pruneTimer: ReturnType<typeof setInterval> | undefined
+  let resubscribeTimer: ReturnType<typeof setInterval> | undefined
+
+  function open(lookbackSec: number): void {
+    subscription = relayClient.subscribe(
+      config.relays,
+      { kinds: [GIFT_WRAP_KIND], '#p': [serverPubkey], since: Math.floor(now() / 1000) - lookbackSec },
+      (ev) => {
+        void handle(ev).catch(onError)
+      },
+    )
+  }
 
   function remember(id: string): void {
     recent.add(id)
@@ -98,12 +123,11 @@ export function createTriggerListener(deps: TriggerListenerDeps) {
     if (recent.has(ev.id)) return 'duplicate'
     if (!volume.tryConsume('all', at)) return 'rate-limited'
     if (!verifyEvent(ev as Parameters<typeof verifyEvent>[0])) return 'invalid'
+    // Before the first await, so a wrap that two relays deliver at once is handled once.
+    remember(ev.id)
 
     const unseen = await store.filterUnseen([ev.id])
-    remember(ev.id)
     if (!unseen.has(ev.id)) return 'duplicate'
-    // Marked before it is read: a wrap that cannot be read is not tried again at every reconnect.
-    await store.markSeen([{ id: ev.id, seenAt: nowSec }])
 
     let content: string
     try {
@@ -118,6 +142,8 @@ export function createTriggerListener(deps: TriggerListenerDeps) {
     const material = openPushTarget(secret, parsed.target)
     if (!material) return 'invalid'
     if (!isAllowedPushEndpoint(material.endpoint, trigger.extraEndpointHosts)) return 'host-refused'
+    // Only a trigger that opened is written down, so wraps of random content cost the store nothing.
+    await store.markSeen([{ id: ev.id, seenAt: nowSec }])
 
     const key = targetKey(material.endpoint)
     if (isGone(key, at)) return 'gone'
@@ -132,7 +158,8 @@ export function createTriggerListener(deps: TriggerListenerDeps) {
         limiter.delete(key)
         return 'gone'
       }
-      onError(err)
+      // The status only: the error also holds the receiver's endpoint and the push service's reply.
+      onError(new Error(`push failed (${(err as { statusCode?: number }).statusCode ?? 'no status'})`))
       return 'failed'
     }
   }
@@ -143,14 +170,12 @@ export function createTriggerListener(deps: TriggerListenerDeps) {
     serverPubkey,
     start(): void {
       if (subscription) return
-      const since = Math.floor(now() / 1000) - trigger.backfillSec
-      subscription = relayClient.subscribe(
-        config.relays,
-        { kinds: [GIFT_WRAP_KIND], '#p': [serverPubkey], since },
-        (ev) => {
-          void handle(ev).catch(onError)
-        },
-      )
+      open(trigger.backfillSec)
+      // A new subscription asks only as far back as a trigger can still be fresh; the seen ids cover the overlap.
+      resubscribeTimer = setInterval(() => {
+        subscription?.close()
+        open(trigger.maxAgeSec)
+      }, resubscribeEveryMs)
       pruneTimer = setInterval(() => {
         void store.pruneSeen(Math.floor(now() / 1000) - config.pollLookbackSec).catch(onError)
       }, PRUNE_EVERY_MS)
@@ -159,7 +184,9 @@ export function createTriggerListener(deps: TriggerListenerDeps) {
       subscription?.close()
       subscription = undefined
       if (pruneTimer) clearInterval(pruneTimer)
+      if (resubscribeTimer) clearInterval(resubscribeTimer)
       pruneTimer = undefined
+      resubscribeTimer = undefined
     },
   }
 }
