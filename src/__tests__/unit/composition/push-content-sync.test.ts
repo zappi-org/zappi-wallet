@@ -20,10 +20,11 @@ function setup(over: Omit<Partial<PushContentSyncDeps>, 'settings'> & { settings
   let settings = over.settings ?? { pushNotificationsEnabled: true, pushShowContent: true }
   let onChange: () => void = () => {}
   const stopListening = vi.fn()
+  const notifyDiscard = vi.fn()
   const store = { save: vi.fn(async () => {}), clear: vi.fn(async () => {}) }
   const deps: PushContentSyncDeps = {
     settings: () => settings,
-    keys: over.keys ?? { notifyCurrent: () => key(1), notifyRetired: () => [key(2)] },
+    keys: over.keys ?? { notifyCurrent: () => key(1), notifyDiscard },
     relation: over.relation ?? { list: async () => [] },
     contacts: over.contacts ?? { list: async () => [] },
     store: over.store ?? store,
@@ -31,7 +32,7 @@ function setup(over: Omit<Partial<PushContentSyncDeps>, 'settings'> & { settings
   }
   const sync = new PushContentSync(deps)
   return {
-    sync, store, stopListening,
+    sync, store, stopListening, notifyDiscard,
     change: () => onChange(),
     set: (next: typeof settings) => { settings = next; onChange() },
   }
@@ -51,7 +52,7 @@ describe('PushContentSync', () => {
     sync.start()
     await settle()
 
-    expect(store.save).toHaveBeenCalledWith({ secrets: [hex(1), hex(2)], friends: [{ pub: alice, name: 'Alice' }] })
+    expect(store.save).toHaveBeenCalledWith({ secrets: [hex(1)], friends: [{ pub: alice, name: 'Alice' }] })
     expect(store.clear).not.toHaveBeenCalled()
   })
 
@@ -96,13 +97,16 @@ describe('PushContentSync', () => {
     expect(store.save).not.toHaveBeenCalled()
   })
 
-  it('leaves what is there alone while the wallet has no seed, so a locked app does not forget how to read', async () => {
-    const { sync, store } = setup({ keys: { notifyCurrent: () => null, notifyRetired: () => [] } })
-    sync.start()
+  it('throws the notify key away when content is off, and keeps it while content is on', async () => {
+    const off = setup({ settings: { pushNotificationsEnabled: true, pushShowContent: false } })
+    off.sync.start()
     await settle()
+    expect(off.notifyDiscard).toHaveBeenCalledTimes(1)
 
-    expect(store.save).not.toHaveBeenCalled()
-    expect(store.clear).not.toHaveBeenCalled()
+    const on = setup()
+    on.sync.start()
+    await settle()
+    expect(on.notifyDiscard).not.toHaveBeenCalled()
   })
 
   it('writes again when the setting, a name or the friends change, and clears when content is turned off', async () => {
@@ -189,7 +193,7 @@ describe('PushContentSync', () => {
     const { store } = setup()
     const sync = new PushContentSync({
       settings: () => ({ pushNotificationsEnabled: true, pushShowContent: true }),
-      keys: { notifyCurrent: () => key(1), notifyRetired: () => [] },
+      keys: { notifyCurrent: () => key(1), notifyDiscard: () => {} },
       relation: { list: async () => [] }, contacts: { list: async () => [] }, store, listen,
     })
     sync.start()

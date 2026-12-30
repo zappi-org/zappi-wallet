@@ -6,7 +6,7 @@ import { parsePushTrigger, PUSH_TRIGGER_KIND } from 'kkachi/trigger'
 import type { NostrEvent } from '@/core/domain/nostr'
 import type { ContactCard, StoredFriendCard } from '@/core/domain/contact-card'
 import { NostrPushWaker, chooseTriggerRelays } from '@/adapters/nostr/nostr-push-waker'
-import { deriveNotifyKeyPair } from '@/adapters/nostr/internal/notify-key'
+import { notifyKeyPairOf } from '@/adapters/nostr/internal/notify-key'
 import { openPushContent } from '@/adapters/nostr/internal/push-content'
 
 const NOW = 1_800_000_000_000
@@ -21,7 +21,7 @@ const target = sealPushTarget(serverPub, {
   endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
   keys: { p256dh: b64url(Uint8Array.from([4, ...crypto.getRandomValues(new Uint8Array(64))])), auth: b64url(crypto.getRandomValues(new Uint8Array(16))) },
 })
-const friendNotify = deriveNotifyKeyPair(new Uint8Array(32).fill(7), 0)
+const friendNotify = notifyKeyPairOf('0000000000000000000000000000000000000000000000000000000000000001')
 
 const card = (over: Partial<ContactCard> = {}): StoredFriendCard =>
   ({ card: { v: 1, seq: 1, mints: [], relays: [], expiresAt: NOW + 1000, pushTarget: target, notifyPub: friendNotify.publicKeyHex, ...over } as ContactCard, receivedAt: NOW }) as StoredFriendCard

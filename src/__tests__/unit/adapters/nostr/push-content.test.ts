@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveNotifyKeyPair } from '@/adapters/nostr/internal/notify-key'
+import { notifyKeyPairOf } from '@/adapters/nostr/internal/notify-key'
 import { decrypt, encrypt, getConversationKey, derivePublicKey } from '@/adapters/nostr/internal/nostr-crypto'
 import {
   MAX_FRIENDS_TRIED,
@@ -8,9 +8,8 @@ import {
   sealPushContent,
 } from '@/adapters/nostr/internal/push-content'
 
-const SEED = new Uint8Array(64).map((_, i) => i + 1)
 const NOW = 1_700_000_000_000
-const me = deriveNotifyKeyPair(SEED, 0)
+const me = notifyKeyPairOf('0000000000000000000000000000000000000000000000000000000000000001')
 const person = (n: number) => {
   const privateKeyHex = n.toString(16).padStart(64, '0')
   return { privateKeyHex, publicKeyHex: derivePublicKey(privateKeyHex) }
@@ -48,8 +47,8 @@ describe('push content', () => {
 
   it('does not open with another notify key, or for another receiver', () => {
     const blob = sealFrom(alice)
-    expect(openPushContent(deriveNotifyKeyPair(SEED, 1).privateKeyHex, [alice.publicKeyHex], blob, NOW)).toBeNull()
-    const forSomeoneElse = sealPushContent(alice.privateKeyHex, deriveNotifyKeyPair(SEED, 1).publicKeyHex, { sats: 5 }, NOW)
+    expect(openPushContent(notifyKeyPairOf('0000000000000000000000000000000000000000000000000000000000000002').privateKeyHex, [alice.publicKeyHex], blob, NOW)).toBeNull()
+    const forSomeoneElse = sealPushContent(alice.privateKeyHex, notifyKeyPairOf('0000000000000000000000000000000000000000000000000000000000000002').publicKeyHex, { sats: 5 }, NOW)
     expect(openPushContent(me.privateKeyHex, [alice.publicKeyHex], forSomeoneElse, NOW)).toBeNull()
   })
 

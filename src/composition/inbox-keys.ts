@@ -7,9 +7,10 @@
  */
 
 import { deriveInboxKeyPair } from '@/adapters/nostr/internal/inbox-key'
-import { deriveNotifyKeyPair } from '@/adapters/nostr/internal/notify-key'
+import { newNotifyKeyPair, notifyKeyPairOf } from '@/adapters/nostr/internal/notify-key'
 import type { EventBus } from '@/core/events/event-bus'
 import type { InboxEpochStore } from '@/core/ports/driven/inbox-epoch.store.port'
+import type { NotifyKeyStore } from '@/core/ports/driven/notify-key.store.port'
 import type { IncomingSubscription } from './incoming-subscription'
 
 export interface InboxKey {
@@ -24,22 +25,19 @@ export interface InboxKeys {
   expose(): InboxKey | null
   /** The keys I used before, newest first. A friend that has not yet heard of the new key still writes to one. */
   retired(): InboxKey[]
-  /** The key friends seal push text to. It changes with the receive key and opens notification text only. */
-  notifyCurrent(): InboxKey | null
-  /** The notify keys before it that a friend's card may still name, newest first. */
-  notifyRetired(): InboxKey[]
+  /**
+   * The key friends seal push text to. Made the first time it is asked for and kept until `notifyDiscard`. It is
+   * not made from the seed, and it opens notification text only.
+   */
+  notifyCurrent(): InboxKey
+  /** Throws the notify key away: what was sealed to it can no longer be opened by anyone. */
+  notifyDiscard(): void
   /**
    * Replaces the current key with the next one. Does nothing, and says false, when no card has named the
    * current key yet: whoever I ended since then holds an older key, which is already replaced.
    */
   rotate(): boolean
 }
-
-/**
- * How many earlier notify keys the service worker also tries, besides the one this run started with: each
- * one multiplies the work of opening a push, and a push older than a day is refused anyway.
- */
-export const MAX_RETIRED_NOTIFY_KEYS = 1
 
 /**
  * How many earlier keys are still listened on, besides the one this run started with.
@@ -50,7 +48,7 @@ export const MAX_RETIRED_INBOX_KEYS = 4
 
 // The card and the subscription both read this, so they must name the same key for the whole run: a number that
 // a restore raises mid-run is picked up at the next start, by both.
-export function createInboxKeys(deps: { getSeed: () => Uint8Array | null; epoch: InboxEpochStore }): InboxKeys {
+export function createInboxKeys(deps: { getSeed: () => Uint8Array | null; epoch: InboxEpochStore; notifyKey: NotifyKeyStore }): InboxKeys {
   let epoch: number | null = null
   // The number this run began with: friends hold cards naming it even when a restore later jumps the number.
   let first = 0
@@ -59,10 +57,6 @@ export function createInboxKeys(deps: { getSeed: () => Uint8Array | null; epoch:
   const at = (n: number): InboxKey | null => {
     const seed = deps.getSeed()
     return seed ? deriveInboxKeyPair(seed, n) : null
-  }
-  const notifyAt = (n: number): InboxKey | null => {
-    const seed = deps.getSeed()
-    return seed ? deriveNotifyKeyPair(seed, n) : null
   }
   const begin = (): number => {
     if (epoch === null) epoch = first = deps.epoch.get()
@@ -87,16 +81,14 @@ export function createInboxKeys(deps: { getSeed: () => Uint8Array | null; epoch:
       return [...numbers].sort((a, b) => b - a).flatMap((n) => at(n) ?? [])
     },
     notifyCurrent() {
-      if (epoch === null && !deps.getSeed()) return null
-      return notifyAt(begin())
+      const held = deps.notifyKey.get()
+      if (held) return notifyKeyPairOf(held)
+      const made = newNotifyKeyPair()
+      deps.notifyKey.set(made.privateKeyHex)
+      return made
     },
-    notifyRetired() {
-      if (epoch === null && !deps.getSeed()) return []
-      const now = begin()
-      const numbers = new Set<number>()
-      for (let n = now - 1; n >= Math.max(0, now - MAX_RETIRED_NOTIFY_KEYS); n--) numbers.add(n)
-      if (first < now) numbers.add(first)
-      return [...numbers].sort((a, b) => b - a).flatMap((n) => notifyAt(n) ?? [])
+    notifyDiscard() {
+      deps.notifyKey.clear()
     },
     rotate() {
       if (!exposed) return false

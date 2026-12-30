@@ -1,10 +1,10 @@
 /**
- * PushContentSync — keeps what the service worker needs to show a push's text up to date: the notify keys and
- * the friends' names. It writes when the user has turned content on and push is on, and clears otherwise.
+ * PushContentSync — keeps what the service worker needs to show a push's text up to date: the notify key and
+ * the friends' names. It writes when the user has turned content on and push is on. Otherwise it clears and
+ * throws the notify key away, so what friends sealed to it can no longer be opened by anyone; turning content
+ * on again makes a new key, and the card carries it.
  *
- * While the wallet has no seed (locked, or not yet restored) there are no keys: it leaves what is there alone
- * rather than clearing, so a locked app does not forget how to read a push. Turning content off or logging
- * out is what clears.
+ * The key is not made from the seed, so a locked wallet keeps the service worker current like an unlocked one.
  */
 
 import { normalizePubkey } from '@/adapters/nostr/internal/nostr-crypto'
@@ -18,7 +18,7 @@ export const PUSH_CONTENT_SYNC_DELAY_MS = 500
 
 export interface PushContentSyncDeps {
   settings: () => { pushNotificationsEnabled?: boolean; pushShowContent?: boolean }
-  keys: Pick<InboxKeys, 'notifyCurrent' | 'notifyRetired'>
+  keys: Pick<InboxKeys, 'notifyCurrent' | 'notifyDiscard'>
   relation: Pick<RelationUseCase, 'list'>
   contacts: { list(): Promise<Contact[]> }
   store: { save(state: PushContentState): Promise<void>; clear(): Promise<void> }
@@ -64,10 +64,11 @@ export class PushContentSync {
   private async write(): Promise<void> {
     try {
       const { pushNotificationsEnabled, pushShowContent } = this.deps.settings()
-      if (!pushNotificationsEnabled || !pushShowContent) return await this.deps.store.clear()
-      const current = this.deps.keys.notifyCurrent()
-      if (!current) return
-      const secrets = [current, ...this.deps.keys.notifyRetired()].map((k) => k.privateKeyHex)
+      if (!pushNotificationsEnabled || !pushShowContent) {
+        this.deps.keys.notifyDiscard()
+        return await this.deps.store.clear()
+      }
+      const secrets = [this.deps.keys.notifyCurrent().privateKeyHex]
       const friends = await this.friends()
       await this.deps.store.save({ secrets, friends })
     } catch (error) {

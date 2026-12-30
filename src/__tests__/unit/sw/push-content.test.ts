@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { deriveNotifyKeyPair } from '@/adapters/nostr/internal/notify-key'
+import { notifyKeyPairOf } from '@/adapters/nostr/internal/notify-key'
 import { derivePublicKey } from '@/adapters/nostr/internal/nostr-crypto'
 import { sealPushContent } from '@/adapters/nostr/internal/push-content'
 import { PushContentStore } from '@/adapters/runtime/push-content-store'
 import { PUSH_CONFIG_STORE, PUSH_SEEN_KEY, openPushDb } from '@/adapters/runtime/push-db'
 import { describePush, genericTitle, readPush, type PushSnapshot } from '@/sw/push-content'
 
-const SEED = new Uint8Array(64).map((_, i) => i + 1)
-const me = deriveNotifyKeyPair(SEED, 0)
-const older = deriveNotifyKeyPair(SEED, 1)
+const me = notifyKeyPairOf('0000000000000000000000000000000000000000000000000000000000000001')
+const older = notifyKeyPairOf('0000000000000000000000000000000000000000000000000000000000000002')
 const person = (n: number) => {
   const privateKeyHex = n.toString(16).padStart(64, '0')
   return { privateKeyHex, publicKeyHex: derivePublicKey(privateKeyHex) }

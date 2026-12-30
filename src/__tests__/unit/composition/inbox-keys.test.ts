@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { deriveInboxKeyPair } from '@/adapters/nostr/internal/inbox-key'
-import { deriveNotifyKeyPair } from '@/adapters/nostr/internal/notify-key'
+import { notifyKeyPairOf } from '@/adapters/nostr/internal/notify-key'
 import { createInboxKeys, MAX_RETIRED_INBOX_KEYS, rotateOnFriendEnded } from '@/composition/inbox-keys'
 
 const SEED = new Uint8Array(64).map((_, i) => i + 1)
 const pub = (n: number) => deriveInboxKeyPair(SEED, n).publicKeyHex
+
+function notifyStore(initial: string | null = null) {
+  let value = initial
+  return { get: vi.fn(() => value), set: vi.fn((v: string) => { value = v }), clear: vi.fn(() => { value = null }) }
+}
 
 function store(initial = 0) {
   let value = initial
@@ -13,12 +18,12 @@ function store(initial = 0) {
 
 describe('createInboxKeys', () => {
   it('gives the key of the number it found', () => {
-    expect(createInboxKeys({ getSeed: () => SEED, epoch: store(2) }).current()).toEqual(deriveInboxKeyPair(SEED, 2))
+    expect(createInboxKeys({ getSeed: () => SEED, epoch: store(2), notifyKey: notifyStore() }).current()).toEqual(deriveInboxKeyPair(SEED, 2))
   })
 
   it('keeps that key when the number is raised later, so the card and the subscription never name two keys', () => {
     const epoch = store(0)
-    const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+    const keys = createInboxKeys({ getSeed: () => SEED, epoch, notifyKey: notifyStore() })
 
     const first = keys.current()
     epoch.set(2)
@@ -29,7 +34,7 @@ describe('createInboxKeys', () => {
 
   it('makes the key once the seed appears, with the number it finds then', () => {
     let seed: Uint8Array | null = null
-    const keys = createInboxKeys({ getSeed: () => seed, epoch: store(1) })
+    const keys = createInboxKeys({ getSeed: () => seed, epoch: store(1), notifyKey: notifyStore() })
 
     expect(keys.current()).toBeNull()
     seed = SEED
@@ -38,7 +43,7 @@ describe('createInboxKeys', () => {
   })
 
   it('gives none while the wallet has no seed', () => {
-    const keys = createInboxKeys({ getSeed: () => null, epoch: store() })
+    const keys = createInboxKeys({ getSeed: () => null, epoch: store(), notifyKey: notifyStore() })
 
     expect(keys.current()).toBeNull()
     expect(keys.retired()).toEqual([])
@@ -47,7 +52,7 @@ describe('createInboxKeys', () => {
   describe('rotate', () => {
     it('makes the next key the current one, keeps the number, and says so', () => {
       const epoch = store(0)
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch, notifyKey: notifyStore() })
 
       expect(keys.rotate()).toBe(true)
 
@@ -57,7 +62,7 @@ describe('createInboxKeys', () => {
 
     it('goes up once for friends ending one after another, until a card has named the new key', () => {
       const epoch = store(0)
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch, notifyKey: notifyStore() })
 
       expect([keys.rotate(), keys.rotate(), keys.rotate()]).toEqual([true, false, false])
 
@@ -67,7 +72,7 @@ describe('createInboxKeys', () => {
 
     it('goes up again once a card has named the new key', () => {
       const epoch = store(0)
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch, notifyKey: notifyStore() })
       keys.rotate()
 
       keys.expose()
@@ -77,7 +82,7 @@ describe('createInboxKeys', () => {
     })
 
     it('stays the same when the current key was only read, not put in a card', () => {
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(0) })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(0), notifyKey: notifyStore() })
       keys.rotate()
 
       keys.current()
@@ -88,7 +93,7 @@ describe('createInboxKeys', () => {
 
     it('goes past a number a restore raised during the run, never back to one already used', () => {
       const epoch = store(0)
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch, notifyKey: notifyStore() })
       keys.current()
       epoch.set(4) // a backup restored a higher number
 
@@ -100,7 +105,7 @@ describe('createInboxKeys', () => {
 
     it('works before the key was ever read', () => {
       const epoch = store(2)
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch, notifyKey: notifyStore() })
 
       keys.rotate()
 
@@ -110,14 +115,14 @@ describe('createInboxKeys', () => {
 
   describe('expose', () => {
     it('gives the current key', () => {
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(2) })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(2), notifyKey: notifyStore() })
 
       expect(keys.expose()).toEqual(keys.current())
     })
 
     it('gives none while the wallet has no seed, and does not mark the key as named', () => {
       let seed: Uint8Array | null = null
-      const keys = createInboxKeys({ getSeed: () => seed, epoch: store(0) })
+      const keys = createInboxKeys({ getSeed: () => seed, epoch: store(0), notifyKey: notifyStore() })
       keys.rotate()
 
       expect(keys.expose()).toBeNull()
@@ -129,17 +134,17 @@ describe('createInboxKeys', () => {
 
   describe('retired', () => {
     it('is empty at the first key', () => {
-      expect(createInboxKeys({ getSeed: () => SEED, epoch: store(0) }).retired()).toEqual([])
+      expect(createInboxKeys({ getSeed: () => SEED, epoch: store(0), notifyKey: notifyStore() }).retired()).toEqual([])
     })
 
     it('lists the keys before the current one, newest first', () => {
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(3) })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(3), notifyKey: notifyStore() })
 
       expect(keys.retired().map((k) => k.publicKeyHex)).toEqual([pub(2), pub(1), pub(0)])
     })
 
     it('gains the old key when it rotates', () => {
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(0) })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(0), notifyKey: notifyStore() })
 
       keys.rotate()
 
@@ -147,7 +152,7 @@ describe('createInboxKeys', () => {
     })
 
     it('holds at most a few, dropping the oldest', () => {
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(9) })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(9), notifyKey: notifyStore() })
 
       const list = keys.retired().map((k) => k.publicKeyHex)
 
@@ -157,14 +162,14 @@ describe('createInboxKeys', () => {
     })
 
     it('never includes the current key', () => {
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(5) })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(5), notifyKey: notifyStore() })
 
       expect(keys.retired().map((k) => k.publicKeyHex)).not.toContain(keys.current()?.publicKeyHex)
     })
 
     it('keeps the key this run began with when a restore raised the number and a rotation jumped past it', () => {
       const epoch = store(0)
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch, notifyKey: notifyStore() })
       keys.current() // friends hold cards naming key 0
       epoch.set(9) // a backup brought a far higher number
 
@@ -175,7 +180,7 @@ describe('createInboxKeys', () => {
     })
 
     it('lists each key once', () => {
-      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(2) })
+      const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(2), notifyKey: notifyStore() })
       keys.current()
       keys.expose()
       keys.rotate()
@@ -266,38 +271,55 @@ describe('rotateOnFriendEnded', () => {
 })
 
 describe('the notify key', () => {
-  const notifyPub = (n: number) => deriveNotifyKeyPair(SEED, n).publicKeyHex
+  const SECRET = '0'.repeat(63) + '7'
 
-  it('is made from the same number as the receive key, and is not the receive key', () => {
-    const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(2) })
+  it('is made the first time it is asked for, and is not the receive key nor made from the seed', () => {
+    const notifyKey = notifyStore()
+    const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(2), notifyKey })
 
-    expect(keys.notifyCurrent()).toEqual(deriveNotifyKeyPair(SEED, 2))
-    expect(keys.notifyCurrent()?.publicKeyHex).not.toBe(keys.current()?.publicKeyHex)
+    const made = keys.notifyCurrent()
+
+    expect(made.privateKeyHex).toMatch(/^[0-9a-f]{64}$/)
+    expect(made.publicKeyHex).not.toBe(keys.current()?.publicKeyHex)
+    expect(notifyKey.set).toHaveBeenCalledWith(made.privateKeyHex)
+    // The same seed on another device gives another key: nothing of the seed is in it.
+    expect(createInboxKeys({ getSeed: () => SEED, epoch: store(2), notifyKey: notifyStore() }).notifyCurrent()).not.toEqual(made)
   })
 
-  it('is none while the wallet has no seed, and has no earlier keys', () => {
-    const keys = createInboxKeys({ getSeed: () => null, epoch: store(3) })
+  it('stays the same while it is kept, also after a restart', () => {
+    const notifyKey = notifyStore()
+    const first = createInboxKeys({ getSeed: () => SEED, epoch: store(), notifyKey }).notifyCurrent()
+    const afterRestart = createInboxKeys({ getSeed: () => SEED, epoch: store(), notifyKey }).notifyCurrent()
 
-    expect(keys.notifyCurrent()).toBeNull()
-    expect(keys.notifyRetired()).toEqual([])
+    expect(afterRestart).toEqual(first)
+    expect(notifyKey.set).toHaveBeenCalledTimes(1)
   })
 
-  it('changes with the receive key, and keeps the last one and the one this run began with', () => {
-    const epoch = store(0)
-    const keys = createInboxKeys({ getSeed: () => SEED, epoch })
+  it('uses the key it finds in the store', () => {
+    expect(createInboxKeys({ getSeed: () => null, epoch: store(), notifyKey: notifyStore(SECRET) }).notifyCurrent()).toEqual(notifyKeyPairOf(SECRET))
+  })
+
+  it('needs no seed', () => {
+    expect(createInboxKeys({ getSeed: () => null, epoch: store(), notifyKey: notifyStore() }).notifyCurrent().privateKeyHex).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('is thrown away on discard, and the next one is a different key', () => {
+    const notifyKey = notifyStore()
+    const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(), notifyKey })
+    const first = keys.notifyCurrent()
+    keys.notifyDiscard()
+
+    expect(notifyKey.clear).toHaveBeenCalledTimes(1)
+    expect(keys.notifyCurrent()).not.toEqual(first)
+  })
+
+  it('does not change when a friend ends and the receive key does', () => {
+    const keys = createInboxKeys({ getSeed: () => SEED, epoch: store(), notifyKey: notifyStore() })
     keys.expose()
+    const before = keys.notifyCurrent()
 
-    for (let i = 0; i < 4; i++) {
-      keys.rotate()
-      keys.expose()
-    }
+    keys.rotate()
 
-    expect(keys.notifyCurrent()?.publicKeyHex).toBe(notifyPub(4))
-    // Not the whole run of receive keys: each key tried costs a push the work of every friend.
-    expect(keys.notifyRetired().map((k) => k.publicKeyHex)).toEqual([notifyPub(3), notifyPub(0)])
-  })
-
-  it('has no earlier keys before the first change', () => {
-    expect(createInboxKeys({ getSeed: () => SEED, epoch: store(0) }).notifyRetired()).toEqual([])
+    expect(keys.notifyCurrent()).toEqual(before)
   })
 })

@@ -17,7 +17,7 @@ import type { StoredFriendCard } from '@/core/domain/contact-card'
 import { readKkachiConfig } from '@/adapters/runtime/web-push.adapter'
 import { NostrPushWaker } from '@/adapters/nostr/nostr-push-waker'
 import { NostrPaymentTransport } from '@/adapters/nostr/nostr-payment-transport'
-import { deriveNotifyKeyPair } from '@/adapters/nostr/internal/notify-key'
+import { notifyKeyPairOf } from '@/adapters/nostr/internal/notify-key'
 import { describePush } from '@/sw/push-content'
 
 const NOW = 1_800_000_000_000
@@ -29,7 +29,7 @@ const b64url = (b: Uint8Array) => Buffer.from(b).toString('base64url')
 const me = generateSecretKey()
 const mePub = getPublicKey(me)
 const friendPub = '1'.repeat(64)
-const friendNotify = deriveNotifyKeyPair(new Uint8Array(32).fill(3), 0)
+const friendNotify = notifyKeyPairOf('0000000000000000000000000000000000000000000000000000000000000001')
 const device = {
   endpoint: 'https://web.push.apple.com/QDevice',
   keys: { p256dh: b64url(Uint8Array.from([4, ...crypto.getRandomValues(new Uint8Array(64))])), auth: b64url(crypto.getRandomValues(new Uint8Array(16))) },

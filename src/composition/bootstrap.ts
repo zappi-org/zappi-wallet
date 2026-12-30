@@ -33,6 +33,7 @@ import { NostrMintBackupStore } from "@/adapters/nostr/nostr-mint-backup-store.a
 import { MintBackupRefresher } from "./mint-backup-refresher";
 import { createInboxKeys, rotateOnFriendEnded } from "./inbox-keys";
 import { LocalInboxEpochStore } from "@/adapters/storage/inbox-epoch.store.adapter";
+import { LocalNotifyKeyStore } from "@/adapters/storage/notify-key.store.adapter";
 import { createFriendPaymentRequests } from "./friend-payment-request";
 import { FriendPaymentRequestSender } from "@/core/services/friend-payment-request-sender.service";
 import { useAppStore } from "@/store";
@@ -302,7 +303,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
 
   // The key friends write to: made from the seed and a number kept on the device and in the account backup.
   const inboxEpoch = new LocalInboxEpochStore();
-  const inboxKeys = createInboxKeys({ getSeed: () => deps.bip39Seed, epoch: inboxEpoch });
+  const inboxKeys = createInboxKeys({ getSeed: () => deps.bip39Seed, epoch: inboxEpoch, notifyKey: new LocalNotifyKeyStore() });
 
   // The friend relations, before the incoming pipeline: its router sends friend messages to them.
   // The sealed push target is made by the push adapter and carried on my card.
@@ -314,7 +315,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
   // Friends seal push text to my notify key only when I chose to see it: the card names it only then.
   const notifyPub = () => {
     const { pushNotificationsEnabled, pushShowContent } = useAppStore.getState().settings;
-    return pushNotificationsEnabled && pushShowContent ? inboxKeys.notifyCurrent()?.publicKeyHex : undefined;
+    return pushNotificationsEnabled && pushShowContent ? inboxKeys.notifyCurrent().publicKeyHex : undefined;
   };
   const { relation, messenger: relationMessenger } = createRelation({
     friendCards,
