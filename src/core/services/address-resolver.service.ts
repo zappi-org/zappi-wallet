@@ -102,7 +102,7 @@ export class AddressResolverService implements AddressResolverUseCase {
    * Where and how to send to a pubkey. A friend's card says it, with no lookup. Anyone else is
    * found by their inbox relays (10050), which are enough to send to; their mints (10019) are
    * a hint when they still publish it, and an empty list when they do not.
-   * shortcut: the 10019 read stays for recipients on an older app, remove it with the 10019 publish.
+   * shortcut: the 10019 read stays for recipients on an older app, which still publish it; remove it once none do.
    */
   private async fetchDirectTokenInfo(pubkey: string): Promise<DirectTokenInfo | undefined> {
     const card = (await this.friendCards?.get(pubkey))?.card

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildNutZapInfoEvent,
+  buildNutZapInfoDeletionEvent,
   buildRelayListEvent,
   buildDMRelayListEvent,
   parseRelayList,
@@ -10,38 +10,18 @@ import type { NostrEvent } from '@/core/domain/nostr'
 
 const PUBKEY = 'aabbccdd'
 
-describe('buildNutZapInfoEvent', () => {
-  it('builds kind:10019 with mints, pubkey, relays', () => {
-    const event = buildNutZapInfoEvent(
-      PUBKEY,
-      ['https://mint-a.test', 'https://mint-b.test'],
-      '02abc',
-      ['wss://relay.test'],
-    )
+describe('buildNutZapInfoDeletionEvent', () => {
+  it('builds a kind:5 that names the 10019 address, each copy, and the kind', () => {
+    const event = buildNutZapInfoDeletionEvent(PUBKEY, ['id1', 'id2'])
 
-    expect(event.kind).toBe(10019)
+    expect(event.kind).toBe(5)
     expect(event.pubkey).toBe(PUBKEY)
     expect(event.content).toBe('')
-    expect(event.tags).toEqual([
-      ['mint', 'https://mint-a.test', 'sat'],
-      ['mint', 'https://mint-b.test', 'sat'],
-      ['pubkey', '02abc'],
-      ['relay', 'wss://relay.test'],
-    ])
+    expect(event.tags).toEqual([['a', `10019:${PUBKEY}:`], ['e', 'id1'], ['e', 'id2'], ['k', '10019']])
   })
 
-  it('omits pubkey tag when not provided', () => {
-    const event = buildNutZapInfoEvent(PUBKEY, ['https://mint.test'])
-
-    const pubkeyTags = event.tags.filter((t) => t[0] === 'pubkey')
-    expect(pubkeyTags).toHaveLength(0)
-  })
-
-  it('omits relay tags when not provided', () => {
-    const event = buildNutZapInfoEvent(PUBKEY, ['https://mint.test'], '02abc')
-
-    const relayTags = event.tags.filter((t) => t[0] === 'relay')
-    expect(relayTags).toHaveLength(0)
+  it('names only the address when no copy is known', () => {
+    expect(buildNutZapInfoDeletionEvent(PUBKEY, []).tags).toEqual([['a', `10019:${PUBKEY}:`], ['k', '10019']])
   })
 })
 

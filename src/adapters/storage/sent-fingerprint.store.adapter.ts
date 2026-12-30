@@ -29,3 +29,5 @@ export class SentFingerprintStore {
 
 export const CARD_SENT_KEY = 'zappi-card-sent'
 export const MINT_BACKUP_SENT_KEY = 'zappi-mint-backup-sent'
+/** Set once the public mint list (10019) was asked to be deleted. */
+export const NUTZAP_INFO_RETIRED_KEY = 'zappi-nutzap-info-retired'

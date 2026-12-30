@@ -18,12 +18,8 @@ export interface ProfileUseCase {
     dmRelays?: string[],
   ): Promise<void>
 
-  publishNutZapInfo(
-    pubkey: string,
-    mints: string[],
-    p2pkPubkey?: string,
-    relays?: string[],
-  ): Promise<void>
+  /** Asks relays to delete my 10019 (the public mint list). Throws when the relays cannot be asked. */
+  deleteNutZapInfo(pubkey: string): Promise<void>
 
   recoverProfile(pubkey: string): Promise<RecoveredProfile | null>
 

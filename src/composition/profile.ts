@@ -13,7 +13,7 @@ interface SettingsAccess {
 }
 
 export function createProfileService(
-  nostrGateway: Pick<NostrGateway, 'publish' | 'queryEvents'>,
+  nostrGateway: Pick<NostrGateway, 'publish' | 'queryEvents' | 'getRelayStatus'>,
   settingsRepo: SettingsAccess,
 ): ProfileUseCase {
   return new ProfileService(

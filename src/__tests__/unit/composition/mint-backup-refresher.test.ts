@@ -11,13 +11,13 @@ const memoryStore = (initial: string | null = null) => {
 }
 type Save = (mints: string[]) => Promise<Result<void, MintBackupError>>
 
-function setup(over: { mints?: string[]; stored?: string | null; save?: ReturnType<typeof saveMock> } = {}) {
+function setup(over: { mints?: string[]; stored?: string | null; save?: ReturnType<typeof saveMock>; onStored?: () => Promise<void> } = {}) {
   let mints = over.mints ?? ['https://a.example', 'https://b.example']
   let onChange: () => void = () => {}
   const off = vi.fn()
   const save = over.save ?? saveMock()
   const sent = memoryStore(over.stored ?? null)
-  const refresher = new MintBackupRefresher({ save }, () => mints, (cb) => { onChange = cb; return off }, sent)
+  const refresher = new MintBackupRefresher({ save }, () => mints, (cb) => { onChange = cb; return off }, sent, over.onStored)
   return { refresher, save, sent, off, change: (next: string[]) => { mints = next; onChange() } }
 }
 function saveMock() {
@@ -131,6 +131,78 @@ describe('MintBackupRefresher', () => {
 
     expect(save).not.toHaveBeenCalled()
     expect(off).toHaveBeenCalledOnce()
+  })
+
+  describe('what follows a stored copy', () => {
+    it('runs after each save that stored the list', async () => {
+      const onStored = vi.fn().mockResolvedValue(undefined)
+      const { refresher, change } = setup({ onStored })
+      refresher.start()
+      await wait()
+      change(['https://c.example'])
+      await wait()
+
+      expect(onStored).toHaveBeenCalledTimes(2)
+    })
+
+    it('runs after the save, not before it', async () => {
+      const order: string[] = []
+      const save = saveMock().mockImplementation(async () => { order.push('save'); return { ok: true, value: undefined } })
+      const { refresher } = setup({ save, onStored: async () => { order.push('stored') } })
+
+      refresher.start()
+      await wait()
+
+      expect(order).toEqual(['save', 'stored'])
+    })
+
+    it.each<[string, MintBackupError]>([['locked', 'locked'], ['empty', 'empty'], ['unavailable', 'unavailable']])(
+      'does not run when the save did not store the list (%s)',
+      async (_name, error) => {
+        const onStored = vi.fn().mockResolvedValue(undefined)
+        const save = saveMock().mockResolvedValue({ ok: false, error })
+        const { refresher } = setup({ save, onStored })
+
+        refresher.start()
+        await wait()
+
+        expect(onStored).not.toHaveBeenCalled()
+      },
+    )
+
+    it('does not run at a start where the list changed since it was saved, but after that list is saved', async () => {
+      const onStored = vi.fn().mockResolvedValue(undefined)
+      const { refresher, save } = setup({ onStored, stored: '["https://old.example"]' })
+
+      refresher.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(onStored).not.toHaveBeenCalled()
+      await wait()
+
+      expect(save).toHaveBeenCalledOnce()
+      expect(onStored).toHaveBeenCalledOnce()
+    })
+
+    it('runs at a start that finds a list saved earlier, even though nothing needs saving', async () => {
+      const onStored = vi.fn().mockResolvedValue(undefined)
+      const { refresher, save } = setup({ onStored, stored: '["https://a.example","https://b.example"]' })
+
+      refresher.start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(onStored).toHaveBeenCalledTimes(1)
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('does not run at the very first start, before anything is stored', async () => {
+      const onStored = vi.fn().mockResolvedValue(undefined)
+      const { refresher } = setup({ onStored })
+
+      refresher.start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(onStored).not.toHaveBeenCalled()
+    })
   })
 
   describe('when a save does not get through', () => {

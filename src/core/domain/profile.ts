@@ -7,38 +7,25 @@
 
 import type { UnsignedNostrEvent, NostrEvent } from './nostr'
 // Domain-level constants (inlined for R1 purity — domain imports nothing)
-const NOSTR_KINDS = { NUTZAP_INFO: 10019, RELAY_LIST: 10002, DM_RELAY_LIST: 10050 } as const
-const CASHU_UNIT = 'sat' as const
+const NOSTR_KINDS = { NUTZAP_INFO: 10019, RELAY_LIST: 10002, DM_RELAY_LIST: 10050, DELETION: 5 } as const
 
 // ─── Build (이벤트 조립) ───
 
-export function buildNutZapInfoEvent(
-  pubkey: string,
-  mints: string[],
-  p2pkPubkey?: string,
-  relays?: string[],
-): UnsignedNostrEvent {
-  const tags: string[][] = []
-
-  for (const mint of mints) {
-    tags.push(['mint', mint, CASHU_UNIT])
-  }
-
-  if (p2pkPubkey) {
-    tags.push(['pubkey', p2pkPubkey])
-  }
-
-  if (relays) {
-    for (const relay of relays) {
-      tags.push(['relay', relay])
-    }
-  }
-
+/**
+ * NIP-09 request to delete my 10019 events. The `a` tag names the replaceable event itself, which
+ * covers every version up to now; the `e` tags name the copies that were found, for relays that
+ * only look at ids.
+ */
+export function buildNutZapInfoDeletionEvent(pubkey: string, eventIds: string[]): UnsignedNostrEvent {
   return {
     pubkey,
     created_at: Math.floor(Date.now() / 1000),
-    kind: NOSTR_KINDS.NUTZAP_INFO,
-    tags,
+    kind: NOSTR_KINDS.DELETION,
+    tags: [
+      ['a', `${NOSTR_KINDS.NUTZAP_INFO}:${pubkey}:`],
+      ...eventIds.map((id) => ['e', id]),
+      ['k', String(NOSTR_KINDS.NUTZAP_INFO)],
+    ],
     content: '',
   }
 }

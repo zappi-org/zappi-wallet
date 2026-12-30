@@ -20,7 +20,7 @@ import type { NutZapInfo } from '@/core/domain/nutzap'
 import { NOSTR_KINDS } from '@/core/constants'
 import { parseNutZapInfo } from '@/core/domain/nutzap'
 import {
-  buildNutZapInfoEvent,
+  buildNutZapInfoDeletionEvent,
   buildRelayListEvent,
   buildDMRelayListEvent,
   parseRelayList,
@@ -28,21 +28,25 @@ import {
 
 export class ProfileService implements ProfileUseCase {
   constructor(
-    private readonly nostr: Pick<NostrGateway, 'publish' | 'queryEvents'>,
+    private readonly nostr: Pick<NostrGateway, 'publish' | 'queryEvents' | 'getRelayStatus'>,
     private readonly settings: ProfileSettings,
     private readonly nip05: Nip05Resolver,
   ) {}
 
   // ─── 발행 ───
 
-  async publishNutZapInfo(
-    pubkey: string,
-    mints: string[],
-    p2pkPubkey?: string,
-    relays?: string[],
-  ): Promise<void> {
-    const event = buildNutZapInfoEvent(pubkey, mints, p2pkPubkey, relays)
-    await this.nostr.publish(event)
+  /**
+   * Asks relays to delete my 10019 events. The mint list moved to the private backup, and 10019
+   * let anyone read it. Throws when no relay is connected, so the caller can try again: a query
+   * with no relay answers with nothing, which must not read as "there is nothing to delete".
+   */
+  async deleteNutZapInfo(pubkey: string): Promise<void> {
+    if (!this.nostr.getRelayStatus().some((relay) => relay.connected)) throw new Error('No connected relays')
+    const found = await this.nostr.queryEvents([
+      { kinds: [NOSTR_KINDS.NUTZAP_INFO], authors: [pubkey], limit: 20 },
+    ])
+    const ids = found.filter((e) => e.pubkey === pubkey && e.kind === NOSTR_KINDS.NUTZAP_INFO).map((e) => e.id)
+    await this.nostr.publish(buildNutZapInfoDeletionEvent(pubkey, ids))
   }
 
   async publishRelayList(pubkey: string, relays: string[]): Promise<void> {
@@ -55,15 +59,16 @@ export class ProfileService implements ProfileUseCase {
     await this.nostr.publish(event)
   }
 
+  // The mints and p2pkPubkey are no longer published (no 10019); the parameters stay so callers need no change.
+  // shortcut: drop them from the signature once the UI callers are next touched.
   async publishAll(
     pubkey: string,
-    mints: string[],
+    _mints: string[],
     relays: string[],
-    p2pkPubkey?: string,
+    _p2pkPubkey?: string,
     dmRelays?: string[],
   ): Promise<void> {
     await Promise.all([
-      this.publishNutZapInfo(pubkey, mints, p2pkPubkey, relays),
       this.publishRelayList(pubkey, relays),
       this.publishDMRelayList(pubkey, dmRelays ?? relays),
     ])
