@@ -12,6 +12,7 @@ import type { ValidatedData } from '@/core/domain/input-types'
 import { classifyAddress } from '@/core/domain/contact'
 import { resolveSendRoute, resolveDirectPaymentOrLookupFailure, SEND_ROUTE_ERROR_I18N } from '@/core/domain/send-route-resolution'
 import { useAppStore } from '@/store'
+import { mintsToSendFrom } from '@/store/selectors'
 import { isSameMintUrl } from '@/utils/url'
 import { useContacts } from '@/ui/hooks/use-contacts'
 import type { ContactListItem as Contact } from '@/ui/hooks/use-contacts'
@@ -262,7 +263,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
       // No catch guards this branch, so a rejected lookup (relay down, malformed npub) would only clear the
       // spinner and leave the tap silent — route it through the same domain error instead.
       const resolution = await resolveDirectPaymentOrLookupFailure(() =>
-        nostrDirectPayment.resolve({ address, ownMintUrls: settings.mints, selectedMintUrl: null }),
+        nostrDirectPayment.resolve({ address, ownMintUrls: mintsToSendFrom(settings.mints, useAppStore.getState().balance.byMint, useAppStore.getState().swapOutInFlightByMint ?? {}), selectedMintUrl: null }),
       )
       const decision = resolveSendRoute(resolution)
       if (decision.kind === 'error') return fail(t(SEND_ROUTE_ERROR_I18N[decision.error]))
@@ -285,7 +286,7 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
           address: validated.address,
           pubkey: validated.nutzapInfo.pubkey,
           directToken: validated.nutzapInfo,
-          ownMintUrls: settings.mints,
+          ownMintUrls: mintsToSendFrom(settings.mints, useAppStore.getState().balance.byMint, useAppStore.getState().swapOutInFlightByMint ?? {}),
           selectedMintUrl: null,
         })
         const decision = resolveSendRoute(resolution, validated)
