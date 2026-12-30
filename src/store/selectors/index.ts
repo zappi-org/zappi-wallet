@@ -1,4 +1,5 @@
 import type { AppState } from '@/store'
+import { isSameMintUrl } from '@/core/domain/mint-url'
 import { isPayoutStageTerminal } from '@/core/domain/swap-out'
 import type { SwapOutView } from '@/core/ports/driving/swap-out.usecase'
 
@@ -18,6 +19,24 @@ export function spendableByMint(
     spendable[mintUrl] = Math.max(0, balance - (inFlightByMint[mintUrl] ?? 0))
   }
   return spendable
+}
+
+/**
+ * The mints a payment can be sent from: the configured ones that hold something to spend.
+ * Sharing a mint with the recipient only helps when I have funds there, so "which mints do we both use"
+ * must be asked of these. With nothing to spend anywhere, the configured list stands, so the send
+ * can still say the balance is too low rather than that no way to pay was found.
+ */
+export function mintsToSendFrom(
+  configuredMints: string[],
+  balanceByMint: Record<string, number>,
+  inFlightByMint: Record<string, number>,
+): string[] {
+  const spendable = spendableByMint(balanceByMint, inFlightByMint)
+  const funded = configuredMints.filter((url) =>
+    Object.entries(spendable).some(([mint, amount]) => amount > 0 && isSameMintUrl(mint, url)),
+  )
+  return funded.length > 0 ? funded : configuredMints
 }
 
 export function spendableTotal(

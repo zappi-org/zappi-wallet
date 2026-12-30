@@ -12,6 +12,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store'
+import { mintsToSendFrom } from '@/store/selectors'
 import { hapticTap } from '@/ui/utils/haptic'
 import { translateError } from '@/ui/utils/error-i18n'
 import { useInputParser } from '@/ui/hooks/use-input-parser'
@@ -425,7 +426,7 @@ export function useSendInputValidation({
       try {
         resolution = await nostrDirectPayment.resolve({
           address: trimmed,
-          ownMintUrls: settings.mints,
+          ownMintUrls: mintsToSendFrom(settings.mints, useAppStore.getState().balance.byMint, useAppStore.getState().swapOutInFlightByMint ?? {}),
           selectedMintUrl: mintUrl || null,
         })
       } catch (error) {
@@ -493,7 +494,7 @@ export function useSendInputValidation({
           address: trimmed,
           pubkey: validated.nutzapInfo.pubkey,
           directToken: validated.nutzapInfo,
-          ownMintUrls: settings.mints,
+          ownMintUrls: mintsToSendFrom(settings.mints, useAppStore.getState().balance.byMint, useAppStore.getState().swapOutInFlightByMint ?? {}),
           selectedMintUrl: mintUrl || null,
         })
 

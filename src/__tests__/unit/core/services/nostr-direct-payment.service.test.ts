@@ -151,4 +151,33 @@ describe('nostrDirectPayment', () => {
 
     expect(result.status).toBe('no-relay')
   })
+
+  it('can send from a funded mint the recipient does not list, when both wallets also list a mint I hold nothing in', async () => {
+    const service = new NostrDirectPaymentService(makeResolver({
+      mints: ['https://default.test'],
+      dmRelays: ['wss://relay.test'],
+    }))
+
+    // Asked of every configured mint, the default one is "shared" and the send is pinned to it, even with nothing in it.
+    const pinned = await service.resolve({
+      address: 'npub1recipient',
+      ownMintUrls: ['https://default.test', 'https://funded.test'],
+      selectedMintUrl: 'https://default.test',
+    })
+    if (pinned.status !== 'ready') throw new Error('expected ready')
+    expect(
+      selectRoute({ validatedData: pinned.validatedData, senderMints: { 'https://funded.test': 1000 }, amount: 100, privacyMode: false }),
+    ).toBe(PaymentRoute.CANNOT_SEND)
+
+    // Asked of the mints that hold funds, there is no shared mint and the token goes from my own.
+    const own = await service.resolve({
+      address: 'npub1recipient',
+      ownMintUrls: ['https://funded.test'],
+      selectedMintUrl: 'https://funded.test',
+    })
+    if (own.status !== 'ready') throw new Error('expected ready')
+    expect(
+      selectRoute({ validatedData: own.validatedData, senderMints: { 'https://funded.test': 1000 }, amount: 100, privacyMode: false }),
+    ).toBe(PaymentRoute.OWN_MINT_TOKEN)
+  })
 })
