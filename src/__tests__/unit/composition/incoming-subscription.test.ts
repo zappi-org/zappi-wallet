@@ -46,10 +46,13 @@ describe('createIncomingRouter', () => {
 })
 
 describe('createIncomingSubscription', () => {
-  function setup(route: (m: UnwrappedMessage, ctx: { source: 'live' | 'recovery' }) => Promise<void> = vi.fn().mockResolvedValue(undefined)) {
+  function setup(
+    route: (m: UnwrappedMessage, ctx: { source: 'live' | 'recovery' }) => Promise<void> = vi.fn().mockResolvedValue(undefined),
+    extras?: () => { pubkey: string; secret: string }[],
+  ) {
     const unsub = vi.fn()
     const gateway = { subscribeGiftWraps: vi.fn().mockReturnValue(unsub) }
-    const sub = createIncomingSubscription({ gateway, route, getPersistentRelays: () => ['wss://r'] })
+    const sub = createIncomingSubscription({ gateway, route, getPersistentRelays: () => ['wss://r'], getExtraRecipients: extras })
     return { sub, gateway, unsub, route }
   }
 
@@ -68,6 +71,74 @@ describe('createIncomingSubscription', () => {
     expect(unsub).toHaveBeenCalledTimes(1)
     sub.start('pk')
     expect(gateway.subscribeGiftWraps).toHaveBeenCalledTimes(2)
+  })
+
+  describe('with extra keys to listen on', () => {
+    const extras = () => [{ pubkey: 'inbox-pk', secret: 'inbox-sk' }]
+
+    it('opens one subscription for the wallet key and one for each extra key, each with its own cursor', () => {
+      const { sub, gateway } = setup(undefined, extras)
+
+      sub.start('pk')
+
+      const params = gateway.subscribeGiftWraps.mock.calls.map(([p]) => p)
+      expect(params).toHaveLength(2)
+      expect(params[0]).toMatchObject({ recipientPubkey: 'pk' })
+      expect(params[0]).not.toHaveProperty('recipientSecret')
+      expect(params[1]).toMatchObject({ recipientPubkey: 'inbox-pk', recipientSecret: 'inbox-sk' })
+      expect(params[0].cursor.key).not.toBe(params[1].cursor.key)
+    })
+
+    it('routes what arrives on either key through the same router, as live', async () => {
+      const route = vi.fn().mockResolvedValue(undefined)
+      const { sub, gateway } = setup(route, extras)
+      sub.start('pk')
+
+      for (const [, handler] of gateway.subscribeGiftWraps.mock.calls) await handler(msg('x'))
+
+      expect(route).toHaveBeenCalledTimes(2)
+      expect(route).toHaveBeenCalledWith(expect.anything(), { source: 'live' })
+    })
+
+    it('stop releases every subscription, and a restart opens them all again', () => {
+      const { sub, gateway, unsub } = setup(undefined, extras)
+      sub.start('pk')
+
+      sub.stop()
+      sub.stop()
+      expect(unsub).toHaveBeenCalledTimes(2)
+      sub.start('pk')
+
+      expect(gateway.subscribeGiftWraps).toHaveBeenCalledTimes(4)
+    })
+
+    it('asks for the extra keys at each start, so a key that changed is the one listened on', () => {
+      let key = 'first'
+      const { sub, gateway } = setup(undefined, () => [{ pubkey: key, secret: 's' }])
+      sub.start('pk')
+      sub.stop()
+      key = 'second'
+      sub.start('pk')
+
+      expect(gateway.subscribeGiftWraps.mock.calls.map(([p]) => p.recipientPubkey)).toEqual(['pk', 'first', 'pk', 'second'])
+    })
+
+    it('does not open the extra subscriptions twice for a second start', () => {
+      const { sub, gateway } = setup(undefined, extras)
+
+      sub.start('pk')
+      sub.start('pk')
+
+      expect(gateway.subscribeGiftWraps).toHaveBeenCalledTimes(2)
+    })
+
+    it('opens only the wallet key when there is no extra key', () => {
+      const { sub, gateway } = setup(undefined, () => [])
+
+      sub.start('pk')
+
+      expect(gateway.subscribeGiftWraps).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('a failing route does not escape the relay callback', async () => {

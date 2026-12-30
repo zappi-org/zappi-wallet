@@ -23,6 +23,7 @@ import type { RelationUseCase } from "@/core/ports/driving/relation.usecase";
 import type { FriendCardRepository } from "@/core/ports/driven/friend-card.repository.port";
 
 // ─── Composition Roots ───
+import type { InboxKeys } from "./inbox-keys";
 import {
   createIncomingRouter,
   createIncomingSubscription,
@@ -66,12 +67,15 @@ export function assembleIncomingPipeline(deps: {
   friendCards: FriendCardRepository;
   relationMessenger: Pick<RelationMessenger, 'sendCard'>;
   friendPaymentRequest: FriendPaymentRequestUseCase;
+  /** The receive key friends were told, listened on besides the wallet's own key. */
+  inboxKeys: InboxKeys;
 }) {
   const {
     relation,
     friendCards,
     relationMessenger,
     friendPaymentRequest,
+    inboxKeys,
     nostrGateway,
     pendingTransferStore,
     eventBus,
@@ -129,6 +133,10 @@ export function assembleIncomingPipeline(deps: {
     route,
     // Persistent relay set for the all-EOSE check (no connection snapshot)
     getPersistentRelays: () => useAppStore.getState().settings.relays,
+    getExtraRecipients: () => {
+      const key = inboxKeys.current();
+      return key ? [{ pubkey: key.publicKeyHex, secret: key.privateKeyHex }] : [];
+    },
   });
 
   const recovery = createRecoveryService(

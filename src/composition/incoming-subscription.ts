@@ -63,37 +63,52 @@ export function createIncomingSubscription(deps: {
    * connection snapshot — a down relay must keep holding the cursor so nothing is lost.
    */
   getPersistentRelays: () => string[]
+  /**
+   * Keys to listen on besides the wallet's own: the receive key friends were told. Each has its own
+   * relay subscription and cursor, and its messages go through the same router.
+   */
+  getExtraRecipients?: () => { pubkey: string; secret: string }[]
 }): IncomingSubscription {
-  let unsubscribe: (() => void) | null = null
+  let unsubscribes: (() => void)[] = []
+  let started = false
+
+  const listen = (recipientPubkey: string, recipientSecret?: string): (() => void) =>
+    deps.gateway.subscribeGiftWraps(
+      // Cursor window — shrinks each (re)subscription's full-history replay to a
+      // lastFullSync − Ω window. Ignored when the gateway has no store injected.
+      {
+        recipientPubkey,
+        ...(recipientSecret ? { recipientSecret } : {}),
+        cursor: {
+          key: giftwrapCursorKey(recipientPubkey),
+          fullSyncTargets: deps.getPersistentRelays(),
+        },
+      },
+      async (msg) => {
+        // Instrumentation: deduped-to-received measures replay waste for every live message,
+        // whichever handler ends up taking it.
+        incrementNetCounter('giftwrap_events_received')
+        await deps.route(msg, { source: 'live' }).catch((err) => {
+          console.warn('[IncomingSubscription] Failed to process giftwrap:', err)
+        })
+      },
+    )
 
   return {
     start(recipientPubkey) {
-      if (unsubscribe) return
-      unsubscribe = deps.gateway.subscribeGiftWraps(
-        // Cursor window — shrinks each (re)subscription's full-history replay to a
-        // lastFullSync − Ω window. Ignored when the gateway has no store injected.
-        {
-          recipientPubkey,
-          cursor: {
-            key: giftwrapCursorKey(recipientPubkey),
-            fullSyncTargets: deps.getPersistentRelays(),
-          },
-        },
-        async (msg) => {
-          // Instrumentation: deduped-to-received measures replay waste for every live message,
-          // whichever handler ends up taking it.
-          incrementNetCounter('giftwrap_events_received')
-          await deps.route(msg, { source: 'live' }).catch((err) => {
-            console.warn('[IncomingSubscription] Failed to process giftwrap:', err)
-          })
-        },
-      )
+      if (started) return
+      started = true
+      unsubscribes = [
+        listen(recipientPubkey),
+        ...(deps.getExtraRecipients?.() ?? []).map((r) => listen(r.pubkey, r.secret)),
+      ]
       console.log('[IncomingSubscription] Started')
     },
     stop() {
-      if (!unsubscribe) return
-      unsubscribe()
-      unsubscribe = null
+      if (!started) return
+      started = false
+      for (const unsubscribe of unsubscribes) unsubscribe()
+      unsubscribes = []
       console.log('[IncomingSubscription] Stopped')
     },
   }

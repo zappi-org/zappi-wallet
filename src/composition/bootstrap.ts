@@ -28,6 +28,8 @@ import { CardRefresher } from "./card-refresher";
 import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
 import { NostrMintBackupStore } from "@/adapters/nostr/nostr-mint-backup-store.adapter";
 import { MintBackupRefresher } from "./mint-backup-refresher";
+import { createInboxKeys } from "./inbox-keys";
+import { LocalInboxEpochStore } from "@/adapters/storage/inbox-epoch.store.adapter";
 import { createFriendPaymentRequests } from "./friend-payment-request";
 import { FriendPaymentRequestSender } from "@/core/services/friend-payment-request-sender.service";
 import { useAppStore } from "@/store";
@@ -295,17 +297,22 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     getFriendPaymentRequests: () => friendPaymentRequest,
   });
 
+  // The key friends write to: made from the seed and a number kept on the device and in the account backup.
+  const inboxEpoch = new LocalInboxEpochStore();
+  const inboxKeys = createInboxKeys({ getSeed: () => deps.bip39Seed, epoch: inboxEpoch });
+
   // The friend relations, before the incoming pipeline: its router sends friend messages to them.
   const { relation, messenger: relationMessenger } = createRelation({
     friendCards,
     nostrGateway,
     eventBus,
     getSettings: () => useAppStore.getState().settings,
+    getInboxPub: () => inboxKeys.current()?.publicKeyHex,
   });
 
   const cardRefresher = new CardRefresher(
     relation,
-    () => useAppStore.getState().settings,
+    () => ({ ...useAppStore.getState().settings, inboxPub: inboxKeys.current()?.publicKeyHex }),
     (onChange) => useAppStore.subscribe((s) => s.settings, onChange),
     new SentFingerprintStore(CARD_SENT_KEY),
   );
@@ -340,6 +347,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       friendCards,
       relationMessenger,
       friendPaymentRequest,
+      inboxKeys,
     });
 
   // The one account backup service: the restore from a phrase and the automatic saves share its queue.
@@ -349,6 +357,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     bip39Seed: deps.bip39Seed,
     eventBus,
     getDiscoveryRelays: discoveryRelays,
+    inboxEpoch,
   });
   if (!killSwitches["account-backup"]) {
     accountBackupScheduler = new AccountBackupScheduler(accountBackup, eventBus, undefined, () => relation.requestMissingCards());

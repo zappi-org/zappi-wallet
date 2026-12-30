@@ -39,7 +39,7 @@
  *    Delete: passkey credentials + encrypted PIN (incl. legacy, via removePasskey),
  *          zappi-anchor (keeping it lets a different mnemonic skip full replay and
  *          miss funds), zappi-balance-cache (stale prior-account balance),
- *          zappi_last_alive_at, zappi-card-sent, zappi-mint-backup-sent and zappi-nutzap-info-retired (what was last sent or done),
+ *          zappi_last_alive_at, zappi-card-sent, zappi-mint-backup-sent, zappi-nutzap-info-retired (what was last sent or done) and zappi-inbox-epoch,
  *          the payout intro/notify "seen" flags.
  *    Keep: lockout·zappi_invite_* (brute-force defense is account-agnostic device
  *          defense), zappi-language (device preference), zappi.ks.* (device kill switch).
@@ -59,6 +59,7 @@ import {
 import { SwapOutActiveError } from '@/core/errors/swap-out'
 import { deleteLegacyGraceDatabase } from '@/adapters/storage/legacy-grace-cleanup'
 import { AnchorStoreAdapter } from '@/adapters/storage/anchor-store.adapter'
+import { LocalInboxEpochStore } from '@/adapters/storage/inbox-epoch.store.adapter'
 import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, NUTZAP_INFO_RETIRED_KEY, SentFingerprintStore } from '@/adapters/storage/sent-fingerprint.store.adapter'
 import { LocalStorageBalanceCache } from '@/adapters/cache/local-storage-balance-cache.adapter'
 import { deleteCocoData } from '@/modules/cashu'
@@ -157,6 +158,8 @@ export async function wipeAccountData(deps: WipeAccountDeps): Promise<void> {
     // What friends and the mint backup were last sent: a new account must not skip its first send because of it.
     new SentFingerprintStore(CARD_SENT_KEY).clear()
     new SentFingerprintStore(MINT_BACKUP_SENT_KEY).clear()
+    // The number of my receive key: a new account starts at the first key, not the old one's.
+    new LocalInboxEpochStore().clear()
     new SentFingerprintStore(NUTZAP_INFO_RETIRED_KEY).clear()
     localStorage.removeItem(STORAGE_KEYS.LAST_ALIVE)
     // Per-account my-address caches — a new account must never inherit the

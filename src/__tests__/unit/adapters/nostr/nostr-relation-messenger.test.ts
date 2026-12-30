@@ -15,7 +15,7 @@ function setup(over: { card?: StoredFriendCard | null; lists?: unknown[] } = {})
     queryEvents: vi.fn().mockResolvedValue(over.lists ?? dmList('wss://dm.example')),
   }
   const cards = { get: vi.fn().mockResolvedValue(over.card ?? null) }
-  return { gateway, cards, messenger: new NostrRelationMessenger(gateway as never, cards, () => myCard) }
+  return { gateway, cards, messenger: new NostrRelationMessenger(gateway as never, cards, () => myCard, () => NOW) }
 }
 
 describe('NostrRelationMessenger', () => {
@@ -123,5 +123,61 @@ describe('NostrRelationMessenger', () => {
     await messenger.sendCard(PEER)
 
     expect(gateway.sendGiftWrap.mock.calls[0][0].relays).toEqual(many.slice(0, CARD_LIMITS.relays))
+  })
+
+  describe('a friend’s receive key', () => {
+    const INBOX = 'c'.repeat(64)
+    const withInbox = (over: Partial<ContactCard> = {}): StoredFriendCard => ({
+      pubkey: PEER, receivedAt: 1, card: { ...myCard, relays: ['wss://their-card.example'], inboxPub: INBOX, ...over },
+    })
+
+    it('writes a friend request to their npub even when a card of theirs names a key', async () => {
+      const { gateway, messenger } = setup({ card: withInbox() })
+
+      await messenger.sendRequest(PEER)
+
+      expect(gateway.sendGiftWrap.mock.calls[0][0].recipientPubkey).toBe(PEER)
+    })
+
+    it.each(['sendAccept', 'sendCard', 'requestCard'] as const)(
+      'writes %s to it instead of their npub',
+      async (method) => {
+        const { gateway, messenger } = setup({ card: withInbox() })
+
+        await messenger[method](PEER)
+
+        expect(gateway.sendGiftWrap.mock.calls[0][0].recipientPubkey).toBe(INBOX)
+      },
+    )
+
+    it('writes a payment request to it', async () => {
+      const { gateway, messenger } = setup({ card: withInbox() })
+
+      await messenger.sendPaymentRequest(PEER, 'creqAbc')
+
+      expect(gateway.sendGiftWrap).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ recipientPubkey: INBOX, content: 'creqAbc' }))
+    })
+
+    it.each([
+      ['an expired card', withInbox({ expiresAt: NOW })],
+      ['a card with no receive key', withInbox({ inboxPub: undefined })],
+      ['no card', null],
+    ])('writes to their npub for %s', async (_name, card) => {
+      const { gateway, messenger } = setup({ card })
+
+      await messenger.sendCard(PEER)
+
+      expect(gateway.sendGiftWrap.mock.calls[0][0].recipientPubkey).toBe(PEER)
+    })
+
+    it('keeps writing to it when the card’s relays fail and the published list is used', async () => {
+      const { gateway, messenger } = setup({ card: withInbox() })
+      gateway.sendGiftWrap.mockRejectedValueOnce(new Error('down')).mockResolvedValue({})
+
+      await messenger.sendCard(PEER)
+
+      expect(gateway.sendGiftWrap.mock.calls.map(([p]) => p.recipientPubkey)).toEqual([INBOX, INBOX])
+      expect(gateway.sendGiftWrap.mock.calls[1][0].relays).toEqual(['wss://dm.example'])
+    })
   })
 })

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CARD_REFRESH_DELAY_MS, CardRefresher } from '@/composition/card-refresher'
 
-const A = { mints: ['https://a.example', 'https://b.example'], relays: ['wss://r1.example', 'wss://r2.example'] }
+const A: { mints: string[]; relays: string[]; inboxPub?: string } = { mints: ['https://a.example', 'https://b.example'], relays: ['wss://r1.example', 'wss://r2.example'] }
 
 function memoryStore(initial: string | null = null) {
   let value = initial
@@ -33,6 +33,62 @@ const other = { mints: ['https://c.example'], relays: ['wss://r1.example'] }
 describe('CardRefresher', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
+
+  describe('the receive key', () => {
+    const KEY = 'ab'.repeat(32)
+
+    it('is sent to friends the first time the card carries one, so they learn where to write', async () => {
+      const { relation, refresher, change } = setup()
+      refresher.start()
+
+      change({ ...A, inboxPub: KEY })
+      await wait()
+
+      expect(relation.sendCardToFriends).toHaveBeenCalledOnce()
+    })
+
+    it('is sent again when the key changes', async () => {
+      const { relation, refresher, change } = setup({ source: { ...A, inboxPub: KEY } })
+      refresher.start()
+
+      change({ ...A, inboxPub: 'cd'.repeat(32) })
+      await wait()
+
+      expect(relation.sendCardToFriends).toHaveBeenCalledOnce()
+    })
+
+    it('is sent at the next start when the app was updated and the card now carries a key', async () => {
+      // Friends hold the card of the last run, which had no key.
+      const old = setup()
+      old.refresher.start()
+      const { relation, make } = { relation: old.relation, make: () => new CardRefresher(old.relation, () => ({ ...A, inboxPub: KEY }), () => () => {}, old.store) }
+
+      make().start()
+      await wait()
+
+      expect(relation.sendCardToFriends).toHaveBeenCalledOnce()
+    })
+
+    it('is not sent again for a key that is the same', async () => {
+      const { relation, refresher, poke } = setup({ source: { ...A, inboxPub: KEY } })
+      refresher.start()
+
+      poke()
+      await wait()
+
+      expect(relation.sendCardToFriends).not.toHaveBeenCalled()
+    })
+
+    it('is not sent for a key a card would leave out, which changes nothing friends hold', async () => {
+      const { relation, refresher, change } = setup()
+      refresher.start()
+
+      change({ ...A, inboxPub: 'not a key' })
+      await wait()
+
+      expect(relation.sendCardToFriends).not.toHaveBeenCalled()
+    })
+  })
 
   describe('what counts as a change', () => {
     it('sends the card to friends after the mints change', async () => {

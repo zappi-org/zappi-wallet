@@ -152,6 +152,23 @@ describe('NostrPaymentTransport', () => {
       expect(result.success).toBe(true)
     })
 
+    it('writes to the receive key in the card instead of the npub', async () => {
+      const INBOX = 'd'.repeat(64)
+      const { gateway } = await sendWith(card({ inboxPub: INBOX }))
+
+      expect(gateway.sendGiftWrap).toHaveBeenCalledWith(expect.objectContaining({ recipientPubkey: INBOX, relays: ['wss://card.test'] }))
+    })
+
+    it.each([
+      ['an expired card', card({ expiresAt: NOW, inboxPub: 'd'.repeat(64) })],
+      ['a card with no receive key', card()],
+      ['no card', null],
+    ])('writes to the npub for %s', async (_name, stored) => {
+      const { gateway } = await sendWith(stored)
+
+      expect(gateway.sendGiftWrap).toHaveBeenCalledWith(expect.objectContaining({ recipientPubkey: RECIPIENT_HEX }))
+    })
+
     it.each([
       ['an expired card', card({ expiresAt: NOW })],
       ['a card with no relays', card({ relays: [] })],

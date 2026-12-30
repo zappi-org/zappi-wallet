@@ -76,6 +76,8 @@ export interface GiftwrapCursorSpec {
 
 export interface FetchGiftWrapsParams {
   recipientPubkey: string
+  /** Secret key of `recipientPubkey` when it is not the wallet's own identity key (a receive key made for friends). */
+  recipientSecret?: string
   relays: string[]
   cursor?: GiftwrapCursorSpec
   /** Explicit window in seconds (e.g. deep-resync). Takes precedence over the cursor computation. */
@@ -89,6 +91,8 @@ export interface FetchGiftWrapsParams {
 
 export interface SubscribeGiftWrapsParams {
   recipientPubkey: string
+  /** Secret key of `recipientPubkey` when it is not the wallet's own identity key (a receive key made for friends). */
+  recipientSecret?: string
   since?: number
   cursor?: GiftwrapCursorSpec
 }

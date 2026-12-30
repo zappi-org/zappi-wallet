@@ -54,6 +54,11 @@ export interface BackupSnapshot {
   /** Every relation: friends, blocked, waiting requests, and the `none` ones that remember
    *  when I closed a relation (they stop an old request from coming back). */
   relations: BackupRelation[]
+  /**
+   * Which receive key of this wallet is the current one (it counts up when I replace it). A restore
+   * must listen on the same key the friends were told. Absent in a backup from an older app.
+   */
+  inboxEpoch?: number
 }
 
 export type BackupParseError = 'invalid' | 'unsupported-version'
@@ -119,6 +124,10 @@ export function mergeSnapshots(local: BackupSnapshot, remote: BackupSnapshot): B
     ...local,
     contacts: mergeItems([...local.contacts, ...remote.contacts], (c) => c.id),
     relations: mergeItems([...local.relations, ...remote.relations], (r) => r.pubkey, keepLaterClosedAt),
+    // Only moves forward: a key I replaced must not come back from an older copy.
+    ...(local.inboxEpoch !== undefined || remote.inboxEpoch !== undefined
+      ? { inboxEpoch: Math.max(local.inboxEpoch ?? 0, remote.inboxEpoch ?? 0) }
+      : {}),
   }
 }
 
@@ -218,6 +227,14 @@ export function parseSnapshot(input: unknown): Result<BackupSnapshot, BackupPars
   const contacts = readAll(input.contacts, readContact, (c) => c.id)
   const relations = readAll(input.relations, (r) => readRelation(r, latest), (r) => r.pubkey)
   if (!contacts || !relations) return Err('invalid')
+  if (input.inboxEpoch !== undefined && !isCount(input.inboxEpoch)) return Err('invalid')
 
-  return Ok({ format: BACKUP_FORMAT_VERSION, generation: input.generation, createdAt: input.createdAt, contacts, relations })
+  return Ok({
+    format: BACKUP_FORMAT_VERSION,
+    generation: input.generation,
+    createdAt: input.createdAt,
+    contacts,
+    relations,
+    ...(input.inboxEpoch !== undefined ? { inboxEpoch: input.inboxEpoch } : {}),
+  })
 }

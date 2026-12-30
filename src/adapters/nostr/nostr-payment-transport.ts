@@ -5,6 +5,7 @@
  * nostr-dm.ts의 모든 기능을 흡수하여 대체한다.
  */
 
+import type { ContactCard } from '@/core/domain/contact-card'
 import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import { normalizePubkey, extractRelaysFromNprofile } from './internal/nostr-crypto'
@@ -55,8 +56,10 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
       }
       const content = await buildContent(token, this.decodeToken, memo, requestId)
 
+      // A friend's card can name a key to write to instead of their npub.
+      const to = (await this.liveCard(address.hex))?.inboxPub ?? address.hex
       await this.nostrGateway.sendGiftWrap({
-        recipientPubkey: address.hex,
+        recipientPubkey: to,
         content,
         relays,
       })
@@ -69,6 +72,12 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
     }
   }
 
+  /** The card a friend gave me, while it is still good. */
+  private async liveCard(pubkey: string): Promise<ContactCard | undefined> {
+    const card = (await this.friendCards?.get(pubkey))?.card
+    return card && card.expiresAt > this.now() ? card : undefined
+  }
+
   /**
    * Discover recipient relay: the card a friend gave me, else their kind:10050 DM Relay List.
    * It is the same order the address resolver judged the recipient by, so a send it let through
@@ -76,8 +85,8 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
    * shortcut: no second try on the 10050 list when the card's relays all fail, add it if friends' cards go stale in practice.
    */
   private async resolveRelays(recipientHex: string): Promise<string[]> {
-    const card = (await this.friendCards?.get(recipientHex))?.card
-    if (card && card.expiresAt > this.now() && card.relays.length > 0) return card.relays
+    const card = await this.liveCard(recipientHex)
+    if (card && card.relays.length > 0) return card.relays
 
       try {
         const events = await this.nostrGateway.queryEvents([
