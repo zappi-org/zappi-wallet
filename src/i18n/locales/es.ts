@@ -458,7 +458,6 @@ export default {
     pushNotifications: 'Notificaciones',
     pushNotificationsDescription: 'Mostrar una notificación cuando llegue un pago con la aplicación cerrada',
     pushVisibility: 'Qué muestran los avisos',
-    pushByKind: 'Swaps',
     pushLevel: {
       content: 'Mostrar detalles',
       contentDescription: 'Solo los avisos de amigos muestran nombre e importe. Los demás usan el texto genérico.',

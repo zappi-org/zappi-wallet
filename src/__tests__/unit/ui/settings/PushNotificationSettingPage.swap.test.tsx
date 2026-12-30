@@ -212,3 +212,22 @@ describe('what pushes show', () => {
     expect(screen.queryByText('settings.manageRelays')).toBeNull()
   })
 })
+
+describe('hide while the app is in use', () => {
+  const toggle = () => screen.getByRole('switch', { name: 'settings.hideNotificationInForeground' })
+
+  it('is on by default and saves a change', () => {
+    setSettings({ hideNotificationInForeground: undefined })
+    const save = renderPage()
+    expect(toggle()).toBeChecked()
+    fireEvent.click(toggle())
+    expect(save).toHaveBeenCalledWith({ hideNotificationInForeground: false })
+  })
+
+  it('sits under the swap alerts row, with no section label between the two', () => {
+    renderPage()
+    const swapRow = screen.getByTestId('swap-push-mode-trigger')
+    expect(swapRow.compareDocumentPosition(toggle()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText('settings.pushByKind')).toBeNull()
+  })
+})

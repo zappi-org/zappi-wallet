@@ -458,7 +458,6 @@ export default {
     pushNotifications: '通知',
     pushNotificationsDescription: 'アプリが閉じている間に支払いが届くと通知します',
     pushVisibility: 'プッシュに表示する内容',
-    pushByKind: 'スワップ',
     pushLevel: {
       content: '内容を表示',
       contentDescription: '友だちからの通知だけ、名前と金額が表示されます。それ以外は一般的な文言です。',

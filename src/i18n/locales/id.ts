@@ -458,7 +458,6 @@ export default {
     pushNotifications: 'Notifikasi',
     pushNotificationsDescription: 'Tampilkan notifikasi saat pembayaran tiba ketika aplikasi tertutup',
     pushVisibility: 'Isi yang tampil di notifikasi',
-    pushByKind: 'Swap',
     pushLevel: {
       content: 'Tampilkan detail',
       contentDescription: 'Hanya notifikasi dari teman yang menampilkan nama dan jumlah. Selain itu memakai teks umum.',

@@ -131,8 +131,8 @@ export function PushNotificationSettingPage({
 
   return (
     <SettingsDetailPage title={t('settings.pushNotifications')} onBack={onBack}>
-      <div className="px-5 pt-4 pb-2">
-        <p className="text-caption text-foreground-muted mb-2">{t('settings.pushVisibility')}</p>
+      <div className="px-5 pt-4 pb-4 flex flex-col gap-2 border-b border-border">
+        <p className="text-caption text-foreground-muted">{t('settings.pushVisibility')}</p>
         <div role="radiogroup" aria-label={t('settings.pushVisibility')} className="flex flex-col gap-2">
           {PUSH_LEVELS.map((value) => {
             const selected = level === value
@@ -147,17 +147,17 @@ export function PushNotificationSettingPage({
                 onClick={() => void handleLevel(value)}
                 className={cn(
                   'w-full min-h-11 flex items-start gap-3 text-left rounded-card px-3 py-3 transition-colors disabled:opacity-50',
-                  selected ? 'border-2 border-brand' : 'border border-border',
+                  selected ? 'border-2 border-brand bg-brand/5' : 'border border-border',
                 )}
               >
                 <span
                   aria-hidden
                   className={cn(
-                    'mt-0.5 w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center',
+                    'mt-0.5 w-[18px] h-[18px] shrink-0 rounded-full border-2 flex items-center justify-center',
                     selected ? 'border-brand' : 'border-border',
                   )}
                 >
-                  {selected && <span className="w-2.5 h-2.5 rounded-full bg-brand" />}
+                  {selected && <span className="w-[9px] h-[9px] rounded-full bg-brand" />}
                 </span>
                 <span className="flex-1">
                   <span className="block text-body font-medium">{t(`settings.pushLevel.${value}`)}</span>
@@ -169,27 +169,7 @@ export function PushNotificationSettingPage({
             )
           })}
         </div>
-      </div>
 
-      <div className="px-5 py-4 flex items-center justify-between border-b border-border">
-        <div className="flex-1 mr-3">
-          <p className="text-body font-medium">
-            {t('settings.hideNotificationInForeground')}
-          </p>
-          <p className="text-caption text-foreground-muted mt-0.5">
-            {t('settings.hideNotificationInForegroundDescription')}
-          </p>
-        </div>
-        <Switch
-          checked={hideInForeground}
-          disabled={!supported}
-          label={t('settings.hideNotificationInForeground')}
-          onChange={(next) => void saveSettings({ hideNotificationInForeground: next })}
-        />
-      </div>
-
-      <div className="px-5 pt-2 pb-4 border-b border-border">
-        <p className="text-caption text-foreground-muted mb-2">{t('settings.pushByKind')}</p>
         <button
           type="button"
           aria-haspopup="dialog"
@@ -201,7 +181,7 @@ export function PushNotificationSettingPage({
           }}
           data-testid="swap-push-mode-trigger"
           className={cn(
-            'w-full min-h-11 flex items-center justify-between gap-2 rounded-card border border-border px-3 py-2.5 text-left transition-colors',
+            'w-full min-h-12 flex items-center justify-between gap-2 rounded-card border border-border px-4 py-3 text-left transition-colors',
             modeDisabled && 'opacity-50 cursor-not-allowed',
           )}
         >
@@ -211,6 +191,21 @@ export function PushNotificationSettingPage({
             <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={1.8} />
           </span>
         </button>
+
+        <div className="rounded-card border border-border px-4 py-3 flex items-center gap-2.5">
+          <div className="flex-1">
+            <p className="text-body font-medium">{t('settings.hideNotificationInForeground')}</p>
+            <p className="text-caption text-foreground-muted mt-0.5">
+              {t('settings.hideNotificationInForegroundDescription')}
+            </p>
+          </div>
+          <Switch
+            checked={hideInForeground}
+            disabled={!supported}
+            label={t('settings.hideNotificationInForeground')}
+            onChange={(next) => void saveSettings({ hideNotificationInForeground: next })}
+          />
+        </div>
       </div>
 
       <BottomSheet

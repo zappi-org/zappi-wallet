@@ -462,7 +462,6 @@ export default {
     pushNotifications: 'Notifications',
     pushNotificationsDescription: 'Show a notification when a payment arrives while the app is closed',
     pushVisibility: 'What pushes show',
-    pushByKind: 'Swaps',
     pushLevel: {
       content: 'Show details',
       contentDescription: 'Only friends\' notifications show a name and amount. Everyone else gets the plain wording.',

@@ -462,7 +462,6 @@ export default {
     pushNotifications: '알림',
     pushNotificationsDescription: '앱이 닫혀 있을 때 결제가 도착하면 알림을 표시합니다',
     pushVisibility: '푸시에 보이는 내용',
-    pushByKind: '스왑',
     pushLevel: {
       content: '내용 표시',
       contentDescription: '친구가 보낸 알림만 이름과 금액이 보여요. 그 밖에는 일반 문구예요.',
@@ -473,13 +472,13 @@ export default {
     },
     pushOffConfirmTitle: '푸시 알림을 끌까요?',
     pushOffConfirmBody: '끄면 요청과 친구 요청을 앱을 열어야 알 수 있어요. 스왑 알림은 따로 정해요.',
-    pushOffConfirmAction: '푸시 알림 끄기',
+    pushOffConfirmAction: '알림 끄기',
     pushNotificationsDenied: '알림 권한이 차단되어 있습니다. 브라우저 설정에서 알림을 허용하세요.',
     pushNotificationsFailed: '푸시 알림을 켜지 못했습니다. 연결을 확인하고 다시 시도하세요.',
     pushNotificationsUnsupported: '이 기기 또는 브라우저에서는 푸시 알림을 지원하지 않습니다.',
     pushNotificationsOn: '백그라운드 알림이 활성화되었습니다',
     hideNotificationInForeground: '앱 사용 중 알림 숨기기',
-    hideNotificationInForegroundDescription: '앱을 보고 있을 때는 푸시 알림을 표시하지 않습니다',
+    hideNotificationInForegroundDescription: '앱을 볼 때는 알림을 띄우지 않아요.',
     swapPushNotifications: '스왑 진행 알림',
     swapPushNotificationsDescription: '앱이 닫혀 있을 때 스왑 진행을 알릴지 고르세요. 알림 서버에 맡기는 정보가 단계마다 달라요.',
 
