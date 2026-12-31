@@ -50,3 +50,38 @@ describe('useContacts.updateContact', () => {
     })
   })
 })
+
+describe('useContacts reacts to contacts:changed', () => {
+  const bus = (on: (type: string, fn: () => void) => unknown) => ({ on })
+  const wrap = (registry: unknown) => ({ children }: { children: ReactNode }) => (
+    <ServiceContext.Provider value={registry as ServiceRegistry}>{children}</ServiceContext.Provider>
+  )
+
+  it('reloads and exposes the new list, and stops listening on unmount', async () => {
+    let fire = () => {}
+    const off = vi.fn()
+    const on = vi.fn((_type: string, fn: () => void) => { fire = fn; return off })
+    const list = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([alice])
+    const { result, unmount } = renderHook(() => useContacts(), { wrapper: wrap({ contact: { list }, eventBus: bus(on) }) })
+    await waitFor(() => expect(result.current.isReady).toBe(true))
+    expect(on).toHaveBeenCalledWith('contacts:changed', expect.any(Function))
+    expect(result.current.contacts).toEqual([])
+
+    fire()
+    await waitFor(() => expect(result.current.contacts.map((c) => c.name)).toEqual(['Alice']))
+    unmount()
+    expect(off).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not throw when on() returns a Promise', async () => {
+    const list = vi.fn().mockResolvedValue([])
+    const { result } = renderHook(() => useContacts(), { wrapper: wrap({ contact: { list }, eventBus: bus(() => Promise.resolve()) }) })
+    await waitFor(() => expect(result.current.isReady).toBe(true))
+  })
+
+  it('subscribes to nothing without a registry', async () => {
+    const { result } = renderHook(() => useContacts())
+    await waitFor(() => expect(result.current.isReady).toBe(true))
+    expect(result.current.contacts).toEqual([])
+  })
+})
