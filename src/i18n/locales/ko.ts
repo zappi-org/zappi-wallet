@@ -1250,6 +1250,8 @@ export default {
     openLabel: '인박스 열기',
     openChip: '수신함',
     addChip: '추가',
+    accepted: '수락함',
+    declined: '거절함',
     openDot: '인박스 열기, 확인하지 않은 알림이 있어요',
     tokenRow: '송금자 모름 · {{mint}}',
     held: '보관 중',

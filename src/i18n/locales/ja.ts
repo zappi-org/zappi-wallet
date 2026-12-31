@@ -1246,6 +1246,8 @@ export default {
     openLabel: '受信ボックスを開く',
     openChip: '受信箱',
     addChip: '追加',
+    accepted: '承認済み',
+    declined: '拒否済み',
     openDot: '受信ボックスを開く（未確認のお知らせがあります）',
     tokenRow: '送り主不明 · {{mint}}',
     held: '保管中',

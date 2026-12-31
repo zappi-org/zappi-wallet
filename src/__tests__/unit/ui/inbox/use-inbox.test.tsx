@@ -10,7 +10,7 @@ const on = vi.fn(() => () => {})
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ pendingIncomingReviews: state.reviews, swapOuts: state.swaps }) }))
 vi.mock('@/store/selectors', () => ({ selectSwapOuts: (s: { swapOuts: unknown }) => s.swapOuts }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({
-  useServiceRegistry: () => ({ relation: { listIncoming: incoming }, eventBus: { on }, incomingReviewQueue: { listClosed } }),
+  useServiceRegistry: () => ({ relation: { list: incoming }, eventBus: { on }, incomingReviewQueue: { listClosed } }),
 }))
 
 import { useInbox } from '@/ui/hooks/use-inbox'
@@ -24,6 +24,7 @@ const review = (id: string, queuedAt: number, held = false): PendingIncomingRevi
   ...(held && { held }),
 })
 const relation = (pubkey: string, receivedAt: number) => ({ pubkey, state: 'incoming', version: 1, changeId: 'c', closedAt: 0, source: 'local', receivedAt })
+const answeredRel = (pubkey: string, outcome: string, at: number, state = outcome === 'accepted' ? 'friend' : 'none') => ({ pubkey, state, version: 1, changeId: 'c', closedAt: 0, source: 'local', answered: { outcome, at } })
 const swap = (id: string, stage: string, createdAt: number) => ({ id, stage, createdAt })
 
 describe('useInbox', () => {
@@ -70,5 +71,27 @@ describe('useInbox', () => {
 
     const open = renderHook(() => useInbox(true))
     await waitFor(() => expect(open.result.current.history.map((i) => i.id)).toEqual(['c:x']))
+  })
+
+  it('lists answered requests in history, newest answer first, accepted and declined', async () => {
+    incoming.mockResolvedValue([answeredRel('bob', 'declined', 5), answeredRel('amy', 'accepted', 9)])
+    const { result } = renderHook(() => useInbox(false))
+    await waitFor(() => expect(result.current.history.map((i) => i.id)).toEqual(['a:amy', 'a:bob']))
+    expect(result.current.history.every((i) => i.kind === 'closed-friend')).toBe(true)
+    expect(result.current.needsAttention).toBe(false)
+  })
+
+  it('someone asking again shows only as a waiting row, not in history', async () => {
+    incoming.mockResolvedValue([{ ...relation('amy', 20), answered: { outcome: 'declined', at: 5 } }])
+    const { result } = renderHook(() => useInbox(false))
+    await waitFor(() => expect(result.current.active.map((i) => i.id)).toEqual(['f:amy']))
+    expect(result.current.history).toEqual([])
+  })
+
+  it('a registry that lists nothing is tolerated', async () => {
+    incoming.mockResolvedValue(undefined)
+    const { result } = renderHook(() => useInbox(false))
+    await waitFor(() => expect(incoming).toHaveBeenCalled())
+    expect(result.current.active).toEqual([])
   })
 })

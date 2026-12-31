@@ -5,13 +5,19 @@ import type { ReactNode } from 'react'
 import type { Inbox, InboxItem } from '@/ui/hooks/use-inbox'
 import type { PendingIncomingReview } from '@/core/types'
 
-const act = vi.fn().mockResolvedValue({ ok: true, value: {} })
+const act = vi.fn()
+const createContact = vi.fn()
+const addToast = vi.fn()
+let orphans: { pubkey: string }[] = []
 let inbox: Inbox = { active: [], history: [], needsAttention: false }
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: Record<string, string>) => (o ? `${key}:${Object.values(o).join(',')}` : key) }) }))
 vi.mock('@/ui/components/common/BottomSheet', () => ({
   BottomSheet: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) => (isOpen ? <div>{children}</div> : null),
 }))
+vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ addToast }) }))
+vi.mock('@/ui/hooks/use-contacts', () => ({ useContacts: () => ({ contacts: [], createContact }) }))
+vi.mock('@/ui/hooks/use-relations', () => ({ useRelations: () => ({ orphanIncoming: orphans }) }))
 vi.mock('@/ui/hooks/use-inbox', () => ({ useInbox: () => inbox }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({
   useServiceRegistry: () => ({ relation: { act }, crypto: { encodeNpub: (hex: string) => `npub1${hex}abcdefghijklmnopqrstuvwxyz` } }),
@@ -44,6 +50,8 @@ function setup() {
 describe('InboxSheet', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    act.mockResolvedValue({ ok: true, value: { delivered: true } })
+    orphans = [{ pubkey: 'alice' }]
     inbox = { active: [token('a'), friend, swap], history: [closed], needsAttention: true }
   })
 
@@ -90,6 +98,45 @@ describe('InboxSheet', () => {
     expect(act).toHaveBeenCalledWith('alice', 'accept')
     await userEvent.click(screen.getByRole('button', { name: 'inbox.decline' }))
     expect(act).toHaveBeenCalledWith('alice', 'decline')
+  })
+
+  it('accepting a sender who is not a contact adds them and says so', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
+    expect(createContact).toHaveBeenCalledWith({ name: expect.any(String), addresses: ['npub1aliceabcdefghijklmnopqrstuvwxyz'] })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', message: expect.stringContaining('contacts.relation.addedContact') }))
+  })
+
+  it('accepting someone who already is a contact adds nobody', async () => {
+    orphans = []
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
+    expect(act).toHaveBeenCalledWith('alice', 'accept')
+    expect(createContact).not.toHaveBeenCalled()
+  })
+
+  it('declining adds nobody', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.decline' }))
+    expect(createContact).not.toHaveBeenCalled()
+  })
+
+  it('a failed accept adds nobody', async () => {
+    act.mockResolvedValue({ ok: false })
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
+    expect(act).toHaveBeenCalled()
+    expect(createContact).not.toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalled()
+  })
+
+  it('shows answered requests in history with how they were answered, under the friends chip too', async () => {
+    const rel = (outcome: 'accepted' | 'declined') => ({ pubkey: 'bob', state: 'none', version: 1, changeId: 'c', closedAt: 0, source: 'local', answered: { outcome, at: 1 } }) as never
+    inbox = { active: [], history: [{ kind: 'closed-friend', id: 'a:bob', at: 1, relation: rel('accepted') }, { kind: 'closed-friend', id: 'a:cy', at: 0, relation: rel('declined') }], needsAttention: false }
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.chipFriends' }))
+    expect(screen.getByText('inbox.accepted')).toBeTruthy()
+    expect(screen.getByText('inbox.declined')).toBeTruthy()
   })
 
   it('tapping a swap goes to the swap', async () => {

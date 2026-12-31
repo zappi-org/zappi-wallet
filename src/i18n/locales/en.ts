@@ -1244,6 +1244,8 @@ export default {
     openLabel: 'Open inbox',
     openChip: 'Inbox',
     addChip: 'Add',
+    accepted: 'Accepted',
+    declined: 'Declined',
     openDot: 'Open inbox, there is something you have not seen',
     tokenRow: 'Unknown sender · {{mint}}',
     held: 'Kept',

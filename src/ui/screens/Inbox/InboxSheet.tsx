@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useAppStore } from '@/store'
+import { useContacts } from '@/ui/hooks/use-contacts'
+import { useRelations } from '@/ui/hooks/use-relations'
 import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
@@ -7,7 +10,7 @@ import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
 import { useInbox, type InboxItem } from '@/ui/hooks/use-inbox'
 import { useFormatSats } from '@/utils/format'
-import { shortNpub } from '@/utils/contact-relation'
+import { actionOutcome, shortNpub } from '@/utils/contact-relation'
 import { swapOutStageLabel } from '@/ui/utils/swap-out-labels'
 import { toNumber } from '@/core/domain/amount'
 import type { PendingIncomingReview } from '@/core/types'
@@ -21,7 +24,7 @@ const CHIPS: { id: Chip; key: string }[] = [
 ]
 const inChip = (item: InboxItem, chip: Chip) =>
   chip === 'all' ||
-  (chip === 'friend' && item.kind === 'friend') ||
+  (chip === 'friend' && (item.kind === 'friend' || item.kind === 'closed-friend')) ||
   (chip === 'swap' && item.kind === 'swap') ||
   (chip === 'token' && (item.kind === 'token' || item.kind === 'closed-token'))
 
@@ -39,6 +42,9 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
   const { relation, crypto } = useServiceRegistry()
   const formatSats = useFormatSats()
   const { active, history } = useInbox(isOpen)
+  const addToast = useAppStore((s) => s.addToast)
+  const { contacts, createContact } = useContacts()
+  const rels = useRelations(contacts)
   const [chip, setChip] = useState<Chip>('all')
   const mintUrls = [...active, ...history].flatMap((i) =>
     i.kind === 'token' ? [i.review.token.mintUrl] : i.kind === 'closed-token' ? [i.closed.mintUrl] : [],
@@ -74,9 +80,33 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
         </div>
       )
     }
+    if (item.kind === 'closed-friend') {
+      const { answered } = item.relation
+      return (
+        <div key={item.id} className="flex items-center justify-between gap-3 py-3">
+          <span className="min-w-0">
+            <span className="block truncate text-body font-medium text-foreground">{t('inbox.friendRow')}</span>
+            <span className="block truncate text-caption text-foreground-muted">{shortNpub(crypto.encodeNpub(item.relation.pubkey))}</span>
+          </span>
+          <span className="shrink-0 text-caption text-foreground-muted">{t(answered?.outcome === 'accepted' ? 'inbox.accepted' : 'inbox.declined')}</span>
+        </div>
+      )
+    }
     if (item.kind === 'friend') {
       const pubkey = item.relation.pubkey
-      const answer = (action: 'accept' | 'decline') => void relation.act(pubkey, action).catch(() => {})
+      // Same as the address book: a sender who is not a contact yet becomes one when accepted.
+      const answer = async (action: 'accept' | 'decline') => {
+        const isNew = rels.orphanIncoming.some((r) => r.pubkey === pubkey)
+        try {
+          if (actionOutcome(await relation.act(pubkey, action)) === 'failed' || action !== 'accept' || !isNew) return
+          const npub = crypto.encodeNpub(pubkey)
+          const name = shortNpub(npub)
+          await createContact({ name, addresses: [npub] })
+          addToast({ type: 'success', message: t('contacts.relation.addedContact', { name }), duration: 3000 })
+        } catch {
+          // the answer is kept either way; a missing contact can be added by hand
+        }
+      }
       return (
         <div key={item.id} className="flex items-center justify-between gap-3 py-3">
           <span className="min-w-0">
@@ -84,8 +114,8 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
             <span className="block truncate text-caption text-foreground-muted">{shortNpub(crypto.encodeNpub(pubkey))}</span>
           </span>
           <span className="flex shrink-0 gap-2">
-            <Button size="sm" variant="secondary" onClick={() => answer('decline')}>{t('inbox.decline')}</Button>
-            <Button size="sm" variant="primary" onClick={() => answer('accept')}>{t('inbox.accept')}</Button>
+            <Button size="sm" variant="secondary" onClick={() => void answer('decline')}>{t('inbox.decline')}</Button>
+            <Button size="sm" variant="primary" onClick={() => void answer('accept')}>{t('inbox.accept')}</Button>
           </span>
         </div>
       )

@@ -1248,6 +1248,8 @@ export default {
     openLabel: 'Buka kotak masuk',
     openChip: 'Kotak masuk',
     addChip: 'Tambah',
+    accepted: 'Diterima',
+    declined: 'Ditolak',
     openDot: 'Buka kotak masuk, ada yang belum Anda lihat',
     tokenRow: 'Pengirim tak dikenal · {{mint}}',
     held: 'Disimpan',

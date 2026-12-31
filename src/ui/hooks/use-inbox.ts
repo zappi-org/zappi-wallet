@@ -18,6 +18,7 @@ export type InboxItem =
   | { kind: 'token'; id: string; at: number; review: PendingIncomingReview }
   | { kind: 'friend'; id: string; at: number; relation: Relation }
   | { kind: 'swap'; id: string; at: number; swap: SwapOutView }
+  | { kind: 'closed-friend'; id: string; at: number; relation: Relation }
   | { kind: 'closed-token'; id: string; at: number; closed: ClosedIncomingReview }
 
 export interface Inbox {
@@ -32,11 +33,11 @@ export function useInbox(isOpen: boolean): Inbox {
   const { relation, eventBus, incomingReviewQueue } = useServiceRegistry()
   const reviews = useAppStore((s) => s.pendingIncomingReviews)
   const swaps = useAppStore(selectSwapOuts)
-  const [friends, setFriends] = useState<Relation[]>([])
+  const [all, setAll] = useState<Relation[]>([])
   const [closed, setClosed] = useState<ClosedIncomingReview[]>([])
 
   useEffect(() => {
-    const load = () => void relation.listIncoming().then((list) => setFriends(list ?? []), () => {})
+    const load = () => void relation.list().then((list) => setAll(list ?? []), () => {})
     load()
     return eventBus.on('relations:changed', load)
   }, [relation, eventBus])
@@ -49,12 +50,16 @@ export function useInbox(isOpen: boolean): Inbox {
   }, [isOpen, incomingReviewQueue, reviews.length])
 
   return useMemo(() => {
+    const friends = all.filter((r) => r.state === 'incoming')
+    // A newer request from someone answered before shows only as a waiting row.
+    const answered = all.filter((r) => r.answered && r.state !== 'incoming')
     const active: InboxItem[] = [
       ...reviews.map((review): InboxItem => ({ kind: 'token', id: `t:${review.externalId}`, at: review.queuedAt, review })),
       ...friends.map((r): InboxItem => ({ kind: 'friend', id: `f:${r.pubkey}`, at: r.receivedAt ?? 0, relation: r })),
       ...(swaps ?? []).filter((s) => !isSwapOutTerminalStage(s.stage)).map((swap): InboxItem => ({ kind: 'swap', id: `s:${swap.id}`, at: swap.createdAt, swap })),
     ].sort((a, b) => b.at - a.at)
     const history: InboxItem[] = [
+      ...answered.map((r): InboxItem => ({ kind: 'closed-friend', id: `a:${r.pubkey}`, at: r.answered!.at, relation: r })),
       ...closed.map((c): InboxItem => ({ kind: 'closed-token', id: `c:${c.externalId}`, at: c.closedAt, closed: c })),
       ...(swaps ?? []).filter((s) => isSwapOutTerminalStage(s.stage)).map((swap): InboxItem => ({ kind: 'swap', id: `s:${swap.id}`, at: swap.createdAt, swap })),
     ].sort((a, b) => b.at - a.at)
@@ -63,5 +68,5 @@ export function useInbox(isOpen: boolean): Inbox {
       history,
       needsAttention: reviews.some((r) => !r.held) || friends.length > 0,
     }
-  }, [reviews, friends, swaps, closed])
+  }, [reviews, all, swaps, closed])
 }
