@@ -34,6 +34,12 @@ describe('InboxButton', () => {
   it('still announces the dot in chip form', () => {
     needsAttention = true
     render(<InboxButton onClick={vi.fn()} label="Inbox chip" />)
-    expect(screen.getByRole('button', { name: 'inbox.openDot' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Inbox chip, inbox.dotNote' })).toBeTruthy()
+  })
+
+  it('the name of a chip contains its visible label', () => {
+    needsAttention = false
+    render(<InboxButton onClick={vi.fn()} label="Inbox chip" />)
+    expect(screen.getByRole('button', { name: 'Inbox chip' })).toBeTruthy()
   })
 })

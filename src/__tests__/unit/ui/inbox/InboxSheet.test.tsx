@@ -7,17 +7,20 @@ import type { PendingIncomingReview } from '@/core/types'
 
 const act = vi.fn()
 const createContact = vi.fn()
+const findByAddress = vi.fn()
+let contactsReady = true
 const addToast = vi.fn()
 let orphans: { pubkey: string }[] = []
 let inbox: Inbox = { active: [], history: [], needsAttention: false }
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: Record<string, string>) => (o ? `${key}:${Object.values(o).join(',')}` : key) }) }))
 vi.mock('@/ui/components/common/BottomSheet', () => ({
-  BottomSheet: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) => (isOpen ? <div>{children}</div> : null),
+  BottomSheet: ({ isOpen, children, ariaLabelledBy }: { isOpen: boolean; children: ReactNode; ariaLabelledBy?: string }) =>
+    isOpen ? <div role="dialog" aria-labelledby={ariaLabelledBy}>{children}</div> : null,
 }))
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ addToast }) }))
-vi.mock('@/ui/hooks/use-contacts', () => ({ useContacts: () => ({ contacts: [], createContact }) }))
-vi.mock('@/ui/hooks/use-relations', () => ({ useRelations: () => ({ orphanIncoming: orphans }) }))
+vi.mock('@/ui/hooks/use-contacts', () => ({ useContacts: () => ({ contacts: [], isReady: contactsReady, createContact, findByAddress }) }))
+vi.mock('@/ui/hooks/use-relations', () => ({ useRelations: () => ({ orphanIncoming: orphans, relationOf: (pk: string) => (pk === 'ghost' ? undefined : { pubkey: pk }) }) }))
 vi.mock('@/ui/hooks/use-inbox', () => ({ useInbox: () => inbox }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({
   useServiceRegistry: () => ({ relation: { act }, crypto: { encodeNpub: (hex: string) => `npub1${hex}abcdefghijklmnopqrstuvwxyz` } }),
@@ -52,6 +55,9 @@ describe('InboxSheet', () => {
     vi.clearAllMocks()
     act.mockResolvedValue({ ok: true, value: { delivered: true } })
     orphans = [{ pubkey: 'alice' }]
+    contactsReady = true
+    findByAddress.mockResolvedValue(null)
+    createContact.mockResolvedValue({})
     inbox = { active: [token('a'), friend, swap], history: [closed], needsAttention: true }
   })
 
@@ -121,13 +127,65 @@ describe('InboxSheet', () => {
     expect(createContact).not.toHaveBeenCalled()
   })
 
-  it('a failed accept adds nobody', async () => {
+  it('a failed accept adds nobody and says it failed', async () => {
     act.mockResolvedValue({ ok: false })
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
+    expect(createContact).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledTimes(1)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'contacts.relation.failed' }))
+  })
+
+  it('a request that threw also says it failed', async () => {
+    act.mockRejectedValue(new Error('boom'))
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.decline' }))
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'contacts.relation.failed' }))
+  })
+
+  it('an answer that did not reach them is said so, and the contact is still added', async () => {
+    act.mockResolvedValue({ ok: true, value: { delivered: false } })
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'contacts.relation.notDelivered' }))
+    expect(createContact).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepted but the contact could not be saved says so', async () => {
+    createContact.mockRejectedValue(new Error('disk'))
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'inbox.acceptedNotSaved' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }))
+  })
+
+  it('a double tap on Accept answers and adds once, and the buttons wait meanwhile', async () => {
+    let release: (v: unknown) => void = () => {}
+    act.mockReturnValue(new Promise((r) => { release = r }))
+    setup()
+    const accept = screen.getByRole('button', { name: 'inbox.accept' })
+    await userEvent.dblClick(accept)
+    expect((accept as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'inbox.decline' }) as HTMLButtonElement).disabled).toBe(true)
+    release({ ok: true, value: { delivered: true } })
+    await vi.waitFor(() => expect(createContact).toHaveBeenCalledTimes(1))
+    expect(act).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not add someone the address book already holds', async () => {
+    findByAddress.mockResolvedValue({ id: 'c1' })
     setup()
     await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
     expect(act).toHaveBeenCalled()
     expect(createContact).not.toHaveBeenCalled()
-    expect(addToast).not.toHaveBeenCalled()
+  })
+
+  it('the answer buttons wait until the address book has loaded', async () => {
+    contactsReady = false
+    setup()
+    expect((screen.getByRole('button', { name: 'inbox.accept' }) as HTMLButtonElement).disabled).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
+    expect(act).not.toHaveBeenCalled()
   })
 
   it('shows answered requests in history with how they were answered, under the friends chip too', async () => {
@@ -143,6 +201,12 @@ describe('InboxSheet', () => {
     const p = setup()
     await userEvent.click(screen.getByText('₿ 700'))
     expect(p.onOpenSwap).toHaveBeenCalledTimes(1)
+  })
+
+  it('the dialog is named by its heading', () => {
+    setup()
+    const id = screen.getByRole('dialog').getAttribute('aria-labelledby')
+    expect(document.getElementById(id!)?.textContent).toBe('inbox.title')
   })
 
   it('says so when there is nothing', () => {

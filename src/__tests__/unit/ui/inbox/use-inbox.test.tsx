@@ -1,17 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { PendingIncomingReview } from '@/core/types'
 
 const state = { reviews: [] as PendingIncomingReview[], swaps: [] as unknown[] }
 const incoming = vi.fn()
 const listClosed = vi.fn()
-const on = vi.fn(() => () => {})
+const off = vi.fn()
+const on = vi.fn((_type: string, _fn: () => void) => off)
 
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ pendingIncomingReviews: state.reviews, swapOuts: state.swaps }) }))
 vi.mock('@/store/selectors', () => ({ selectSwapOuts: (s: { swapOuts: unknown }) => s.swapOuts }))
-vi.mock('@/ui/hooks/use-service-registry', () => ({
-  useServiceRegistry: () => ({ relation: { list: incoming }, eventBus: { on }, incomingReviewQueue: { listClosed } }),
-}))
+// One registry for every render, as in the app: a new object each time would re-run the effects.
+const registry = { relation: { list: incoming }, eventBus: { on }, incomingReviewQueue: { listClosed } }
+vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => registry }))
 
 import { useInbox } from '@/ui/hooks/use-inbox'
 
@@ -93,5 +94,56 @@ describe('useInbox', () => {
     const { result } = renderHook(() => useInbox(false))
     await waitFor(() => expect(incoming).toHaveBeenCalled())
     expect(result.current.active).toEqual([])
+  })
+
+  it('reads the relations again when they change, and stops listening on unmount', async () => {
+    const { result, unmount } = renderHook(() => useInbox(false))
+    await waitFor(() => expect(incoming).toHaveBeenCalledTimes(1))
+    expect(on).toHaveBeenCalledWith('relations:changed', expect.any(Function))
+
+    incoming.mockResolvedValue([relation('alice', 1)])
+    on.mock.calls[0][1]()
+    await waitFor(() => expect(result.current.active.map((i) => i.id)).toEqual(['f:alice']))
+
+    unmount()
+    expect(off).toHaveBeenCalledTimes(1)
+  })
+
+  it('an older read that settles late does not overwrite a newer one', async () => {
+    let late!: (v: unknown) => void
+    incoming.mockReturnValueOnce(new Promise((r) => { late = r }))
+    const { result } = renderHook(() => useInbox(false))
+    await waitFor(() => expect(incoming).toHaveBeenCalledTimes(1))
+
+    incoming.mockResolvedValue([relation('new', 2)])
+    on.mock.calls[0][1]()
+    await waitFor(() => expect(result.current.active.map((i) => i.id)).toEqual(['f:new']))
+    await act(async () => { late([relation('old', 1)]) })
+    expect(result.current.active.map((i) => i.id)).toEqual(['f:new'])
+  })
+
+  it('reads the finished tokens again when one review leaves as another arrives (same count)', async () => {
+    state.reviews = [review('a', 1)]
+    const { rerender } = renderHook(() => useInbox(true))
+    await waitFor(() => expect(listClosed).toHaveBeenCalledTimes(1))
+
+    state.reviews = [review('b', 2)]
+    rerender()
+    await waitFor(() => expect(listClosed).toHaveBeenCalledTimes(2))
+  })
+
+  it('an older finished-token read that settles late does not overwrite a newer one', async () => {
+    const closedRow = (id: string) => ({ externalId: id, mintUrl: 'm', amount: { value: 1n, unit: 'sat' }, queuedAt: 0, closedAt: 1, outcome: 'received' })
+    let late!: (v: unknown) => void
+    listClosed.mockReturnValueOnce(new Promise((r) => { late = r })).mockResolvedValue([closedRow('new')])
+    state.reviews = [review('a', 1)]
+    const { result, rerender } = renderHook(() => useInbox(true))
+    await waitFor(() => expect(listClosed).toHaveBeenCalledTimes(1))
+
+    state.reviews = []
+    rerender()
+    await waitFor(() => expect(result.current.history.map((i) => i.id)).toEqual(['c:new']))
+    await act(async () => { late([closedRow('old')]) })
+    expect(result.current.history.map((i) => i.id)).toEqual(['c:new'])
   })
 })

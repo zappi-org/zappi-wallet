@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useContacts } from '@/ui/hooks/use-contacts'
 import { useRelations } from '@/ui/hooks/use-relations'
@@ -43,9 +43,12 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
   const formatSats = useFormatSats()
   const { active, history } = useInbox(isOpen)
   const addToast = useAppStore((s) => s.addToast)
-  const { contacts, createContact } = useContacts()
+  const { contacts, isReady: contactsLoaded, createContact, findByAddress } = useContacts()
   const rels = useRelations(contacts)
   const [chip, setChip] = useState<Chip>('all')
+  // Requests being answered: a second tap on the same row does nothing until the first settles.
+  const answering = useRef(new Set<string>())
+  const [answeringKeys, setAnsweringKeys] = useState<string[]>([])
   const mintUrls = [...active, ...history].flatMap((i) =>
     i.kind === 'token' ? [i.review.token.mintUrl] : i.kind === 'closed-token' ? [i.closed.mintUrl] : [],
   )
@@ -96,17 +99,41 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
       const pubkey = item.relation.pubkey
       // Same as the address book: a sender who is not a contact yet becomes one when accepted.
       const answer = async (action: 'accept' | 'decline') => {
+        if (answering.current.has(pubkey)) return
+        answering.current.add(pubkey)
+        setAnsweringKeys([...answering.current])
+        // Read before acting: once answered the request no longer counts as incoming.
         const isNew = rels.orphanIncoming.some((r) => r.pubkey === pubkey)
         try {
-          if (actionOutcome(await relation.act(pubkey, action)) === 'failed' || action !== 'accept' || !isNew) return
+          let outcome: ReturnType<typeof actionOutcome>
+          try {
+            outcome = actionOutcome(await relation.act(pubkey, action))
+          } catch {
+            outcome = 'failed'
+          }
+          if (outcome === 'failed') {
+            addToast({ type: 'error', message: t('contacts.relation.failed'), duration: 3000 })
+            return
+          }
+          // The change is kept; the person is told it did not reach the other side.
+          if (outcome === 'kept') addToast({ type: 'error', message: t('contacts.relation.notDelivered'), duration: 4000 })
+          if (action !== 'accept' || !isNew) return
           const npub = crypto.encodeNpub(pubkey)
           const name = shortNpub(npub)
-          await createContact({ name, addresses: [npub] })
-          addToast({ type: 'success', message: t('contacts.relation.addedContact', { name }), duration: 3000 })
-        } catch {
-          // the answer is kept either way; a missing contact can be added by hand
+          try {
+            // A second run (another screen, a retry) must not add the same person twice.
+            if (!(await findByAddress(npub))) await createContact({ name, addresses: [npub] })
+            addToast({ type: 'success', message: t('contacts.relation.addedContact', { name }), duration: 3000 })
+          } catch {
+            addToast({ type: 'error', message: t('inbox.acceptedNotSaved'), duration: 4000 })
+          }
+        } finally {
+          answering.current.delete(pubkey)
+          setAnsweringKeys([...answering.current])
         }
       }
+      // Until the address book and the relations have loaded "is this person a contact?" has no answer yet.
+      const locked = !contactsLoaded || !rels.relationOf(pubkey) || answeringKeys.includes(pubkey)
       return (
         <div key={item.id} className="flex items-center justify-between gap-3 py-3">
           <span className="min-w-0">
@@ -114,8 +141,8 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
             <span className="block truncate text-caption text-foreground-muted">{shortNpub(crypto.encodeNpub(pubkey))}</span>
           </span>
           <span className="flex shrink-0 gap-2">
-            <Button size="sm" variant="secondary" onClick={() => void answer('decline')}>{t('inbox.decline')}</Button>
-            <Button size="sm" variant="primary" onClick={() => void answer('accept')}>{t('inbox.accept')}</Button>
+            <Button size="sm" variant="secondary" className="h-11" disabled={locked} onClick={() => void answer('decline')}>{t('inbox.decline')}</Button>
+            <Button size="sm" variant="primary" className="h-11" disabled={locked} onClick={() => void answer('accept')}>{t('inbox.accept')}</Button>
           </span>
         </div>
       )
@@ -140,7 +167,7 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
     )
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} portal sheetClassName="bg-background-elevated rounded-t-sheet overflow-hidden">
+    <BottomSheet isOpen={isOpen} onClose={onClose} portal ariaLabelledBy="inbox-title" sheetClassName="bg-background-elevated rounded-t-sheet overflow-hidden">
       <div className="pt-1 pb-app">
         <ContactSheetHeader id="inbox-title" title={t('inbox.title')} onClose={onClose} />
         <div className="flex gap-2 px-5 pb-2" role="group" aria-label={t('inbox.title')}>
@@ -150,9 +177,12 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
               type="button"
               aria-pressed={chip === id}
               onClick={() => setChip(id)}
-              className={`h-8 rounded-full px-3 text-caption font-medium transition-colors ${chip === id ? 'bg-foreground text-background' : 'bg-foreground/[0.06] text-foreground-muted'}`}
+              // The tap target is 44px tall; the pill inside stays 32px.
+              className="flex h-11 items-center text-caption font-medium transition-colors"
             >
-              {t(key as 'inbox.chipAll')}
+              <span className={`flex h-8 items-center rounded-full px-3 ${chip === id ? 'bg-foreground text-background' : 'bg-foreground/[0.06] text-foreground-muted'}`}>
+                {t(key as 'inbox.chipAll')}
+              </span>
             </button>
           ))}
         </div>

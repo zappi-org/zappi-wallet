@@ -5,7 +5,7 @@
  * swap still moving; "history" is a token already received or deleted and a swap that ended.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { selectSwapOuts } from '@/store/selectors'
 import type { Relation } from '@/core/domain/relation'
@@ -36,18 +36,28 @@ export function useInbox(isOpen: boolean): Inbox {
   const [all, setAll] = useState<Relation[]>([])
   const [closed, setClosed] = useState<ClosedIncomingReview[]>([])
 
+  // Overlapping reads can settle out of order: only the newest one is applied.
+  const relationsSeq = useRef(0)
+  const closedSeq = useRef(0)
+
   useEffect(() => {
-    const load = () => void relation.list().then((list) => setAll(list ?? []), () => {})
+    const load = () => {
+      const seq = ++relationsSeq.current
+      void relation.list().then((list) => { if (seq === relationsSeq.current) setAll(list ?? []) }, () => {})
+    }
     load()
     return eventBus.on('relations:changed', load)
   }, [relation, eventBus])
 
   // The finished tokens only matter once the sheet is open, and they are read again each time it opens
-  // and whenever a review leaves the queue (that is when one is added to them).
+  // and whenever the queue changes (a review leaving it is added to them). Keyed on the ids, not the count:
+  // one leaving while another arrives keeps the count the same.
+  const reviewKey = reviews.map((r) => r.externalId).join('|')
   useEffect(() => {
     if (!isOpen) return
-    void incomingReviewQueue.listClosed().then(setClosed, () => {})
-  }, [isOpen, incomingReviewQueue, reviews.length])
+    const seq = ++closedSeq.current
+    void incomingReviewQueue.listClosed().then((list) => { if (seq === closedSeq.current) setClosed(list) }, () => {})
+  }, [isOpen, incomingReviewQueue, reviewKey])
 
   return useMemo(() => {
     const friends = all.filter((r) => r.state === 'incoming')
