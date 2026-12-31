@@ -13,7 +13,7 @@ describe('classifySender', () => {
 })
 
 describe('decideIncomingToken', () => {
-  const base = { mintTrusted: true }
+  const base = { mintTrusted: true, paysOpenRequest: false }
 
   it('takes a friend token from a trusted mint on its own', () => {
     expect(decideIncomingToken({ ...base, sender: 'friend' })).toBe('receive')
@@ -27,7 +27,15 @@ describe('decideIncomingToken', () => {
     expect(decideIncomingToken({ ...base, sender: 'stranger' })).toBe('review')
   })
 
+  it('takes a stranger token that pays my open request, from a trusted mint', () => {
+    expect(decideIncomingToken({ ...base, sender: 'stranger', paysOpenRequest: true })).toBe('receive')
+  })
+
+  it('still asks when it pays my request from a mint I have not trusted', () => {
+    expect(decideIncomingToken({ ...base, sender: 'stranger', paysOpenRequest: true, mintTrusted: false })).toBe('review')
+  })
+
   it('drops a blocked sender whatever else is true', () => {
-    expect(decideIncomingToken({ sender: 'blocked', mintTrusted: true })).toBe('ignore')
+    expect(decideIncomingToken({ sender: 'blocked', mintTrusted: true, paysOpenRequest: true })).toBe('ignore')
   })
 })

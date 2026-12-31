@@ -1,13 +1,10 @@
 /**
  * What to do with an ecash token a stranger or a friend sends me.
  *
- * Only a friend's token from a mint I trust is taken without asking. A token someone else
- * sends, or one from a mint I have not trusted, waits for my say. A blocked sender's token
- * is not kept at all.
- *
- * shortcut: a stranger who pays a request I have open also waits for my say (one tap on the
- * review step). A way to take that payment on its own needs a link to my request that the
- * sender cannot fake; the request id in the message does not give one.
+ * A token from a mint I trust is taken without asking when a friend sends it, or when it pays
+ * a request I opened and still have open: the payer got the request id from me, and it cannot
+ * be guessed. Any other token, or one from a mint I have not trusted, waits for my say. A
+ * blocked sender's token is not kept at all, whatever it pays.
  */
 
 import type { Relation } from './relation'
@@ -26,8 +23,10 @@ export type IncomingTokenDecision = 'ignore' | 'receive' | 'review'
 export function decideIncomingToken(input: {
   sender: SenderClass
   mintTrusted: boolean
+  /** The message itself names a request of mine that is still open. */
+  paysOpenRequest: boolean
 }): IncomingTokenDecision {
   if (input.sender === 'blocked') return 'ignore'
-  if (input.mintTrusted && input.sender === 'friend') return 'receive'
+  if (input.mintTrusted && (input.sender === 'friend' || input.paysOpenRequest)) return 'receive'
   return 'review'
 }

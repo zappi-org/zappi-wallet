@@ -9,6 +9,7 @@ import {
   expireMethodsByTime,
   fulfillByMethod,
   fulfillmentFromLegacyStatus,
+  isOpenForEcash,
   normalizeReceivePaymentMethodType,
   receiveAdditionalMethod,
 } from '@/core/domain/receive-request'
@@ -113,5 +114,26 @@ describe('ReceiveRequest lifecycle', () => {
 
   it('maps legacy completed status to fulfilled', () => {
     expect(fulfillmentFromLegacyStatus('completed')).toBe('fulfilled')
+  })
+})
+
+describe('isOpenForEcash', () => {
+  it('is true for the request id while it is unpaid, unexpired and its ecash method is active', () => {
+    expect(isOpenForEcash(makeRequest(), 'ecash-1', 5_000)).toBe(true)
+  })
+
+  it('is false for an id that belongs to another method or to nothing', () => {
+    expect(isOpenForEcash(makeRequest(), 'quote-1', 5_000)).toBe(false)
+    expect(isOpenForEcash(makeRequest(), 'nobody', 5_000)).toBe(false)
+  })
+
+  it('is false once the request or its ecash method has expired', () => {
+    expect(isOpenForEcash(makeRequest(), 'ecash-1', 10_000)).toBe(false)
+    expect(isOpenForEcash(expireMethod(makeRequest(), 'ecash', 5_000), 'ecash-1', 5_000)).toBe(false)
+  })
+
+  it('is false once the request was paid or cancelled', () => {
+    expect(isOpenForEcash(completeReceiveRequest(makeRequest(), 'ecash', 5_000), 'ecash-1', 5_000)).toBe(false)
+    expect(isOpenForEcash(cancelReceiveRequest(makeRequest()), 'ecash-1', 5_000)).toBe(false)
   })
 })

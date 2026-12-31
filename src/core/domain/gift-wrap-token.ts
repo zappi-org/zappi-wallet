@@ -13,6 +13,8 @@ export type GiftWrapTokenCandidate =
       token: string
       txId: string
       requestId?: string
+      /** The request id the message itself carries. `requestId` may be one stamped on from the open request. */
+      senderRequestId?: string
       memo?: string
       metadata?: Record<string, unknown>
       mintUrl?: string
@@ -25,6 +27,7 @@ export type GiftWrapTokenCandidate =
       proofs: CashuProof[]
       txId: string
       requestId?: string
+      senderRequestId?: string
       memo?: string
       metadata?: Record<string, unknown>
     }
@@ -87,6 +90,7 @@ export function parseGiftWrapTokenContent(
       token: msg.token,
       txId: msg.request_id || `nut18-${eventId.slice(0, 12)}`,
       requestId: msg.request_id,
+      senderRequestId: msg.request_id,
       memo: msg.memo,
     }
   }
@@ -102,6 +106,7 @@ export function parseGiftWrapTokenContent(
       proofs: msg.proofs,
       txId: msg.txId || msg.id || `v4json-${eventId.slice(0, 12)}`,
       requestId: msg.id,
+      senderRequestId: msg.id,
       memo: msg.memo,
       metadata: msg.metadata,
     }

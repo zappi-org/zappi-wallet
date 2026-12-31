@@ -20,6 +20,8 @@ import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-qu
 import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import { createPendingTransfer } from '@/core/domain/pending-transfer'
 import { toNumber } from '@/core/domain/amount'
+import { isOpenForEcash } from '@/core/domain/receive-request'
+import type { ReceiveRequestRepository } from '@/core/ports/driven/receive-request.repository.port'
 import type { Relation } from '@/core/domain/relation'
 import { classifySender, decideIncomingToken } from '@/core/domain/incoming-token-decision'
 import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
@@ -41,6 +43,8 @@ export class EcashTokenReceiver {
     private readonly getPendingRequestId: () => string | null,
     /** The relation I hold with a sender; null when there is none. */
     private readonly getSenderRelation: (pubkey: string) => Promise<Pick<Relation, 'state'> | null>,
+    /** The requests I made, to tell a payment of one of them from a token nobody asked for. */
+    private readonly receiveRequests: Pick<ReceiveRequestRepository, 'findByPaymentRef'>,
   ) {}
 
   // Two relays can deliver the same event concurrently — the async dedup
@@ -131,6 +135,7 @@ export class EcashTokenReceiver {
     const decision = decideIncomingToken({
       sender: classifySender(await this.getSenderRelation(msg.sender)),
       mintTrusted: trusted,
+      paysOpenRequest: await this.paysOpenRequest(parsed.senderRequestId),
     })
     if (decision === 'ignore') {
       // A blocked sender's token is not kept; marked so a replay does not decide again.
@@ -197,10 +202,22 @@ export class EcashTokenReceiver {
     })
   }
 
+  /**
+   * Whether the id the message carries is one of my requests that is still open. Only an id the sender
+   * wrote counts: one the app stamps on a bare token because a request is on screen says nothing about
+   * who sent it. A failed read throws before anything is marked, so a replay decides again.
+   */
+  private async paysOpenRequest(requestId: string | undefined): Promise<boolean> {
+    if (!requestId) return false
+    const request = await this.receiveRequests.findByPaymentRef(requestId)
+    return !!request && isOpenForEcash(request, requestId, Date.now())
+  }
+
   private materializeCandidate(candidate: GiftWrapTokenCandidate): {
     token: string
     txId: string
     requestId?: string
+    senderRequestId?: string
     memo?: string
   } | null {
     if (candidate.kind === 'encoded-token') {
@@ -208,6 +225,7 @@ export class EcashTokenReceiver {
         token: candidate.token,
         txId: candidate.txId,
         requestId: candidate.requestId,
+        senderRequestId: candidate.senderRequestId,
         memo: candidate.memo,
       }
     }
@@ -222,6 +240,7 @@ export class EcashTokenReceiver {
         }),
         txId: candidate.txId,
         requestId: candidate.requestId,
+        senderRequestId: candidate.senderRequestId,
         memo: candidate.memo,
       }
     } catch (err) {
