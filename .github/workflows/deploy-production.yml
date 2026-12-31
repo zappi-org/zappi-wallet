@@ -71,6 +71,9 @@ jobs:
           # (never reuse the staging key). Unset, the app ships without push.
           VITE_KKACHI_SERVER_URL: https://zappi-kkachi.fly.dev
           VITE_KKACHI_VAPID_PUBLIC_KEY: ${{ vars.KKACHI_VAPID_PUBLIC_KEY }}
+          # The production server's key and the relays it listens on (its RELAYS secret). Change both together:
+          # `fly logs -a zappi-kkachi | grep triggers` prints the key; regenerate this with nostr-tools nprofileEncode.
+          VITE_KKACHI_SERVER_NPROFILE: nprofile1qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hszrthwden5te0dehhxtnvdakqz9nhwden5te0vf5hgcm0d9hx2u3wwdhkx6tpdsq3vamnwvaz7tmfde3x77pwv9a85ctdduhxuet5qqsfnze8znqjpap2twk87sm9fyhvq04pdk4z3f7zwd5y9kmkkwkhzkcnjzumc
           VITE_NPUBCASH_URL: https://zappi.space
           VITE_SWAP_OUT_ENABLED: 'true'
           VITE_SWAP_OUT_NETWORK: mainnet
