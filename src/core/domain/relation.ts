@@ -34,6 +34,11 @@ export interface Relation {
   receivedAt?: number
   /** ms my request was sent. Set while `outgoing`. */
   requestedAt?: number
+  /**
+   * How I last answered a request that came to me, and when (ms). Kept through later changes so the
+   * inbox history can show it; a record restored from a backup does not have it.
+   */
+  answered?: { outcome: 'accepted' | 'declined'; at: number }
   /** `backup` for a record restored from a backup, `local` for one this device changed. */
   source: 'local' | 'backup'
 }
@@ -110,9 +115,16 @@ export function applyRelationInput(
   const unchanged = (effects: RelationEffect[] = []) => Ok({ relation: base, effects, changed: false })
   const move = (
     state: RelationState,
-    opts: { closed?: boolean; receivedAt?: number; requestedAt?: number; effects?: RelationEffect[] } = {},
-  ) =>
-    Ok({
+    opts: {
+      closed?: boolean
+      receivedAt?: number
+      requestedAt?: number
+      answered?: 'accepted' | 'declined'
+      effects?: RelationEffect[]
+    } = {},
+  ) => {
+    const answered = opts.answered ? { outcome: opts.answered, at: ctx.now } : base.answered
+    return Ok({
       relation: {
         pubkey: base.pubkey,
         state,
@@ -121,28 +133,30 @@ export function applyRelationInput(
         closedAt: opts.closed ? ctx.now : base.closedAt,
         ...(opts.receivedAt !== undefined && { receivedAt: opts.receivedAt }),
         ...(opts.requestedAt !== undefined && { requestedAt: opts.requestedAt }),
+        ...(answered && { answered }),
         source: 'local' as const,
       },
       effects: opts.effects ?? [],
       changed: true,
     })
+  }
 
   if (input.kind === 'local') {
     switch (input.action) {
       case 'request':
         if (base.state === 'none') return move('outgoing', { requestedAt: ctx.now, effects: ['send-request'] })
         // They already asked: asking back is accepting.
-        if (base.state === 'incoming') return move('friend', { effects: ['send-accept'] })
+        if (base.state === 'incoming') return move('friend', { answered: 'accepted', effects: ['send-accept'] })
         // A request that got lost can be sent again; nothing else changes.
         return base.state === 'outgoing' ? unchanged(['send-request']) : Err('invalid-transition')
       case 'cancel':
         return base.state === 'outgoing' ? move('none', { closed: true }) : Err('invalid-transition')
       case 'accept':
-        if (base.state === 'incoming') return move('friend', { effects: ['send-accept'] })
+        if (base.state === 'incoming') return move('friend', { answered: 'accepted', effects: ['send-accept'] })
         // An accept that got lost can be sent again.
         return base.state === 'friend' ? unchanged(['send-accept']) : Err('invalid-transition')
       case 'decline':
-        return base.state === 'incoming' ? move('none', { closed: true }) : Err('invalid-transition')
+        return base.state === 'incoming' ? move('none', { closed: true, answered: 'declined' }) : Err('invalid-transition')
       case 'unfriend':
         return base.state === 'friend' ? move('none', { closed: true }) : Err('invalid-transition')
       case 'block':

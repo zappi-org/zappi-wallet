@@ -93,6 +93,21 @@ describe('local actions', () => {
     expect(value(local(rel('incoming'), 'accept')).relation.closedAt).toBe(5_000)
   })
 
+  it('remembers how a request that came to me was answered, and when', () => {
+    expect(value(local(rel('incoming'), 'accept')).relation.answered).toEqual({ outcome: 'accepted', at: NOW })
+    expect(value(local(rel('incoming'), 'request')).relation.answered).toEqual({ outcome: 'accepted', at: NOW })
+    expect(value(local(rel('incoming'), 'decline')).relation.answered).toEqual({ outcome: 'declined', at: NOW })
+  })
+
+  it('keeps that answer through later changes, and does not invent one for what is not an answer', () => {
+    const answered = { outcome: 'accepted' as const, at: 7 }
+    expect(value(local(rel('friend', { answered }), 'unfriend')).relation.answered).toEqual(answered)
+    expect(value(local(rel('friend', { answered }), 'block')).relation.answered).toEqual(answered)
+    expect(value(local(rel('outgoing'), 'cancel')).relation.answered).toBeUndefined()
+    expect(value(local(rel('incoming'), 'expire')).relation.answered).toBeUndefined()
+    expect(value(remote(rel('outgoing', { requestedAt: 1_000 }), 'request')).relation.answered).toBeUndefined()
+  })
+
   it('records when the request was sent', () => {
     expect(value(local(null, 'request')).relation.requestedAt).toBe(NOW)
   })
