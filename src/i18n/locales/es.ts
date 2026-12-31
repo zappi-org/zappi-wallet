@@ -1214,6 +1214,28 @@ export default {
   },
 
   // Receive
+  incomingToken: {
+    title: "Token de un remitente desconocido",
+    unknown: "Remitente desconocido",
+    known: "Una mint que usas",
+    newMint: "Mint nueva",
+    memo: "Nota {{memo}}",
+    note: "No entra en tu saldo hasta que lo recibas.",
+    receive: "Recibir",
+    hold: "Guardar",
+    delete: "Eliminar",
+    block: "Bloquear",
+    mintTitle: "¿Recibir de esta mint?",
+    mintBody: "Este token lo emitió {{mint}}. Al recibirlo, la mint se añade a tus mints.",
+    mintMeta: "{{amount}} · Mint nueva",
+    deleteTitle: "Eliminar hace perder el dinero",
+    deleteBody: "{{amount}} no se puede recuperar una vez eliminado. Guárdalo si quizá lo quieras después.",
+    keep: "Guardarlo",
+    blockTitle: "¿Bloquear a esta persona?",
+    blockBody: "Sus tokens y solicitudes ya no llegarán a tu bandeja. Puedes desbloquear en la pantalla de edición del contacto.",
+    blockAlso: "Eliminar también los {{count}} tokens ya recibidos ({{amount}})",
+  },
+
   receive: {
     title: 'Recibir',
     qr: {

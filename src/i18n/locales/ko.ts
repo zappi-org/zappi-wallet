@@ -1216,6 +1216,28 @@ export default {
   },
 
   // Receive
+  incomingToken: {
+    title: "송금자 모름이 보낸 토큰",
+    unknown: "송금자 모름",
+    known: "내가 쓰는 민트예요",
+    newMint: "처음 보는 민트",
+    memo: "메모 {{memo}}",
+    note: "받기 전에는 내 잔액에 들어오지 않아요.",
+    receive: "받기",
+    hold: "보관",
+    delete: "삭제",
+    block: "차단",
+    mintTitle: "이 민트에서 받을까요?",
+    mintBody: "{{mint}}에서 발행한 토큰이에요. 받으면 이 민트가 내 민트 목록에 추가돼요.",
+    mintMeta: "{{amount}} · 처음 보는 민트",
+    deleteTitle: "삭제하면 돈이 사라져요",
+    deleteBody: "{{amount}}은 삭제하면 복구할 수 없어요. 나중에 받고 싶다면 보관해 두세요.",
+    keep: "보관으로 두기",
+    blockTitle: "이 사람을 차단할까요?",
+    blockBody: "차단하면 이 사람이 보내는 토큰과 요청이 인박스에 오지 않아요. 차단은 주소록의 수정 화면에서 풀 수 있어요.",
+    blockAlso: "이미 온 토큰 {{count}}건({{amount}})도 삭제",
+  },
+
   receive: {
     title: '받기',
     qr: {

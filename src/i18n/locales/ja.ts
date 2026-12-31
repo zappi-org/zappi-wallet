@@ -1212,6 +1212,28 @@ export default {
   },
 
   // Receive
+  incomingToken: {
+    title: "送り主不明のトークン",
+    unknown: "送り主不明",
+    known: "使っているミントです",
+    newMint: "初めてのミント",
+    memo: "メモ {{memo}}",
+    note: "受け取るまで残高には入りません。",
+    receive: "受け取る",
+    hold: "保管",
+    delete: "削除",
+    block: "ブロック",
+    mintTitle: "このミントから受け取りますか？",
+    mintBody: "{{mint}}が発行したトークンです。受け取るとこのミントがミント一覧に追加されます。",
+    mintMeta: "{{amount}} · 初めてのミント",
+    deleteTitle: "削除するとお金が消えます",
+    deleteBody: "{{amount}}は削除すると元に戻せません。あとで受け取りたいなら保管しておいてください。",
+    keep: "保管にする",
+    blockTitle: "この人をブロックしますか？",
+    blockBody: "ブロックすると、この人のトークンとリクエストは受信箱に届きません。ブロックは連絡先の編集画面で解除できます。",
+    blockAlso: "すでに届いたトークン{{count}}件({{amount}})も削除",
+  },
+
   receive: {
     title: '受取',
     qr: {

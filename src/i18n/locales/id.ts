@@ -1214,6 +1214,28 @@ export default {
   },
 
   // Receive
+  incomingToken: {
+    title: "Token dari pengirim tak dikenal",
+    unknown: "Pengirim tak dikenal",
+    known: "Mint yang kamu pakai",
+    newMint: "Mint baru",
+    memo: "Catatan {{memo}}",
+    note: "Belum masuk ke saldomu sampai kamu menerimanya.",
+    receive: "Terima",
+    hold: "Simpan",
+    delete: "Hapus",
+    block: "Blokir",
+    mintTitle: "Terima dari mint ini?",
+    mintBody: "Token ini diterbitkan oleh {{mint}}. Jika diterima, mint ini ditambahkan ke daftar mintmu.",
+    mintMeta: "{{amount}} · Mint baru",
+    deleteTitle: "Menghapus membuat uangnya hilang",
+    deleteBody: "{{amount}} tidak bisa dipulihkan setelah dihapus. Simpan saja jika mungkin kamu mau menerimanya nanti.",
+    keep: "Simpan saja",
+    blockTitle: "Blokir orang ini?",
+    blockBody: "Token dan permintaan darinya tidak akan masuk ke kotak masukmu. Kamu bisa membuka blokir di layar ubah kontak.",
+    blockAlso: "Hapus juga {{count}} token yang sudah masuk ({{amount}})",
+  },
+
   receive: {
     title: 'Terima',
     qr: {
