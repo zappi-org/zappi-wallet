@@ -1,0 +1,106 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
+import type { Inbox, InboxItem } from '@/ui/hooks/use-inbox'
+import type { PendingIncomingReview } from '@/core/types'
+
+const act = vi.fn().mockResolvedValue({ ok: true, value: {} })
+let inbox: Inbox = { active: [], history: [], needsAttention: false }
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: Record<string, string>) => (o ? `${key}:${Object.values(o).join(',')}` : key) }) }))
+vi.mock('@/ui/components/common/BottomSheet', () => ({
+  BottomSheet: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) => (isOpen ? <div>{children}</div> : null),
+}))
+vi.mock('@/ui/hooks/use-inbox', () => ({ useInbox: () => inbox }))
+vi.mock('@/ui/hooks/use-service-registry', () => ({
+  useServiceRegistry: () => ({ relation: { act }, crypto: { encodeNpub: (hex: string) => `npub1${hex}abcdefghijklmnopqrstuvwxyz` } }),
+}))
+vi.mock('@/ui/hooks/use-mint-metadata', () => ({ useMintMetadata: () => ({ getDisplayName: (u: string) => u }) }))
+vi.mock('@/utils/format', () => ({ useFormatSats: () => (n: number) => `₿ ${n}` }))
+vi.mock('@/ui/utils/swap-out-labels', () => ({ swapOutStageLabel: (stage: string) => `stage-${stage}` }))
+
+import { InboxSheet } from '@/ui/screens/Inbox/InboxSheet'
+
+const review = (id: string, held = false): PendingIncomingReview => ({
+  externalId: id,
+  token: { type: 'cashu-token', token: `cashuA-${id}`, amount: { value: 5n, unit: 'sat' }, mintUrl: 'https://mint.one' },
+  queuedAt: 1,
+  senderPubkey: 'sender',
+  source: 'gift-wrap',
+  ...(held && { held }),
+})
+const token = (id: string, held = false): InboxItem => ({ kind: 'token', id: `t:${id}`, at: 3, review: review(id, held) })
+const friend: InboxItem = { kind: 'friend', id: 'f:alice', at: 2, relation: { pubkey: 'alice', state: 'incoming', version: 1, changeId: 'c', closedAt: 0, source: 'local' } }
+const swap = { kind: 'swap', id: 's:1', at: 1, swap: { id: '1', stage: 'paying', sendAmount: 700 } } as unknown as InboxItem
+const closed: InboxItem = { kind: 'closed-token', id: 'c:x', at: 0, closed: { externalId: 'x', mintUrl: 'https://mint.one', amount: { value: 8n, unit: 'sat' }, queuedAt: 0, closedAt: 9, outcome: 'received' } }
+
+function setup() {
+  const props = { isOpen: true, onClose: vi.fn(), onOpenToken: vi.fn(), onOpenSwap: vi.fn() }
+  render(<InboxSheet {...props} />)
+  return props
+}
+
+describe('InboxSheet', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    inbox = { active: [token('a'), friend, swap], history: [closed], needsAttention: true }
+  })
+
+  it('shows what is in progress and the history under their own headings', () => {
+    setup()
+    expect(screen.getByText('inbox.inProgress')).toBeTruthy()
+    expect(screen.getByText('inbox.history')).toBeTruthy()
+    expect(screen.getByText('inbox.friendRow')).toBeTruthy()
+    expect(screen.getByText('inbox.received')).toBeTruthy()
+  })
+
+  it('a chip narrows the list to one kind', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.chipSwaps' }))
+    expect(screen.getByText('inbox.swapRow:stage-paying')).toBeTruthy()
+    expect(screen.queryByText('inbox.friendRow')).toBeNull()
+    expect(screen.queryByText('inbox.received')).toBeNull()
+  })
+
+  it('the token chip holds waiting tokens and finished ones', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.chipTokens' }))
+    expect(screen.getByText('inbox.received')).toBeTruthy()
+    expect(screen.queryByText('inbox.friendRow')).toBeNull()
+  })
+
+  it('tapping a waiting token hands it to the token sheet', async () => {
+    const p = setup()
+    await userEvent.click(screen.getByText('₿ 5'))
+    expect(p.onOpenToken).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'a' }))
+  })
+
+  it('a kept token says so and can be opened again', async () => {
+    inbox = { active: [token('k', true)], history: [], needsAttention: false }
+    const p = setup()
+    expect(screen.getByText('inbox.held')).toBeTruthy()
+    await userEvent.click(screen.getByText('₿ 5'))
+    expect(p.onOpenToken).toHaveBeenCalledTimes(1)
+  })
+
+  it('a friend request is answered in the row', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.accept' }))
+    expect(act).toHaveBeenCalledWith('alice', 'accept')
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.decline' }))
+    expect(act).toHaveBeenCalledWith('alice', 'decline')
+  })
+
+  it('tapping a swap goes to the swap', async () => {
+    const p = setup()
+    await userEvent.click(screen.getByText('₿ 700'))
+    expect(p.onOpenSwap).toHaveBeenCalledTimes(1)
+  })
+
+  it('says so when there is nothing', () => {
+    inbox = { active: [], history: [], needsAttention: false }
+    setup()
+    expect(screen.getByText('inbox.empty')).toBeTruthy()
+  })
+})
