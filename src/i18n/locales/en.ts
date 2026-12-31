@@ -1232,6 +1232,26 @@ export default {
     blockAlso: "Also delete the {{count}} tokens already here ({{amount}})",
   },
 
+  inbox: {
+    title: 'Inbox',
+    chipAll: 'All',
+    chipFriends: 'Friends',
+    chipSwaps: 'Swaps',
+    chipTokens: 'Tokens',
+    empty: 'Nothing new',
+    inProgress: 'In progress',
+    history: 'History',
+    openLabel: 'Open inbox',
+    openDot: 'Open inbox, there is something you have not seen',
+    tokenRow: 'Unknown sender · {{mint}}',
+    held: 'Kept',
+    received: 'Received',
+    deleted: 'Deleted',
+    friendRow: 'Friend request',
+    accept: 'Accept',
+    decline: 'Decline',
+    swapRow: 'Swap · {{status}}',
+  },
   receive: {
     title: 'Receive',
     qr: {

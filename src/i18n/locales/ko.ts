@@ -1238,6 +1238,26 @@ export default {
     blockAlso: "이미 온 토큰 {{count}}건({{amount}})도 삭제",
   },
 
+  inbox: {
+    title: '인박스',
+    chipAll: '전체',
+    chipFriends: '친구',
+    chipSwaps: '스왑',
+    chipTokens: '토큰',
+    empty: '새 소식이 없어요',
+    inProgress: '진행 중',
+    history: '내역',
+    openLabel: '인박스 열기',
+    openDot: '인박스 열기, 확인하지 않은 알림이 있어요',
+    tokenRow: '송금자 모름 · {{mint}}',
+    held: '보관 중',
+    received: '받음',
+    deleted: '삭제함',
+    friendRow: '친구 요청',
+    accept: '수락',
+    decline: '거절',
+    swapRow: '스왑 · {{status}}',
+  },
   receive: {
     title: '받기',
     qr: {

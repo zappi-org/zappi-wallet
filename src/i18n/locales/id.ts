@@ -1236,6 +1236,26 @@ export default {
     blockAlso: "Hapus juga {{count}} token yang sudah masuk ({{amount}})",
   },
 
+  inbox: {
+    title: 'Kotak masuk',
+    chipAll: 'Semua',
+    chipFriends: 'Teman',
+    chipSwaps: 'Swap',
+    chipTokens: 'Token',
+    empty: 'Belum ada yang baru',
+    inProgress: 'Berlangsung',
+    history: 'Riwayat',
+    openLabel: 'Buka kotak masuk',
+    openDot: 'Buka kotak masuk, ada yang belum Anda lihat',
+    tokenRow: 'Pengirim tak dikenal · {{mint}}',
+    held: 'Disimpan',
+    received: 'Diterima',
+    deleted: 'Dihapus',
+    friendRow: 'Permintaan teman',
+    accept: 'Terima',
+    decline: 'Tolak',
+    swapRow: 'Swap · {{status}}',
+  },
   receive: {
     title: 'Terima',
     qr: {

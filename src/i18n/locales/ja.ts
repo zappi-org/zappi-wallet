@@ -1234,6 +1234,26 @@ export default {
     blockAlso: "すでに届いたトークン{{count}}件({{amount}})も削除",
   },
 
+  inbox: {
+    title: '受信ボックス',
+    chipAll: 'すべて',
+    chipFriends: '友達',
+    chipSwaps: 'スワップ',
+    chipTokens: 'トークン',
+    empty: '新しいお知らせはありません',
+    inProgress: '進行中',
+    history: '履歴',
+    openLabel: '受信ボックスを開く',
+    openDot: '受信ボックスを開く（未確認のお知らせがあります）',
+    tokenRow: '送り主不明 · {{mint}}',
+    held: '保管中',
+    received: '受け取り済み',
+    deleted: '削除済み',
+    friendRow: '友達リクエスト',
+    accept: '承認',
+    decline: '拒否',
+    swapRow: 'スワップ · {{status}}',
+  },
   receive: {
     title: '受取',
     qr: {

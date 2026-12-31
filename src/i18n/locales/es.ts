@@ -1236,6 +1236,26 @@ export default {
     blockAlso: "Eliminar también los {{count}} tokens ya recibidos ({{amount}})",
   },
 
+  inbox: {
+    title: 'Bandeja',
+    chipAll: 'Todo',
+    chipFriends: 'Amigos',
+    chipSwaps: 'Swaps',
+    chipTokens: 'Tokens',
+    empty: 'Nada nuevo',
+    inProgress: 'En curso',
+    history: 'Historial',
+    openLabel: 'Abrir la bandeja',
+    openDot: 'Abrir la bandeja, hay algo que no has visto',
+    tokenRow: 'Remitente desconocido · {{mint}}',
+    held: 'Guardado',
+    received: 'Recibido',
+    deleted: 'Eliminado',
+    friendRow: 'Solicitud de amistad',
+    accept: 'Aceptar',
+    decline: 'Rechazar',
+    swapRow: 'Swap · {{status}}',
+  },
   receive: {
     title: 'Recibir',
     qr: {
