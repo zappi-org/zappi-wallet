@@ -72,7 +72,9 @@ export class RecoverySchedulerService implements RecoverySchedulerUseCase {
   }
 
   async drainReviewQueue(mintUrl: string): Promise<{ redeemed: number; amount: number }> {
-    const reviews = await this.deps.reviewQueue.listByMint(mintUrl)
+    // Trusting a mint settles only what waited for the mint. A token someone who is not a
+    // friend sent waits for the user, so approving one token or adding a mint never takes it.
+    const reviews = (await this.deps.reviewQueue.listByMint(mintUrl)).filter((r) => r.reason !== 'sender')
     let redeemed = 0
     let amount = 0
 

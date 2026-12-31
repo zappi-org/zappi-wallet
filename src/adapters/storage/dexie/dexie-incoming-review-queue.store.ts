@@ -68,6 +68,7 @@ function toRecord(review: PendingIncomingReview): IncomingReviewRecord {
     senderPubkey: review.senderPubkey,
     txId: review.txId,
     source: review.source,
+    reason: review.reason,
   }
 }
 
@@ -86,5 +87,6 @@ function fromRecord(record: IncomingReviewRecord): PendingIncomingReview {
     senderPubkey: record.senderPubkey,
     txId: record.txId,
     source: record.source,
+    reason: record.reason,
   }
 }

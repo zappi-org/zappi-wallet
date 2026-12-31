@@ -224,8 +224,16 @@ describe('EcashTokenReceiver', () => {
 
       expect(await store.listByTxId('from-stranger')).toHaveLength(0)
       expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({ externalId: 'from-stranger', senderPubkey: 'sender-pubkey' }),
+        expect.objectContaining({ externalId: 'from-stranger', senderPubkey: 'sender-pubkey', reason: 'sender' }),
       )
+    })
+
+    it('a stranger on a mint I have not trusted waits for the sender, not the mint', async () => {
+      senderRelation = null
+      vi.mocked(mockTrustedMintProvider.hasTrustedMint).mockResolvedValue(false)
+      await receiver.handleMessage(msg('stranger-new-mint'), { source: 'live' })
+
+      expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ reason: 'sender' }))
     })
 
     it('a friend with a mint I have not trusted still waits for my say', async () => {
@@ -233,7 +241,7 @@ describe('EcashTokenReceiver', () => {
       await receiver.handleMessage(msg('friend-new-mint'), { source: 'live' })
 
       expect(await store.listByTxId('friend-new-mint')).toHaveLength(0)
-      expect(mockReviewQueue.enqueue).toHaveBeenCalled()
+      expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ reason: 'mint' }))
     })
 
     it('a stranger waits for my say even while I have a request open: the open request id proves nothing', async () => {

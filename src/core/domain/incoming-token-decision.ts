@@ -23,6 +23,13 @@ export function classifySender(relation: Pick<Relation, 'state'> | null): Sender
 
 export type IncomingTokenDecision = 'ignore' | 'receive' | 'review'
 
+export type ReviewReason = 'mint' | 'sender'
+
+/** A friend's token waits only for the mint; anyone else's waits for the user, whatever the mint. */
+export function reviewReason(sender: SenderClass): ReviewReason {
+  return sender === 'friend' ? 'mint' : 'sender'
+}
+
 export function decideIncomingToken(input: {
   sender: SenderClass
   mintTrusted: boolean

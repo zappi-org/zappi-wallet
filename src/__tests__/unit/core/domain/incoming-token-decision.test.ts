@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifySender, decideIncomingToken } from '@/core/domain/incoming-token-decision'
+import { classifySender, decideIncomingToken, reviewReason } from '@/core/domain/incoming-token-decision'
 
 describe('classifySender', () => {
   it('only a friend is a friend, only a block is blocked, anything else is a stranger', () => {
@@ -9,6 +9,14 @@ describe('classifySender', () => {
     for (const state of ['none', 'outgoing', 'incoming'] as const) {
       expect(classifySender({ state })).toBe('stranger')
     }
+  })
+})
+
+describe('reviewReason', () => {
+  it("only a friend's token waits for the mint alone; anyone else's waits for the user", () => {
+    expect(reviewReason('friend')).toBe('mint')
+    expect(reviewReason('stranger')).toBe('sender')
+    expect(reviewReason('blocked')).toBe('sender')
   })
 })
 

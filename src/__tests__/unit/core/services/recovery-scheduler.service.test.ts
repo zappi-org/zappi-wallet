@@ -139,6 +139,30 @@ describe('RecoverySchedulerService', () => {
       expect(deps.discardReview).not.toHaveBeenCalled()
     })
 
+    it('leaves a token a non-friend sent for the user: only what waited for the mint is taken', async () => {
+      const reviews = [
+        { ...makeReview('mint-wait'), reason: 'mint' as const },
+        { ...makeReview('old-row') }, // queued before the reason existed: it only ever waited for the mint
+        { ...makeReview('stranger'), reason: 'sender' as const },
+      ]
+      const deps = makeDeps({
+        reviewQueue: {
+          enqueue: vi.fn(),
+          listAll: vi.fn().mockResolvedValue([]),
+          listByMint: vi.fn().mockResolvedValue(reviews),
+          remove: vi.fn(),
+        },
+      })
+      const scheduler = new RecoverySchedulerService(deps)
+
+      const result = await scheduler.drainReviewQueue('https://mint.test')
+
+      expect(result).toEqual({ redeemed: 2, amount: 20 })
+      expect(deps.redeemToken).not.toHaveBeenCalledWith('cashuA-stranger')
+      expect(deps.resolveReview).toHaveBeenCalledTimes(2)
+      expect(deps.resolveReview).not.toHaveBeenCalledWith(reviews[2])
+    })
+
     it('discards only token-consumed failures; environmental errors stay queued', async () => {
       const reviews = [makeReview('spent'), makeReview('untrusted'), makeReview('flaky')]
       const deps = makeDeps({
