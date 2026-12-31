@@ -142,7 +142,7 @@ export function useReceiveHandlers(deps: UseReceiveHandlersDeps): ReceiveHandler
       receiveRequest: serviceRegistry.receiveRequest,
       // Remove from the durable queue; the queue adapter syncs the Zustand mirror
       removeIncomingReview: (externalId) =>
-        serviceRegistry.incomingReviewQueue.remove(externalId),
+        serviceRegistry.incomingReviewQueue.close(externalId, 'received'),
       nostrGateway: serviceRegistry.nostrGateway,
       posDevices: settings.posDevices,
     }, params)
@@ -171,7 +171,7 @@ export function useReceiveHandlers(deps: UseReceiveHandlersDeps): ReceiveHandler
         error: 'Rejected by user',
       })
       // Remove from the durable queue; otherwise it revives on the next boot hydrate
-      await serviceRegistry.incomingReviewQueue.remove(review.externalId)
+      await serviceRegistry.incomingReviewQueue.close(review.externalId, 'deleted')
     } else {
       removeIncomingReview(review.externalId)
     }

@@ -42,6 +42,7 @@ export function assembleStorage() {
     onEnqueued: (review) => useAppStore.getState().enqueueIncomingReview(review),
     onRemoved: (externalId) =>
       useAppStore.getState().removeIncomingReview(externalId),
+    onHeld: (externalId) => useAppStore.getState().holdIncomingReview(externalId),
   });
 
   return {

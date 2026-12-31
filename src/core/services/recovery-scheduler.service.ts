@@ -81,9 +81,10 @@ export class RecoverySchedulerService implements RecoverySchedulerUseCase {
     for (const review of reviews) {
       try {
         // Trusting a mint settles only a friend's waiting token, judged now: a token someone
-        // else sent waits for the user, and a friend blocked since it was queued is not one.
+        // else sent waits for the user, a friend blocked since it was queued is not one, and a
+        // held token stays held.
         // A failed lookup leaves the row queued for the user, like any other doubt here.
-        if (!review.senderPubkey || !(await this.deps.isFriend(review.senderPubkey))) continue
+        if (review.held || !review.senderPubkey || !(await this.deps.isFriend(review.senderPubkey))) continue
         const result = await this.deps.redeemToken(review.token.token)
         if (result.ok) {
           redeemed++

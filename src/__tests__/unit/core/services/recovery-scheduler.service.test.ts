@@ -43,7 +43,9 @@ function makeDeps(overrides: Partial<RecoverySchedulerDeps> = {}) {
       enqueue: vi.fn(),
       listAll: vi.fn().mockResolvedValue([]),
       listByMint: vi.fn().mockResolvedValue([]),
-      remove: vi.fn(),
+      close: vi.fn(),
+      hold: vi.fn(),
+      listClosed: vi.fn().mockResolvedValue([]),
     },
     isFriend: vi.fn().mockResolvedValue(true),
     redeemToken: vi.fn().mockResolvedValue(Ok({ amount: { value: 10n, unit: 'sat' as const } })),
@@ -128,7 +130,9 @@ describe('RecoverySchedulerService', () => {
           enqueue: vi.fn(),
           listAll: vi.fn().mockResolvedValue([]),
           listByMint: vi.fn().mockResolvedValue(reviews),
-          remove: vi.fn(),
+          close: vi.fn(),
+          hold: vi.fn(),
+          listClosed: vi.fn().mockResolvedValue([]),
         },
       })
       const scheduler = new RecoverySchedulerService(deps)
@@ -146,7 +150,9 @@ describe('RecoverySchedulerService', () => {
         enqueue: vi.fn(),
         listAll: vi.fn().mockResolvedValue([]),
         listByMint: vi.fn().mockResolvedValue(reviews),
-        remove: vi.fn(),
+        close: vi.fn(),
+        hold: vi.fn(),
+        listClosed: vi.fn().mockResolvedValue([]),
       })
 
       it('leaves a stranger\'s token and a row with no sender for the user', async () => {
@@ -164,6 +170,17 @@ describe('RecoverySchedulerService', () => {
         expect(deps.redeemToken).toHaveBeenCalledTimes(1)
         expect(deps.redeemToken).toHaveBeenCalledWith('cashuA-friend')
         expect(deps.resolveReview).toHaveBeenCalledWith(friend)
+      })
+
+      it('a held token stays held even from a friend', async () => {
+        const held = { ...makeReview('held'), held: true }
+        const deps = makeDeps({ reviewQueue: queueOf([held, makeReview('waiting')]) })
+
+        const result = await new RecoverySchedulerService(deps).drainReviewQueue('https://mint.test')
+
+        expect(result).toEqual({ redeemed: 1, amount: 10 })
+        expect(deps.redeemToken).toHaveBeenCalledTimes(1)
+        expect(deps.redeemToken).toHaveBeenCalledWith('cashuA-waiting')
       })
 
       it('a friend who was blocked after the token was queued is no longer taken', async () => {
@@ -199,7 +216,9 @@ describe('RecoverySchedulerService', () => {
           enqueue: vi.fn(),
           listAll: vi.fn().mockResolvedValue([]),
           listByMint: vi.fn().mockResolvedValue(reviews),
-          remove: vi.fn(),
+          close: vi.fn(),
+          hold: vi.fn(),
+          listClosed: vi.fn().mockResolvedValue([]),
         },
         redeemToken: vi
           .fn()
@@ -225,7 +244,9 @@ describe('RecoverySchedulerService', () => {
           enqueue: vi.fn(),
           listAll: vi.fn().mockResolvedValue([]),
           listByMint: vi.fn().mockResolvedValue(reviews),
-          remove: vi.fn(),
+          close: vi.fn(),
+          hold: vi.fn(),
+          listClosed: vi.fn().mockResolvedValue([]),
         },
         redeemToken: vi
           .fn()

@@ -98,8 +98,10 @@ export const selectAnchor = (state: AppState) => state.anchor
 export const selectPendingRetries = (state: AppState) => state.pendingRetries
 export const selectFailedIncomingsCount = (state: AppState) => state.failedIncomingsCount
 export const selectPendingIncomingReviews = (state: AppState) => state.pendingIncomingReviews
+/** Tokens still waiting for the user; a held one is theirs to take later and is not counted. */
+const waitingReviewCount = (state: AppState) => state.pendingIncomingReviews.filter((r) => !r.held).length
 export const selectHasPendingItems = (state: AppState) =>
-  state.pendingRetries > 0 || state.failedIncomingsCount > 0 || state.pendingIncomingReviews.length > 0
+  state.pendingRetries > 0 || state.failedIncomingsCount > 0 || waitingReviewCount(state) > 0
 
 // ===== UI Selectors =====
 
@@ -150,4 +152,4 @@ export const selectCanPerformOnlineOps = (state: AppState) =>
  * Get total pending notification count (for badges)
  */
 export const selectPendingCount = (state: AppState) =>
-  state.pendingRetries + state.failedIncomingsCount + state.pendingIncomingReviews.length
+  state.pendingRetries + state.failedIncomingsCount + waitingReviewCount(state)

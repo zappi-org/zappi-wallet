@@ -498,9 +498,10 @@ export default function MainApp() {
   }, [preUnlock, setFailedIncomingsCount, setInitializing, setSettings, setTransactions])
 
   useEffect(() => {
-    if (activeIncomingReview || pendingIncomingReviews.length === 0) return
+    // A held token is the user's to take later: it does not open the modal.
+    const nextReview = pendingIncomingReviews.find((review) => !review.held)
+    if (activeIncomingReview || !nextReview) return
 
-    const nextReview = pendingIncomingReviews[0]
     setActiveIncomingReview(nextReview)
     // Clear any leftover launch so a stale redeemToken can't auto-open the
     // redeem sheet over this review's confirm step.
