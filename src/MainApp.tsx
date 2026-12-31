@@ -24,6 +24,7 @@ import { useMintHandlers } from '@/ui/hooks/use-mint-handlers'
 
 import { useReceiveHandlers } from '@/ui/hooks/use-receive-handlers'
 import { IncomingTokenReview } from '@/ui/screens/Receive/incoming/IncomingTokenReview'
+import { InboxSheet } from '@/ui/screens/Inbox/InboxSheet'
 import { useSecurityHandlers } from '@/ui/hooks/use-security-handlers'
 import { useSupportNotifications } from '@/ui/hooks/use-support-notifications'
 import { useSwapHandlers } from '@/ui/hooks/use-swap-handlers'
@@ -205,6 +206,13 @@ export default function MainApp() {
   const [validatedScanData, setValidatedScanData] = useState<ValidatedData | null>(null)
   const [activeIncomingReview, setActiveIncomingReview] = useState<PendingIncomingReview | null>(null)
   const [dismissedReviewIds, setDismissedReviewIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [inboxOpen, setInboxOpen] = useState(false)
+  // Mounted from the first open on, so it keeps its closing animation and costs nothing before then.
+  const [inboxMounted, setInboxMounted] = useState(false)
+  const openInbox = useCallback(() => {
+    setInboxMounted(true)
+    setInboxOpen(true)
+  }, [])
 
   const [receiveLaunch, setReceiveLaunch] = useState<ReceiveLaunch | null>(null)
 
@@ -1042,6 +1050,7 @@ export default function MainApp() {
   const screenRoutes: Record<Exclude<Screen, 'token-detail'>, () => ReactNode> = {
     home: () => (
       <HomeScreen
+        onOpenInbox={openInbox}
         onProfile={() => {
           setPreviousScreen('home')
           setCurrentScreen('my-address')
@@ -1140,6 +1149,7 @@ export default function MainApp() {
 
     contacts: () => (
       <ContactsScreen
+        onOpenInbox={openInbox}
         onSendToContact={(validatedData, displayName, mintUrl) => {
           setPreviousScreen('contacts')
           setActiveMintUrl(mintUrl)
@@ -1493,6 +1503,28 @@ export default function MainApp() {
             )
           : undefined}
       />
+
+      {inboxMounted && (
+      <InboxSheet
+        isOpen={inboxOpen}
+        onClose={() => setInboxOpen(false)}
+        onOpenToken={(review) => {
+          // Opened on purpose: a token kept or put away earlier comes up now.
+          setDismissedReviewIds((prev) => {
+            const next = new Set(prev)
+            next.delete(review.externalId)
+            return next
+          })
+          setInboxOpen(false)
+          setActiveIncomingReview(review)
+        }}
+        // shortcut: opens Home, where the swap chip shows the most urgent swap; a tapped swap is not opened by itself.
+        onOpenSwap={() => {
+          setInboxOpen(false)
+          setCurrentScreen('home')
+        }}
+      />
+      )}
 
       {/* A token waiting for the user's say, over whatever screen they are on */}
       {activeIncomingReview && (

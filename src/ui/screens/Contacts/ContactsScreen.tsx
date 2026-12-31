@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react'
+import { InboxButton } from '@/ui/components/common/InboxButton'
 import { Plus, Search, Pencil, ArrowUpRight, Loader2, UserPlus, UserCheck, Ban, X } from 'lucide-react'
 import { IdentificationIcon } from '@heroicons/react/24/outline'
 import { useTranslation } from 'react-i18next'
@@ -36,9 +37,10 @@ type PrepareResult = { ok: true; prepared: Prepared } | { ok: false; message: st
 export interface ContactsScreenProps {
   /** Called with validated data + contact name + selected mint when send is confirmed */
   onSendToContact?: (validatedData: ValidatedData, displayName: string, mintUrl: string) => void
+  onOpenInbox?: () => void
 }
 
-export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
+export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenProps) {
   const { t } = useTranslation()
   const addToast = useAppStore((s) => s.addToast)
   const settings = useAppStore((s) => s.settings)
@@ -432,13 +434,16 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
         <h1 className="absolute inset-0 flex items-center justify-center text-subtitle font-semibold text-foreground pointer-events-none">
           {t('contacts.title')}
         </h1>
-        <button
-          onClick={handleAdd}
-          className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] transition-colors z-10"
-          aria-label={t('contacts.addContact')}
-        >
-          <Plus className="w-[22px] h-[22px] text-foreground" strokeWidth={1.8} />
-        </button>
+        <div className="z-10 flex items-center">
+          {onOpenInbox && <InboxButton onClick={onOpenInbox} />}
+          <button
+            onClick={handleAdd}
+            className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] transition-colors"
+            aria-label={t('contacts.addContact')}
+          >
+            <Plus className="w-[22px] h-[22px] text-foreground" strokeWidth={1.8} />
+          </button>
+        </div>
       </header>
 
       {/* Search */}
