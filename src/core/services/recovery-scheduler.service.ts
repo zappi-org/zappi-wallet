@@ -31,6 +31,8 @@ export interface RecoverySchedulerDeps {
   runCocoSweeps(): Promise<{ ran: string[]; skipped: string[] }>
   /** Source queue for drain. */
   reviewQueue: IncomingReviewQueue
+  /** Whether this pubkey is a friend now (not when the token was queued). */
+  isFriend(pubkey: string): Promise<boolean>
   /** Drain redeem — a narrowed surface of payment.redeem. */
   redeemToken(input: string): Promise<Result<{ amount: Amount }, BaseError>>
   /** Drain-success post-processing — mark processedStore success, complete the linked request, remove from queue, ACK. */
@@ -72,14 +74,16 @@ export class RecoverySchedulerService implements RecoverySchedulerUseCase {
   }
 
   async drainReviewQueue(mintUrl: string): Promise<{ redeemed: number; amount: number }> {
-    // Trusting a mint settles only what waited for the mint. A token someone who is not a
-    // friend sent waits for the user, so approving one token or adding a mint never takes it.
-    const reviews = (await this.deps.reviewQueue.listByMint(mintUrl)).filter((r) => r.reason !== 'sender')
+    const reviews = await this.deps.reviewQueue.listByMint(mintUrl)
     let redeemed = 0
     let amount = 0
 
     for (const review of reviews) {
       try {
+        // Trusting a mint settles only a friend's waiting token, judged now: a token someone
+        // else sent waits for the user, and a friend blocked since it was queued is not one.
+        // A failed lookup leaves the row queued for the user, like any other doubt here.
+        if (!review.senderPubkey || !(await this.deps.isFriend(review.senderPubkey))) continue
         const result = await this.deps.redeemToken(review.token.token)
         if (result.ok) {
           redeemed++

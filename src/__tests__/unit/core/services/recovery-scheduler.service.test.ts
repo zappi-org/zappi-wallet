@@ -27,6 +27,7 @@ function makeReview(id: string): PendingIncomingReview {
       mintUrl: 'https://mint.test',
     },
     queuedAt: 1,
+    senderPubkey: 'friend-pk',
     source: 'gift-wrap',
   }
 }
@@ -44,6 +45,7 @@ function makeDeps(overrides: Partial<RecoverySchedulerDeps> = {}) {
       listByMint: vi.fn().mockResolvedValue([]),
       remove: vi.fn(),
     },
+    isFriend: vi.fn().mockResolvedValue(true),
     redeemToken: vi.fn().mockResolvedValue(Ok({ amount: { value: 10n, unit: 'sat' as const } })),
     resolveReview: vi.fn().mockResolvedValue(undefined),
     discardReview: vi.fn().mockResolvedValue(undefined),
@@ -139,28 +141,55 @@ describe('RecoverySchedulerService', () => {
       expect(deps.discardReview).not.toHaveBeenCalled()
     })
 
-    it('leaves a token a non-friend sent for the user: only what waited for the mint is taken', async () => {
-      const reviews = [
-        { ...makeReview('mint-wait'), reason: 'mint' as const },
-        { ...makeReview('old-row') }, // queued before the reason existed: it only ever waited for the mint
-        { ...makeReview('stranger'), reason: 'sender' as const },
-      ]
-      const deps = makeDeps({
-        reviewQueue: {
-          enqueue: vi.fn(),
-          listAll: vi.fn().mockResolvedValue([]),
-          listByMint: vi.fn().mockResolvedValue(reviews),
-          remove: vi.fn(),
-        },
+    describe('only a friend\'s waiting token is taken, judged now', () => {
+      const queueOf = (reviews: PendingIncomingReview[]) => ({
+        enqueue: vi.fn(),
+        listAll: vi.fn().mockResolvedValue([]),
+        listByMint: vi.fn().mockResolvedValue(reviews),
+        remove: vi.fn(),
       })
-      const scheduler = new RecoverySchedulerService(deps)
 
-      const result = await scheduler.drainReviewQueue('https://mint.test')
+      it('leaves a stranger\'s token and a row with no sender for the user', async () => {
+        const stranger = { ...makeReview('stranger'), senderPubkey: 'stranger-pk' }
+        const noSender = { ...makeReview('no-sender'), senderPubkey: undefined }
+        const friend = makeReview('friend')
+        const deps = makeDeps({
+          reviewQueue: queueOf([stranger, noSender, friend]),
+          isFriend: vi.fn(async (pk: string) => pk === 'friend-pk'),
+        })
 
-      expect(result).toEqual({ redeemed: 2, amount: 20 })
-      expect(deps.redeemToken).not.toHaveBeenCalledWith('cashuA-stranger')
-      expect(deps.resolveReview).toHaveBeenCalledTimes(2)
-      expect(deps.resolveReview).not.toHaveBeenCalledWith(reviews[2])
+        const result = await new RecoverySchedulerService(deps).drainReviewQueue('https://mint.test')
+
+        expect(result).toEqual({ redeemed: 1, amount: 10 })
+        expect(deps.redeemToken).toHaveBeenCalledTimes(1)
+        expect(deps.redeemToken).toHaveBeenCalledWith('cashuA-friend')
+        expect(deps.resolveReview).toHaveBeenCalledWith(friend)
+      })
+
+      it('a friend who was blocked after the token was queued is no longer taken', async () => {
+        const deps = makeDeps({
+          reviewQueue: queueOf([makeReview('was-friend')]),
+          isFriend: vi.fn().mockResolvedValue(false),
+        })
+
+        const result = await new RecoverySchedulerService(deps).drainReviewQueue('https://mint.test')
+
+        expect(result).toEqual({ redeemed: 0, amount: 0 })
+        expect(deps.redeemToken).not.toHaveBeenCalled()
+        expect(deps.discardReview).not.toHaveBeenCalled()
+      })
+
+      it('a failed lookup leaves that row queued and the next one is still tried', async () => {
+        const deps = makeDeps({
+          reviewQueue: queueOf([makeReview('lookup-fails'), makeReview('ok')]),
+          isFriend: vi.fn().mockRejectedValueOnce(new Error('db')).mockResolvedValueOnce(true),
+        })
+
+        const result = await new RecoverySchedulerService(deps).drainReviewQueue('https://mint.test')
+
+        expect(result).toEqual({ redeemed: 1, amount: 10 })
+        expect(deps.redeemToken).toHaveBeenCalledWith('cashuA-ok')
+      })
     })
 
     it('discards only token-consumed failures; environmental errors stay queued', async () => {

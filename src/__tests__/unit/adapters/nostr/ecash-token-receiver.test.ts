@@ -109,7 +109,8 @@ describe('EcashTokenReceiver', () => {
       mockReviewQueue,
       mockTokenCodec,
       () => null,
-      async () => senderRelation,
+      // Answers only for the sender the messages come from, so a lookup of any other key shows up.
+      async (pk) => (pk === 'sender-pubkey' ? senderRelation : null),
     )
     incoming = createIncomingSubscription({
       gateway: mockGateway,
@@ -224,16 +225,8 @@ describe('EcashTokenReceiver', () => {
 
       expect(await store.listByTxId('from-stranger')).toHaveLength(0)
       expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({ externalId: 'from-stranger', senderPubkey: 'sender-pubkey', reason: 'sender' }),
+        expect.objectContaining({ externalId: 'from-stranger', senderPubkey: 'sender-pubkey' }),
       )
-    })
-
-    it('a stranger on a mint I have not trusted waits for the sender, not the mint', async () => {
-      senderRelation = null
-      vi.mocked(mockTrustedMintProvider.hasTrustedMint).mockResolvedValue(false)
-      await receiver.handleMessage(msg('stranger-new-mint'), { source: 'live' })
-
-      expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ reason: 'sender' }))
     })
 
     it('a friend with a mint I have not trusted still waits for my say', async () => {
@@ -241,7 +234,7 @@ describe('EcashTokenReceiver', () => {
       await receiver.handleMessage(msg('friend-new-mint'), { source: 'live' })
 
       expect(await store.listByTxId('friend-new-mint')).toHaveLength(0)
-      expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ reason: 'mint' }))
+      expect(mockReviewQueue.enqueue).toHaveBeenCalled()
     })
 
     it('a stranger waits for my say even while I have a request open: the open request id proves nothing', async () => {

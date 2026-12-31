@@ -27,7 +27,6 @@ function makeReview(overrides: Partial<PendingIncomingReview> = {}): PendingInco
     senderPubkey: 'pk-sender',
     txId: 'tx-1',
     source: 'gift-wrap',
-    reason: 'mint',
     ...overrides,
   }
 }
@@ -135,7 +134,6 @@ describe('DexieIncomingReviewQueue', () => {
         requestId: undefined,
         senderPubkey: undefined,
         txId: undefined,
-        reason: undefined,
         token: { type: 'cashu-token', token: 't', amount: { value: 1n, unit: 'sat' }, mintUrl: 'https://m' },
         source: 'recovery',
       }),
@@ -147,15 +145,5 @@ describe('DexieIncomingReviewQueue', () => {
     expect(loaded.txId).toBeUndefined()
     expect(loaded.token.memo).toBeUndefined()
     expect(loaded.source).toBe('recovery')
-    // A row queued before the reason existed has none, and reads back that way.
-    expect(loaded.reason).toBeUndefined()
-  })
-
-  it('keeps the reason a review waits, so the queue can tell the two apart', async () => {
-    await queue.enqueue(makeReview({ externalId: 'e-mint', reason: 'mint' }))
-    await queue.enqueue(makeReview({ externalId: 'e-sender', reason: 'sender', queuedAt: 2_000 }))
-
-    const loaded = await queue.listAll()
-    expect(loaded.map((r) => [r.externalId, r.reason])).toEqual([['e-mint', 'mint'], ['e-sender', 'sender']])
   })
 })

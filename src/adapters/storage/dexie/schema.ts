@@ -270,8 +270,6 @@ export interface IncomingReviewRecord {
   senderPubkey?: string
   txId?: string
   source: 'gift-wrap' | 'recovery'
-  /** Not indexed, so adding it needs no schema version. */
-  reason?: 'mint' | 'sender'
 }
 
 export class ZappiDatabase extends Dexie {

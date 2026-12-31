@@ -67,6 +67,8 @@ export function assembleCoreServices(deps: {
   nip05Adapter: Nip05ResolverAdapter;
   transferLifecycle: TransferLifecycleService;
   friendCards: FriendCardRepository;
+  /** Whether this pubkey is a friend now; late-bound because the relations are built after these services. */
+  isFriend: (pubkey: string) => Promise<boolean>;
 }) {
   const {
     modules,
@@ -140,6 +142,7 @@ export function assembleCoreServices(deps: {
     },
     runCocoSweeps: runCocoRecoverySweeps,
     reviewQueue: incomingReviewQueue,
+    isFriend: deps.isFriend,
     redeemToken: (input) => payment.redeem({ input }),
     resolveReview: (review) =>
       resolveIncomingReview(

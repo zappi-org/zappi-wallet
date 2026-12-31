@@ -239,6 +239,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     recoveryScheduler,
   } = assembleCoreServices({
     friendCards,
+    isFriend: async (pubkey) => (await relation.get(pubkey))?.state === "friend",
     modules,
     txRepo,
     contactRepo,

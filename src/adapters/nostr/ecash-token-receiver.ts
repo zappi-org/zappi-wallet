@@ -21,7 +21,7 @@ import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import { createPendingTransfer } from '@/core/domain/pending-transfer'
 import { toNumber } from '@/core/domain/amount'
 import type { Relation } from '@/core/domain/relation'
-import { classifySender, decideIncomingToken, reviewReason } from '@/core/domain/incoming-token-decision'
+import { classifySender, decideIncomingToken } from '@/core/domain/incoming-token-decision'
 import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
 import type { IncomingContext } from '@/core/ports/driven/incoming-message-sink.port'
 import {
@@ -128,8 +128,10 @@ export class EcashTokenReceiver {
 
     const trusted = await this.trustedMintProvider.hasTrustedMint(info.mint)
     // A failed read throws before anything is marked, so a replay decides again.
-    const sender = classifySender(await this.getSenderRelation(msg.sender))
-    const decision = decideIncomingToken({ sender, mintTrusted: trusted })
+    const decision = decideIncomingToken({
+      sender: classifySender(await this.getSenderRelation(msg.sender)),
+      mintTrusted: trusted,
+    })
     if (decision === 'ignore') {
       // A blocked sender's token is not kept; marked so a replay does not decide again.
       await markProcessed('skipped')
@@ -154,7 +156,6 @@ export class EcashTokenReceiver {
         senderPubkey: msg.sender,
         txId: parsed.txId,
         source: 'gift-wrap',
-        reason: reviewReason(sender),
       })
       await markProcessed('pending')
       return
