@@ -438,10 +438,10 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
           {onOpenInbox && <InboxButton onClick={onOpenInbox} label={t('inbox.openChip')} />}
           <button
             onClick={handleAdd}
-            className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-foreground/[0.06] px-3 text-caption font-medium text-foreground transition-colors active:bg-foreground/[0.1]"
+            className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-foreground px-3 text-caption font-medium text-background transition-colors active:opacity-80"
             aria-label={t('contacts.addContact')}
           >
-            <Plus className="h-[18px] w-[18px] text-foreground" strokeWidth={1.5} absoluteStrokeWidth />
+            <Plus className="h-[18px] w-[18px] text-background" strokeWidth={1.5} absoluteStrokeWidth />
             <span className="whitespace-nowrap">{t('inbox.addChip')}</span>
           </button>
         </div>

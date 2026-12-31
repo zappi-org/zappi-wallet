@@ -11,7 +11,7 @@ export function InboxButton({ onClick, className = '', label }: { onClick: () =>
       type="button"
       onClick={onClick}
       aria-label={t(dot ? 'inbox.openDot' : 'inbox.openLabel')}
-      className={`relative flex items-center justify-center transition-colors ${label ? 'h-11 shrink-0 gap-1.5 rounded-full bg-foreground/[0.06] px-3 text-caption font-medium text-foreground active:bg-foreground/[0.1]' : 'h-10 w-10 rounded-lg hover:bg-foreground/[0.04] active:bg-foreground/[0.06]'} ${className}`}
+      className={`relative flex items-center justify-center transition-colors ${label ? 'h-11 shrink-0 gap-1.5 rounded-full bg-transparent px-3 text-caption font-medium text-foreground ring-1 ring-inset ring-foreground/[0.14] active:opacity-80' : 'h-10 w-10 rounded-lg hover:bg-foreground/[0.04] active:bg-foreground/[0.06]'} ${className}`}
     >
       <Inbox className={`${label ? 'h-[18px] w-[18px]' : 'h-[22px] w-[22px]'} text-foreground`} strokeWidth={1.5} absoluteStrokeWidth />
       {label && <span className="whitespace-nowrap">{label}</span>}
