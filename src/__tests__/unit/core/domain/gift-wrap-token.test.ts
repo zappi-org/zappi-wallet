@@ -23,4 +23,15 @@ describe('parseGiftWrapTokenContent: which request id the sender wrote', () => {
     const candidate = parseGiftWrapTokenContent(JSON.stringify({ type: 'cashu_token', token: RAW, request_id: 'wallet-a' }), 'evt-4', { pendingRequestId: 'wallet-open' })
     expect(candidate).toMatchObject({ senderRequestId: 'wallet-a' })
   })
+
+  it.each([
+    ['a number', 7],
+    ['a boolean', true],
+    ['an object', {}],
+    ['an empty string', ''],
+    ['a very long string', 'x'.repeat(65)],
+  ])('an id that is %s is not taken as the sender request id', (_label, value) => {
+    const candidate = parseGiftWrapTokenContent(JSON.stringify({ type: 'cashu_token', token: RAW, request_id: value }), 'evt-5')
+    expect((candidate as { senderRequestId?: string }).senderRequestId).toBeUndefined()
+  })
 })

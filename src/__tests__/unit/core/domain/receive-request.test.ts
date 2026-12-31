@@ -3,6 +3,7 @@ import { sat } from '@/core/domain/amount'
 import {
   cancelReceiveRequest,
   completeReceiveRequest,
+  coversRequest,
   createReceiveMethod,
   createReceiveRequest,
   expireMethod,
@@ -135,5 +136,17 @@ describe('isOpenForEcash', () => {
   it('is false once the request was paid or cancelled', () => {
     expect(isOpenForEcash(completeReceiveRequest(makeRequest(), 'ecash', 5_000), 'ecash-1', 5_000)).toBe(false)
     expect(isOpenForEcash(cancelReceiveRequest(makeRequest()), 'ecash-1', 5_000)).toBe(false)
+  })
+})
+
+describe('coversRequest', () => {
+  it('is true for the amount asked or more, in the same unit', () => {
+    expect(coversRequest(makeRequest(), sat(1000))).toBe(true)
+    expect(coversRequest(makeRequest(), sat(1500))).toBe(true)
+  })
+
+  it('is false for less, or for another unit', () => {
+    expect(coversRequest(makeRequest(), sat(999))).toBe(false)
+    expect(coversRequest(makeRequest(), { value: 5000n, unit: 'usd' } as never)).toBe(false)
   })
 })

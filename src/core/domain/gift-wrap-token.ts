@@ -49,6 +49,13 @@ interface CashuJsonToken {
   metadata?: Record<string, unknown>
 }
 
+/** A request id the sender wrote: a short string, nothing else is looked up. */
+function writtenRequestId(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_REQUEST_ID_LENGTH ? value : undefined
+}
+
+const MAX_REQUEST_ID_LENGTH = 64
+
 export function parseGiftWrapTokenContent(
   content: string,
   eventId: string,
@@ -90,7 +97,7 @@ export function parseGiftWrapTokenContent(
       token: msg.token,
       txId: msg.request_id || `nut18-${eventId.slice(0, 12)}`,
       requestId: msg.request_id,
-      senderRequestId: msg.request_id,
+      senderRequestId: writtenRequestId(msg.request_id),
       memo: msg.memo,
     }
   }
@@ -106,7 +113,7 @@ export function parseGiftWrapTokenContent(
       proofs: msg.proofs,
       txId: msg.txId || msg.id || `v4json-${eventId.slice(0, 12)}`,
       requestId: msg.id,
-      senderRequestId: msg.id,
+      senderRequestId: writtenRequestId(msg.id),
       memo: msg.memo,
       metadata: msg.metadata,
     }
