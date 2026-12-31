@@ -133,6 +133,16 @@ describe('isOpenForEcash', () => {
     expect(isOpenForEcash(expireMethod(makeRequest(), 'ecash', 5_000), 'ecash-1', 5_000)).toBe(false)
   })
 
+  it('is false when only the ecash method has run out of time while the request is still open', () => {
+    const request = makeRequest()
+    const shortMethod = {
+      ...request,
+      paymentMethods: request.paymentMethods.map((m) => (m.type === 'ecash' ? { ...m, expiresAt: 5_000 } : m)),
+    }
+    expect(isOpenForEcash(shortMethod, 'ecash-1', 4_000)).toBe(true)
+    expect(isOpenForEcash(shortMethod, 'ecash-1', 6_000)).toBe(false)
+  })
+
   it('is false once the request was paid or cancelled', () => {
     expect(isOpenForEcash(completeReceiveRequest(makeRequest(), 'ecash', 5_000), 'ecash-1', 5_000)).toBe(false)
     expect(isOpenForEcash(cancelReceiveRequest(makeRequest()), 'ecash-1', 5_000)).toBe(false)

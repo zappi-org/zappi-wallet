@@ -21,7 +21,7 @@ describe('parseGiftWrapTokenContent: which request id the sender wrote', () => {
 
   it('the open request id on screen does not replace the one the sender wrote', () => {
     const candidate = parseGiftWrapTokenContent(JSON.stringify({ type: 'cashu_token', token: RAW, request_id: 'wallet-a' }), 'evt-4', { pendingRequestId: 'wallet-open' })
-    expect(candidate).toMatchObject({ senderRequestId: 'wallet-a' })
+    expect(candidate).toMatchObject({ requestId: 'wallet-a', senderRequestId: 'wallet-a' })
   })
 
   it.each([
