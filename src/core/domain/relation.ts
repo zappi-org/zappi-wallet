@@ -120,10 +120,16 @@ export function applyRelationInput(
       receivedAt?: number
       requestedAt?: number
       answered?: 'accepted' | 'declined'
+      /** A new ask starts a new story: how an earlier one ended no longer says anything about it. */
+      newAsk?: boolean
       effects?: RelationEffect[]
     } = {},
   ) => {
-    const answered = opts.answered ? { outcome: opts.answered, at: ctx.now } : base.answered
+    const answered = opts.answered
+      ? { outcome: opts.answered, at: ctx.now }
+      : opts.newAsk
+        ? undefined
+        : base.answered
     return Ok({
       relation: {
         pubkey: base.pubkey,
@@ -144,7 +150,7 @@ export function applyRelationInput(
   if (input.kind === 'local') {
     switch (input.action) {
       case 'request':
-        if (base.state === 'none') return move('outgoing', { requestedAt: ctx.now, effects: ['send-request'] })
+        if (base.state === 'none') return move('outgoing', { requestedAt: ctx.now, newAsk: true, effects: ['send-request'] })
         // They already asked: asking back is accepting.
         if (base.state === 'incoming') return move('friend', { answered: 'accepted', effects: ['send-accept'] })
         // A request that got lost can be sent again; nothing else changes.
@@ -180,7 +186,9 @@ export function applyRelationInput(
     const stale = second(input.createdAt) < second(base.closedAt)
     switch (base.state) {
       case 'none':
-        return stale ? unchanged() : move('incoming', { receivedAt: ctx.now, requestedAt: input.createdAt })
+        return stale
+          ? unchanged()
+          : move('incoming', { receivedAt: ctx.now, requestedAt: input.createdAt, newAsk: true })
       case 'outgoing':
         // We asked each other at the same time: that is a friendship. Their request may be
         // older than mine, so only my last close counts as the staleness line.

@@ -130,6 +130,15 @@ describe('parseSnapshot', () => {
     [relation('1', 1, 'x', { state: 'incoming', receivedAt: 5 })],
   )
 
+  it('reads back how a request was answered, and a relation without one stays without', () => {
+    const withAnswer = snap([], [
+      relation('1', 2, 'x', { state: 'friend', answered: { outcome: 'accepted', at: 7 } }),
+      relation('2', 1, 'y', { state: 'none', closedAt: 3 }),
+    ])
+    const result = parseSnapshot(JSON.parse(JSON.stringify(withAnswer)))
+    expect(result).toEqual({ ok: true, value: withAnswer })
+  })
+
   it('reads back what was written', () => {
     const result = parseSnapshot(JSON.parse(JSON.stringify(full)))
 
@@ -205,6 +214,9 @@ describe('parseSnapshot', () => {
     ['a relation with an upper-case pubkey', (s) => ({ ...s, relations: [{ ...relation('1', 1, 'x'), pubkey: 'A'.repeat(64) }] })],
     ['two relations with one pubkey', (s) => ({ ...s, relations: [relation('1', 1, 'x'), relation('1', 2, 'x')] })],
     ['a relation in an unknown state', (s) => ({ ...s, relations: [{ ...relation('1', 1, 'x'), state: 'maybe' }] })],
+    ['an answer with an unknown outcome', (s) => ({ ...s, relations: [{ ...relation('1', 1, 'x'), answered: { outcome: 'maybe', at: 5 } }] })],
+    ['an answer with a text time', (s) => ({ ...s, relations: [{ ...relation('1', 1, 'x'), answered: { outcome: 'accepted', at: '5' } }] })],
+    ['an answer dated after the file was written', (s) => ({ ...s, relations: [relation('1', 1, 'x', { answered: { outcome: 'declined', at: 1e15 } })] })],
     ['a relation with a text time', (s) => ({ ...s, relations: [{ ...relation('1', 1, 'x'), receivedAt: '5' }] })],
     ['a relation closed after the file was written', (s) => ({ ...s, relations: [relation('1', 1, 'x', { closedAt: 1e15 })] })],
     ['a request received after the file was written', (s) => ({ ...s, relations: [relation('1', 1, 'x', { state: 'incoming', receivedAt: 1e15 })] })],
