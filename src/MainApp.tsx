@@ -23,6 +23,7 @@ import { useGlobalTokenClaimToast } from '@/ui/hooks/use-global-token-claim-toas
 import { useMintHandlers } from '@/ui/hooks/use-mint-handlers'
 
 import { useReceiveHandlers } from '@/ui/hooks/use-receive-handlers'
+import { IncomingTokenReview } from '@/ui/screens/Receive/incoming/IncomingTokenReview'
 import { useSecurityHandlers } from '@/ui/hooks/use-security-handlers'
 import { useSupportNotifications } from '@/ui/hooks/use-support-notifications'
 import { useSwapHandlers } from '@/ui/hooks/use-swap-handlers'
@@ -203,6 +204,7 @@ export default function MainApp() {
 
   const [validatedScanData, setValidatedScanData] = useState<ValidatedData | null>(null)
   const [activeIncomingReview, setActiveIncomingReview] = useState<PendingIncomingReview | null>(null)
+  const [dismissedReviewIds, setDismissedReviewIds] = useState<ReadonlySet<string>>(() => new Set())
 
   const [receiveLaunch, setReceiveLaunch] = useState<ReceiveLaunch | null>(null)
 
@@ -498,21 +500,16 @@ export default function MainApp() {
   }, [preUnlock, setFailedIncomingsCount, setInitializing, setSettings, setTransactions])
 
   useEffect(() => {
-    // A held token is the user's to take later: it does not open the modal.
-    const nextReview = pendingIncomingReviews.find((review) => !review.held)
+    // A held token is the user's to take later, and one whose sheet was closed stays down until
+    // the app is opened again: neither opens the sheet.
+    const nextReview = pendingIncomingReviews.find(
+      (review) => !review.held && !dismissedReviewIds.has(review.externalId),
+    )
     if (activeIncomingReview || !nextReview) return
 
+    // The review opens as a sheet over whatever screen the user is on.
     setActiveIncomingReview(nextReview)
-    // Clear any leftover launch so a stale redeemToken can't auto-open the
-    // redeem sheet over this review's confirm step.
-    setReceiveLaunch(null)
-    setPreviousScreen(currentScreen === 'receive' ? previousScreen : currentScreen)
-    // Push (not replace): replace overwrites the entry previousScreen returns to — from
-    // Home it clears the only stack entry and strands the app on a cleared Receive with a
-    // corrupted stack. The pushed entry may be skipped by iOS 16+ (no user activation), but
-    // that is an accepted cosmetic quirk the jump-cut layer absorbs.
-    setCurrentScreen('receive')
-  }, [activeIncomingReview, pendingIncomingReviews, currentScreen, previousScreen, setCurrentScreen, setPreviousScreen])
+  }, [activeIncomingReview, pendingIncomingReviews, dismissedReviewIds])
 
   // Anchor check and state reconstruction — runs once when the app is unlocked
   // and has nostr keys.
@@ -729,10 +726,7 @@ export default function MainApp() {
   // and nav state (injected into the hook as a callback).
   const handleIncomingReviewRejected = useCallback(() => {
     clearIncomingReviewState()
-    setReceiveLaunch(null)
-    setCurrentScreen(previousScreen || 'home')
-    setPreviousScreen(null)
-  }, [clearIncomingReviewState, previousScreen, setCurrentScreen, setPreviousScreen])
+  }, [clearIncomingReviewState])
 
   // Receive handlers (invoice / token redeem / request fulfillment / review
   // approve·reject / receive broadcast). resolveIncomingReview is a composition
@@ -1320,15 +1314,6 @@ export default function MainApp() {
           return { amount: result.ok ? result.value.amount.value : 0 }
         }}
         onRouteValidated={handleRouteValidated}
-        incomingReview={activeIncomingReview}
-        onResolveIncomingReview={(params) =>
-          activeIncomingReview
-            ? handleResolveIncomingReview({ review: activeIncomingReview, transactionId: params.transactionId })
-            : Promise.resolve()
-        }
-        onRejectIncomingReview={() =>
-          activeIncomingReview ? handleRejectIncomingReview(activeIncomingReview) : Promise.resolve()
-        }
         launch={receiveLaunch}
         initialAmount={scannedAmount || undefined}
         initialMintUrl={activeMintUrl}
@@ -1508,6 +1493,22 @@ export default function MainApp() {
             )
           : undefined}
       />
+
+      {/* A token waiting for the user's say, over whatever screen they are on */}
+      {activeIncomingReview && (
+      <IncomingTokenReview
+        review={activeIncomingReview}
+        onReceiveToken={handleReceiveToken}
+        onAddTrustedMint={handleAddTrustedMint}
+        onResolve={handleResolveIncomingReview}
+        onDelete={handleRejectIncomingReview}
+        onDone={clearIncomingReviewState}
+        onDismiss={(review) => {
+          setDismissedReviewIds((prev) => new Set(prev).add(review.externalId))
+          clearIncomingReviewState()
+        }}
+      />
+      )}
 
       {/* Toast notifications */}
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
