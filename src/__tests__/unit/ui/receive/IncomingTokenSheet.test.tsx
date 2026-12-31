@@ -7,7 +7,8 @@ import { IncomingTokenSheet, type IncomingTokenSheetProps } from '@/ui/screens/R
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/ui/components/common/BottomSheet', () => ({
-  BottomSheet: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) => (isOpen ? <div>{children}</div> : null),
+  BottomSheet: ({ isOpen, children, dismissible = true, ariaLabelledBy }: { isOpen: boolean; children: ReactNode; dismissible?: boolean; ariaLabelledBy?: string }) =>
+    isOpen ? <div role="dialog" aria-labelledby={ariaLabelledBy} data-dismissible={String(dismissible)}>{children}</div> : null,
 }))
 
 function setup(over: Partial<IncomingTokenSheetProps> = {}) {
@@ -107,5 +108,39 @@ describe('IncomingTokenSheet', () => {
     await userEvent.click(button)
     expect(onReceive).toHaveBeenCalledTimes(1)
     finish()
+  })
+
+  it('the block step carries the delete warning, since blocking deletes the token', async () => {
+    setup({ amount: '₿ 5,000' })
+    await click('incomingToken.block')
+    expect(screen.getByText('incomingToken.deleteTitle')).toBeTruthy()
+    expect(screen.getByText('incomingToken.deleteBody')).toBeTruthy()
+  })
+
+  it('without a known sender there is no Block to tap', () => {
+    setup({ canBlock: false })
+    expect(screen.queryByRole('button', { name: 'incomingToken.block' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'incomingToken.hold' })).toBeTruthy()
+  })
+
+  it('cannot be closed while an action runs, and can again once it ends', async () => {
+    let finish!: () => void
+    const p = setup({ onReceive: vi.fn(() => new Promise<void>((resolve) => { finish = resolve })) })
+    await click('incomingToken.receive')
+    expect(screen.getByRole('dialog').getAttribute('data-dismissible')).toBe('false')
+    await click('common.close')
+    expect(p.onClose).not.toHaveBeenCalled()
+
+    finish()
+    await vi.waitFor(() => expect(screen.getByRole('dialog').getAttribute('data-dismissible')).toBe('true'))
+    await click('common.close')
+    expect(p.onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('the dialog is named by its heading', () => {
+    setup()
+    const id = screen.getByRole('dialog').getAttribute('aria-labelledby')
+    expect(id).toBeTruthy()
+    expect(document.getElementById(id!)?.textContent).toBe('incomingToken.title')
   })
 })

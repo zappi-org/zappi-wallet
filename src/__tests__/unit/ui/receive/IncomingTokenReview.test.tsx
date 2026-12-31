@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { PendingIncomingReview } from '@/core/types'
 
 const addToast = vi.fn()
@@ -12,7 +12,7 @@ const state = {
 }
 const registry = {
   incomingReviewQueue: { hold: vi.fn().mockResolvedValue(undefined) },
-  relation: { act: vi.fn().mockResolvedValue({ ok: true, value: {} }) },
+  relation: { act: vi.fn().mockResolvedValue({ ok: true, value: {} }), get: vi.fn().mockResolvedValue(null) },
   crypto: { encodeNpub: (hex: string) => `npub-of-${hex}` },
 }
 
@@ -62,6 +62,7 @@ describe('IncomingTokenReview', () => {
     state.settings.mints = ['https://known.mint']
     state.pendingIncomingReviews = []
     registry.relation.act.mockResolvedValue({ ok: true, value: {} })
+    registry.relation.get.mockResolvedValue(null)
   })
 
   it('receives a token from a known mint, resolves the review and moves on', async () => {
@@ -117,7 +118,7 @@ describe('IncomingTokenReview', () => {
 
     expect(registry.relation.act).toHaveBeenCalledWith('sender-pk', 'block')
     expect(p.onDelete).toHaveBeenCalledTimes(1)
-    expect(p.onDelete).toHaveBeenCalledWith(p.review)
+    expect(p.onDelete).toHaveBeenCalledWith(p.review, { quiet: true })
   })
 
   it('block with the box ticked also deletes that sender\'s other tokens, and only theirs', async () => {
@@ -150,5 +151,74 @@ describe('IncomingTokenReview', () => {
     expect(p.onDismiss).toHaveBeenCalledWith(p.review)
     expect(p.onDelete).not.toHaveBeenCalled()
     expect(p.onDone).not.toHaveBeenCalled()
+  })
+
+  it('a retry after a failed delete finds the sender blocked already and goes on with the deletes', async () => {
+    registry.relation.get.mockResolvedValue({ pubkey: 'sender-pk', state: 'blocked' })
+    registry.relation.act.mockResolvedValue({ ok: false, error: 'invalid-transition' })
+    const p = setup()
+    await click('incomingToken.block')
+    await click('incomingToken.block')
+
+    expect(registry.relation.act).not.toHaveBeenCalled()
+    expect(p.onDelete).toHaveBeenCalledWith(p.review, { quiet: true })
+    expect(p.onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('a token with no known sender cannot be blocked, so nothing is deleted that way', async () => {
+    setup(review('a', { senderPubkey: undefined }))
+    expect(screen.queryByRole('button', { name: 'incomingToken.block' })).toBeNull()
+  })
+
+  it('a receive whose bookkeeping fails says the token came in and finishes instead of inviting a retry', async () => {
+    const p = setup(review('a'), { onResolve: vi.fn().mockRejectedValue(new Error('disk')) })
+    await click('incomingToken.receive')
+
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'incomingToken.receivedNotClosed' }))
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+    expect(p.onDone).toHaveBeenCalledTimes(1)
+  })
+
+  // The app clears the open review after a plain delete and opens the next waiting one by itself.
+  // Deleting several tokens must not let that happen in the middle of the loop.
+  it('block with the box ticked never lets the app open a token the loop is about to delete', async () => {
+    const all = [review('a'), review('b'), review('c')]
+    const shown: string[] = []
+    const gone: string[] = []
+    function App() {
+      const [queue, setQueue] = useState(all)
+      const [active, setActive] = useState<PendingIncomingReview | null>(all[2])
+      // Like the app: with nothing open, the next waiting token comes up by itself.
+      const current = active ?? queue[0] ?? null
+      useEffect(() => { if (current) shown.push(current.externalId) }, [current])
+      if (!current) return null
+      return (
+        <IncomingTokenReview
+          review={current}
+          onReceiveToken={vi.fn()}
+          onAddTrustedMint={vi.fn()}
+          onResolve={vi.fn()}
+          onDelete={async (r, opts) => {
+            // Real storage takes a moment, and the screen renders in between.
+            await new Promise((resolve) => setTimeout(resolve, 5))
+            gone.push(r.externalId)
+            state.pendingIncomingReviews = state.pendingIncomingReviews.filter((x) => x.externalId !== r.externalId)
+            setQueue(state.pendingIncomingReviews)
+            if (!opts?.quiet) setActive(null)
+          }}
+          onDone={() => setActive(null)}
+          onDismiss={vi.fn()}
+        />
+      )
+    }
+    state.pendingIncomingReviews = all
+    render(<App />)
+    await click('incomingToken.block')
+    await userEvent.click(screen.getByRole('checkbox'))
+    await click('incomingToken.block')
+
+    await waitFor(() => expect(gone).toHaveLength(3))
+    expect([...gone].sort()).toEqual(['a', 'b', 'c'])
+    expect(shown).toEqual(['c'])
   })
 })

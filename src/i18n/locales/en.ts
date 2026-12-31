@@ -1230,6 +1230,7 @@ export default {
     blockTitle: "Block this person?",
     blockBody: "Tokens and requests from them will no longer reach your inbox. You can unblock in the contact edit screen.",
     blockAlso: "Also delete the {{count}} tokens already here ({{amount}})",
+    receivedNotClosed: "The token was received, but its inbox entry could not be closed. You do not need to receive it again.",
   },
 
   inbox: {
@@ -1243,6 +1244,8 @@ export default {
     history: 'History',
     openLabel: 'Open inbox',
     openChip: 'Inbox',
+    dotNote: 'there is something you have not seen',
+    acceptedNotSaved: 'Accepted, but the contact was not saved. You can add them by hand.',
     addChip: 'Add',
     accepted: 'Accepted',
     declined: 'Declined',

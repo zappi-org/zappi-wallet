@@ -1232,6 +1232,7 @@ export default {
     blockTitle: "この人をブロックしますか？",
     blockBody: "ブロックすると、この人のトークンとリクエストは受信箱に届きません。ブロックは連絡先の編集画面で解除できます。",
     blockAlso: "すでに届いたトークン{{count}}件({{amount}})も削除",
+    receivedNotClosed: "トークンは受け取りましたが、受信箱の記録を閉じられませんでした。もう一度受け取る必要はありません。",
   },
 
   inbox: {
@@ -1245,6 +1246,8 @@ export default {
     history: '履歴',
     openLabel: '受信ボックスを開く',
     openChip: '受信箱',
+    dotNote: '未確認のお知らせがあります',
+    acceptedNotSaved: '承認しましたが、連絡先を保存できませんでした。手動で追加してください。',
     addChip: '追加',
     accepted: '承認済み',
     declined: '拒否済み',

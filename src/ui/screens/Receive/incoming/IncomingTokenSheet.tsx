@@ -19,6 +19,8 @@ export interface IncomingTokenSheetProps {
   memo?: string
   /** Other tokens this sender has waiting (not this one), for the block question. */
   otherWaiting: { count: number; amount: string }
+  /** The sender is known. Without one there is nobody to block, and Block is not offered. */
+  canBlock?: boolean
   /** Receives the token; for a new mint also adds it. Throws when it fails. */
   onReceive: () => Promise<void>
   onHold: () => Promise<void>
@@ -33,7 +35,7 @@ export interface IncomingTokenSheetProps {
  */
 export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
   const { t } = useTranslation()
-  const { isOpen, amount, fiat, senderNpub, mintName, mintKnown, memo, otherWaiting, onClose } = props
+  const { isOpen, amount, fiat, senderNpub, mintName, mintKnown, memo, otherWaiting, canBlock = true, onClose } = props
   const [step, setStep] = useState<Step>('detail')
   const [busy, setBusy] = useState(false)
   const [deleteWaiting, setDeleteWaiting] = useState(false)
@@ -50,6 +52,11 @@ export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
     }
   }
 
+  // An action in flight must finish with the sheet in front of the user; closing now would orphan it.
+  const close = () => {
+    if (!busy) onClose()
+  }
+
   const title =
     step === 'mint' ? t('incomingToken.mintTitle')
     : step === 'delete' ? t('incomingToken.deleteTitle')
@@ -59,12 +66,14 @@ export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
   return (
     <BottomSheet
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={close}
       portal
+      dismissible={!busy}
+      ariaLabelledBy="incoming-token-title"
       sheetClassName="bg-background-elevated rounded-t-sheet overflow-hidden"
     >
       <div className="pt-1 pb-app">
-        <ContactSheetHeader id="incoming-token-title" title={title} onClose={onClose} />
+        <ContactSheetHeader id="incoming-token-title" title={title} onClose={close} />
         <div className="px-5 space-y-4">
           {step === 'detail' && (
             <>
@@ -88,9 +97,9 @@ export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
                 {t('incomingToken.receive')}
               </Button>
               <div className="flex gap-2">
-                <Button variant="secondary" size="md" className="flex-1" disabled={busy} onClick={() => void run(props.onHold)}>{t('incomingToken.hold')}</Button>
-                <Button variant="secondary" size="md" className="flex-1" disabled={busy} onClick={() => setStep('delete')}>{t('incomingToken.delete')}</Button>
-                <Button variant="secondary" size="md" className="flex-1" disabled={busy} onClick={() => setStep('block')}>{t('incomingToken.block')}</Button>
+                <Button variant="secondary" size="md" className="h-11 flex-1" disabled={busy} onClick={() => void run(props.onHold)}>{t('incomingToken.hold')}</Button>
+                <Button variant="secondary" size="md" className="h-11 flex-1" disabled={busy} onClick={() => setStep('delete')}>{t('incomingToken.delete')}</Button>
+                {canBlock && <Button variant="secondary" size="md" className="h-11 flex-1" disabled={busy} onClick={() => setStep('block')}>{t('incomingToken.block')}</Button>}
               </div>
             </>
           )}
@@ -118,6 +127,9 @@ export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
 
           {step === 'block' && (
             <>
+              {/* Blocking deletes this token: the same warning as the delete step. */}
+              <p className="text-body font-semibold text-foreground">{t('incomingToken.deleteTitle')}</p>
+              <p className="text-body text-foreground-muted">{t('incomingToken.deleteBody', { amount })}</p>
               <p className="text-body text-foreground-muted">{t('incomingToken.blockBody')}</p>
               {otherWaiting.count > 0 && (
                 <label className="flex items-center gap-2 text-body text-foreground">

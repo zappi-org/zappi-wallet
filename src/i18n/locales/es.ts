@@ -1234,6 +1234,7 @@ export default {
     blockTitle: "¿Bloquear a esta persona?",
     blockBody: "Sus tokens y solicitudes ya no llegarán a tu bandeja. Puedes desbloquear en la pantalla de edición del contacto.",
     blockAlso: "Eliminar también los {{count}} tokens ya recibidos ({{amount}})",
+    receivedNotClosed: "El token se recibió, pero no se pudo cerrar su entrada en la bandeja. No hace falta recibirlo otra vez.",
   },
 
   inbox: {
@@ -1247,6 +1248,8 @@ export default {
     history: 'Historial',
     openLabel: 'Abrir la bandeja',
     openChip: 'Bandeja',
+    dotNote: 'hay algo que no has visto',
+    acceptedNotSaved: 'Aceptada, pero no se guardó el contacto. Puedes añadirlo a mano.',
     addChip: 'Añadir',
     accepted: 'Aceptada',
     declined: 'Rechazada',

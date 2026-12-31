@@ -17,7 +17,7 @@ export interface IncomingTokenReviewProps {
   /** Marks the review received and takes it off the queue. */
   onResolve: (params: { review: PendingIncomingReview; transactionId?: string }) => Promise<void>
   /** Marks the review deleted and takes it off the queue. */
-  onDelete: (review: PendingIncomingReview) => Promise<void>
+  onDelete: (review: PendingIncomingReview, opts?: { quiet?: boolean }) => Promise<void>
   /** The review is settled or put aside: the next one may come up. */
   onDone: () => void
   /** The sheet was closed with the token still waiting: it must not come straight back up. */
@@ -58,7 +58,12 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
       }
       const result = await onReceiveToken(review.token.token)
       if (!result.success) throw result.error ?? new Error('redeem_failed')
-      await onResolve({ review, transactionId: result.transactionId })
+      try {
+        await onResolve({ review, transactionId: result.transactionId })
+      } catch {
+        // The money is in: a retry could only say "already spent", so tell the user and finish.
+        addToast({ type: 'info', message: t('incomingToken.receivedNotClosed'), duration: 5000 })
+      }
     } catch (error) {
       return fail(error)
     }
@@ -84,15 +89,20 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
   }
 
   const block = async (deleteWaiting: boolean) => {
+    // Blocking someone is the only reason to delete here: never delete without it.
+    if (!review.senderPubkey) return
     try {
-      if (review.senderPubkey) {
+      // A retry after a failed delete finds them blocked already; that is as good as done.
+      const already = (await registry.relation.get(review.senderPubkey))?.state === 'blocked'
+      if (!already) {
         const blocked = await registry.relation.act(review.senderPubkey, 'block')
         if (!blocked.ok) throw new Error('block_failed')
       }
+      // Quiet: the sheet stays on this review until the end, so the app cannot open the next one mid-loop.
       if (deleteWaiting) {
-        for (const other of others) await onDelete(other)
+        for (const other of others) await onDelete(other, { quiet: true })
       }
-      await onDelete(review)
+      await onDelete(review, { quiet: true })
     } catch (error) {
       return fail(error)
     }
@@ -115,6 +125,7 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
       onReceive={receive}
       onHold={hold}
       onDelete={remove}
+      canBlock={!!review.senderPubkey}
       onBlock={block}
       onClose={() => onDismiss(review)}
     />

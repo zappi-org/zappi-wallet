@@ -1236,6 +1236,7 @@ export default {
     blockTitle: "이 사람을 차단할까요?",
     blockBody: "차단하면 이 사람이 보내는 토큰과 요청이 인박스에 오지 않아요. 차단은 주소록의 수정 화면에서 풀 수 있어요.",
     blockAlso: "이미 온 토큰 {{count}}건({{amount}})도 삭제",
+    receivedNotClosed: "토큰은 받았지만 수신함 기록을 닫지 못했어요. 다시 받지 않아도 돼요.",
   },
 
   inbox: {
@@ -1249,6 +1250,8 @@ export default {
     history: '내역',
     openLabel: '인박스 열기',
     openChip: '수신함',
+    dotNote: '확인하지 않은 알림이 있어요',
+    acceptedNotSaved: '수락했지만 주소록에 저장하지 못했어요. 직접 추가해 주세요.',
     addChip: '추가',
     accepted: '수락함',
     declined: '거절함',

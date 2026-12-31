@@ -1234,6 +1234,7 @@ export default {
     blockTitle: "Blokir orang ini?",
     blockBody: "Token dan permintaan darinya tidak akan masuk ke kotak masukmu. Kamu bisa membuka blokir di layar ubah kontak.",
     blockAlso: "Hapus juga {{count}} token yang sudah masuk ({{amount}})",
+    receivedNotClosed: "Token sudah diterima, tetapi catatannya di kotak masuk belum bisa ditutup. Tidak perlu menerimanya lagi.",
   },
 
   inbox: {
@@ -1247,6 +1248,8 @@ export default {
     history: 'Riwayat',
     openLabel: 'Buka kotak masuk',
     openChip: 'Kotak masuk',
+    dotNote: 'ada yang belum Anda lihat',
+    acceptedNotSaved: 'Sudah diterima, tetapi kontak belum tersimpan. Anda bisa menambahkannya sendiri.',
     addChip: 'Tambah',
     accepted: 'Diterima',
     declined: 'Ditolak',
