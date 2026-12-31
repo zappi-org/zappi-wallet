@@ -105,7 +105,8 @@ export function assembleIncomingPipeline(deps: {
     trustedMintProvider,
     incomingReviewQueue,
     tokenCodec,
-    () => useAppStore.getState().pendingEcashRequestId
+    () => useAppStore.getState().pendingEcashRequestId,
+    (pubkey) => relation.get(pubkey)
   );
 
   const relationHandler = new RelationMessageHandler(relation, processedStore);

@@ -33,8 +33,11 @@ describe('EcashTokenReceiver', () => {
   let mockTrustedMintProvider: TrustedMintProvider
   let mockReviewQueue: IncomingReviewQueue
   let mockTokenCodec: TokenCodec
+  // Who sends: a friend unless a test says otherwise.
+  let senderRelation: { state: 'none' | 'outgoing' | 'incoming' | 'friend' | 'blocked' } | null
 
   beforeEach(() => {
+    senderRelation = { state: 'friend' }
     store = new InMemoryPendingTransferStore()
     eventBus = createEventBus()
     giftWrapHandler = null
@@ -106,6 +109,7 @@ describe('EcashTokenReceiver', () => {
       mockReviewQueue,
       mockTokenCodec,
       () => null,
+      async () => senderRelation,
     )
     incoming = createIncomingSubscription({
       gateway: mockGateway,
@@ -183,6 +187,7 @@ describe('EcashTokenReceiver', () => {
       store, eventBus, mockProcessedStore, mockRecoveryStore,
       mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
       () => 'req-open',
+      async () => senderRelation,
     )
     const raw = (eventId: string): UnwrappedMessage => ({ eventId, content: 'cashuAeyJt...', sender: 'sender-pubkey', kind: 14, createdAt: 0 })
 
@@ -193,6 +198,70 @@ describe('EcashTokenReceiver', () => {
       ((await store.listByTxId(eventId))[0].transportRef as { requestId?: string }).requestId
     expect(await requestIdOf('live-1')).toBe('req-open')
     expect(await requestIdOf('replay-1')).toBeUndefined()
+  })
+
+  describe('who sent it', () => {
+    const msg = (eventId: string): UnwrappedMessage => ({ eventId, content: 'cashuAeyJt...', sender: 'sender-pubkey', kind: 14, createdAt: 0 })
+
+    it('a blocked sender is dropped: no transfer, no review, marked skipped', async () => {
+      senderRelation = { state: 'blocked' }
+      await receiver.handleMessage(msg('from-blocked'), { source: 'live' })
+
+      expect(await store.listByTxId('from-blocked')).toHaveLength(0)
+      expect(mockReviewQueue.enqueue).not.toHaveBeenCalled()
+      expect(mockProcessedStore.save).toHaveBeenCalledWith(
+        expect.objectContaining({ externalId: 'from-blocked', result: 'skipped' }),
+      )
+    })
+
+    it.each([
+      ['no relation', null],
+      ['a request I sent that is still open', { state: 'outgoing' as const }],
+      ['a request they sent that I have not answered', { state: 'incoming' as const }],
+    ])('a stranger (%s) with a trusted mint waits for my say', async (_label, relation) => {
+      senderRelation = relation
+      await receiver.handleMessage(msg('from-stranger'), { source: 'live' })
+
+      expect(await store.listByTxId('from-stranger')).toHaveLength(0)
+      expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({ externalId: 'from-stranger', senderPubkey: 'sender-pubkey' }),
+      )
+    })
+
+    it('a friend with a mint I have not trusted still waits for my say', async () => {
+      vi.mocked(mockTrustedMintProvider.hasTrustedMint).mockResolvedValue(false)
+      await receiver.handleMessage(msg('friend-new-mint'), { source: 'live' })
+
+      expect(await store.listByTxId('friend-new-mint')).toHaveLength(0)
+      expect(mockReviewQueue.enqueue).toHaveBeenCalled()
+    })
+
+    it('a stranger waits for my say even while I have a request open: the open request id proves nothing', async () => {
+      senderRelation = null
+      const withOpenRequest = new EcashTokenReceiver(
+        store, eventBus, mockProcessedStore, mockRecoveryStore,
+        mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
+        () => 'req-open',
+        async () => senderRelation,
+      )
+      await withOpenRequest.handleMessage(msg('unasked-token'), { source: 'live' })
+
+      expect(await store.listByTxId('unasked-token')).toHaveLength(0)
+      expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'unasked-token', requestId: 'req-open' }))
+    })
+
+    it('a failed lookup of the relation marks nothing, so a replay decides again', async () => {
+      const failing = new EcashTokenReceiver(
+        store, eventBus, mockProcessedStore, mockRecoveryStore,
+        mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
+        () => null,
+        async () => { throw new Error('db') },
+      )
+      await expect(failing.handleMessage(msg('lookup-fails'), { source: 'live' })).rejects.toThrow('db')
+
+      expect(mockProcessedStore.save).not.toHaveBeenCalled()
+      expect(mockReviewQueue.enqueue).not.toHaveBeenCalled()
+    })
   })
 
   it('does not create a duplicate for an already-processed eventId', async () => {
