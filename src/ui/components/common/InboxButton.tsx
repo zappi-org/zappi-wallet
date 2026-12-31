@@ -2,8 +2,8 @@ import { Inbox } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useInbox } from '@/ui/hooks/use-inbox'
 
-/** The inbox icon in a screen's header: always there, with a dot when something waits for an answer. */
-export function InboxButton({ onClick, className = '' }: { onClick: () => void; className?: string }) {
+/** The inbox icon in a screen's header (a chip with `label` text beside the icon when given): always there, with a dot when something waits for an answer. */
+export function InboxButton({ onClick, className = '', label }: { onClick: () => void; className?: string; label?: string }) {
   const { t } = useTranslation()
   const dot = useInbox(false).needsAttention
   return (
@@ -11,10 +11,11 @@ export function InboxButton({ onClick, className = '' }: { onClick: () => void; 
       type="button"
       onClick={onClick}
       aria-label={t(dot ? 'inbox.openDot' : 'inbox.openLabel')}
-      className={`relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors hover:bg-foreground/[0.04] active:bg-foreground/[0.06] ${className}`}
+      className={`relative flex items-center justify-center transition-colors ${label ? 'h-11 shrink-0 gap-1.5 rounded-full bg-foreground/[0.06] px-3 text-caption font-medium text-foreground active:bg-foreground/[0.1]' : 'h-10 w-10 rounded-lg hover:bg-foreground/[0.04] active:bg-foreground/[0.06]'} ${className}`}
     >
-      <Inbox className="h-[22px] w-[22px] text-foreground" strokeWidth={1.5} absoluteStrokeWidth />
-      {dot && <span aria-hidden className="absolute right-2 top-2 h-2 w-2 rounded-full bg-foreground" />}
+      <Inbox className={`${label ? 'h-[18px] w-[18px]' : 'h-[22px] w-[22px]'} text-foreground`} strokeWidth={1.5} absoluteStrokeWidth />
+      {label && <span className="whitespace-nowrap">{label}</span>}
+      {dot && <span aria-hidden className={`absolute h-2 w-2 rounded-full bg-foreground ${label ? 'left-[26px] top-2.5' : 'right-2 top-2'}`} />}
     </button>
   )
 }

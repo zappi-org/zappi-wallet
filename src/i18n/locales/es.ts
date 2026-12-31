@@ -1246,6 +1246,8 @@ export default {
     inProgress: 'En curso',
     history: 'Historial',
     openLabel: 'Abrir la bandeja',
+    openChip: 'Bandeja',
+    addChip: 'Añadir',
     openDot: 'Abrir la bandeja, hay algo que no has visto',
     tokenRow: 'Remitente desconocido · {{mint}}',
     held: 'Guardado',

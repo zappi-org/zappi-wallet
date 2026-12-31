@@ -22,4 +22,18 @@ describe('InboxButton', () => {
     await userEvent.click(screen.getByRole('button', { name: 'inbox.openDot' }))
     expect(onClick).toHaveBeenCalledTimes(1)
   })
+
+  it('shows the label beside the icon in chip form, and stays icon-only without it', () => {
+    needsAttention = false
+    const { rerender } = render(<InboxButton onClick={vi.fn()} />)
+    expect(screen.queryByText('Inbox chip')).toBeNull()
+    rerender(<InboxButton onClick={vi.fn()} label="Inbox chip" />)
+    expect(screen.getByText('Inbox chip')).toBeTruthy()
+  })
+
+  it('still announces the dot in chip form', () => {
+    needsAttention = true
+    render(<InboxButton onClick={vi.fn()} label="Inbox chip" />)
+    expect(screen.getByRole('button', { name: 'inbox.openDot' })).toBeTruthy()
+  })
 })

@@ -1242,6 +1242,8 @@ export default {
     inProgress: 'In progress',
     history: 'History',
     openLabel: 'Open inbox',
+    openChip: 'Inbox',
+    addChip: 'Add',
     openDot: 'Open inbox, there is something you have not seen',
     tokenRow: 'Unknown sender · {{mint}}',
     held: 'Kept',

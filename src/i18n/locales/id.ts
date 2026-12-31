@@ -1246,6 +1246,8 @@ export default {
     inProgress: 'Berlangsung',
     history: 'Riwayat',
     openLabel: 'Buka kotak masuk',
+    openChip: 'Kotak masuk',
+    addChip: 'Tambah',
     openDot: 'Buka kotak masuk, ada yang belum Anda lihat',
     tokenRow: 'Pengirim tak dikenal · {{mint}}',
     held: 'Disimpan',

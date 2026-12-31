@@ -1244,6 +1244,8 @@ export default {
     inProgress: '進行中',
     history: '履歴',
     openLabel: '受信ボックスを開く',
+    openChip: '受信箱',
+    addChip: '追加',
     openDot: '受信ボックスを開く（未確認のお知らせがあります）',
     tokenRow: '送り主不明 · {{mint}}',
     held: '保管中',
