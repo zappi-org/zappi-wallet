@@ -276,3 +276,46 @@ describe('DexieTransactionRepository fee migration', () => {
     })
   })
 })
+
+describe('protocol and method storage', () => {
+  beforeEach(async () => {
+    await resetDatabase()
+  })
+
+  const base = {
+    direction: 'send' as const,
+    amount: sat(10),
+    accountId: 'https://mint.example.com',
+    status: 'pending' as const,
+    createdAt: 1,
+  }
+
+  it('keeps bolt12 through a round trip (type alone would read back bolt11)', async () => {
+    const repo = new DexieTransactionRepository()
+    await repo.save({ ...base, id: 'b12', method: 'cashu:lightning', protocol: 'bolt12' })
+    const stored = await repo.getById('b12')
+    expect(stored?.protocol).toBe('bolt12')
+    expect(stored?.method).toBe('cashu:lightning')
+    expect((await repo.list({ protocol: 'bolt12' })).map((t) => t.id)).toEqual(['b12'])
+    expect((await repo.list({ protocol: 'bolt11' })).map((t) => t.id)).toEqual([])
+  })
+
+  it('keeps bolt12 after a protocol update', async () => {
+    const repo = new DexieTransactionRepository()
+    await repo.save({ ...base, id: 'u', method: 'cashu:lightning', protocol: 'bolt11' })
+    await repo.update('u', { protocol: 'bolt12' })
+    expect((await repo.getById('u'))?.protocol).toBe('bolt12')
+  })
+
+  it('does not store the short "ecash" method: it must still resolve to the adapter id', async () => {
+    const repo = new DexieTransactionRepository()
+    await repo.save({ ...base, id: 'e', method: 'ecash', protocol: 'cashu-token' })
+    expect((await repo.getById('e'))?.method).toBe('cashu:ecash')
+  })
+
+  it('falls back to the type-derived protocol when none was stored', async () => {
+    const repo = new DexieTransactionRepository()
+    await repo.save({ ...base, id: 'empty', method: 'cashu', protocol: '' })
+    expect((await repo.getById('empty'))?.protocol).toBe('bolt11')
+  })
+})
