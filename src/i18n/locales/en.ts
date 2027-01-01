@@ -1256,6 +1256,12 @@ export default {
       token: '{{who}} · {{amount}} arrived',
       tokens: '{{who}} · {{count}} tokens',
       senderUnknown: 'Unknown sender',
+      later: 'Later',
+      receive: 'Receive',
+      tokensMore: 'See the {{count}} received tokens',
+      done: '{{name}} sent {{amount}}',
+      moreInbox: 'See {{count}} more in the inbox',
+      remove: 'Delete',
     },
     request: {
       left: '{{time}} left',

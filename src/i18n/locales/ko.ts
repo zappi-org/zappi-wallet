@@ -1262,6 +1262,12 @@ export default {
       token: '{{who}} · {{amount}} 도착',
       tokens: '{{who}} · 토큰 {{count}}건',
       senderUnknown: '송금자 모름',
+      later: '나중에',
+      receive: '받기',
+      tokensMore: '받은 토큰 {{count}}건 보기',
+      done: '{{name}}님이 {{amount}} 보냈어요',
+      moreInbox: '수신함에서 {{count}}건 더 보기',
+      remove: '지우기',
     },
     request: {
       left: '{{time}} 남음',

@@ -41,11 +41,16 @@ import type { Transaction } from "@/core/domain/transaction";
 export interface HomeScreenProps {
   onSettings?: () => void;
   onProfile: () => void;
-  onOpenInbox?: () => void;
+  onOpenInbox?: (chip?: "token") => void;
   /** A received request's phrase on the chip was tapped: its sheet opens over home. */
   onOpenRequest?: (request: IncomingPaymentRequest) => void;
+  onPayRequest?: (request: IncomingPaymentRequest) => void;
   /** A waiting token's phrase on the chip was tapped: its sheet opens over home. */
   onOpenToken?: (review: PendingIncomingReview) => void;
+  /** The chip card's Receive on a token from a known mint. */
+  onReceiveToken?: (review: PendingIncomingReview) => Promise<void>;
+  /** The chip card's Delete on a request. */
+  onDeleteRequest?: (request: IncomingPaymentRequest) => Promise<void>;
   onNotifications?: () => void;
   /** Kept for the mint-detail deep link; home itself now expands the drawer. */
   onTransactions?: (mintUrl?: string) => void;
@@ -64,7 +69,10 @@ export function HomeScreen({
   onProfile,
   onOpenInbox,
   onOpenRequest,
+  onPayRequest,
   onOpenToken,
+  onReceiveToken,
+  onDeleteRequest,
   onAddMint,
   onMintDetails,
   onSend,
@@ -320,7 +328,10 @@ export function HomeScreen({
               swap={chipPayout ? { payout: chipPayout, onOpen: swapProps.onOpen, onAcknowledge: swapProps.onAcknowledge } : null}
               onOpenInbox={onOpenInbox}
               onOpenRequest={(request) => onOpenRequest?.(request)}
+              onPayRequest={(request) => onPayRequest?.(request)}
               onOpenToken={(review) => onOpenToken?.(review)}
+              onReceiveToken={(review) => onReceiveToken?.(review) ?? Promise.resolve()}
+              onDeleteRequest={(request) => onDeleteRequest?.(request) ?? Promise.resolve()}
             />
           ) : (
             chipPayout && <SwapOutStatusPill payout={chipPayout} {...swapProps} />

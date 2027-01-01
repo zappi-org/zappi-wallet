@@ -9,7 +9,7 @@ export function InboxButton({ onClick, className = '', label, compact = false, d
   label?: string
   /** The 36px zone at the end of the home chip, its tap target still 44px. */
   compact?: boolean
-  /** Decided by the caller (the home chip shows no dot while its phrase is out). */
+  /** Decided by the caller (the home chip shows no dot next to its number). */
   dot?: boolean
 }) {
   const { t } = useTranslation()

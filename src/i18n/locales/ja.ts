@@ -1258,6 +1258,12 @@ export default {
       token: '{{who}} · {{amount}}が届きました',
       tokens: '{{who}} · トークン{{count}}件',
       senderUnknown: '送り主不明',
+      later: 'あとで',
+      receive: '受け取る',
+      tokensMore: '受け取ったトークン{{count}}件を見る',
+      done: '{{name}}さんが{{amount}}を送りました',
+      moreInbox: '受信箱でさらに{{count}}件を見る',
+      remove: '削除',
     },
     request: {
       left: '残り{{time}}',

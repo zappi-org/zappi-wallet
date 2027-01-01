@@ -1260,6 +1260,12 @@ export default {
       token: '{{who}} · {{amount}} masuk',
       tokens: '{{who}} · {{count}} token',
       senderUnknown: 'Pengirim tidak dikenal',
+      later: 'Nanti',
+      receive: 'Terima',
+      tokensMore: 'Lihat {{count}} token yang diterima',
+      done: '{{name}} mengirim {{amount}}',
+      moreInbox: 'Lihat {{count}} lagi di kotak masuk',
+      remove: 'Hapus',
     },
     request: {
       left: 'Sisa {{time}}',

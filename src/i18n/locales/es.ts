@@ -1260,6 +1260,12 @@ export default {
       token: '{{who}} · {{amount}} recibidos',
       tokens: '{{who}} · {{count}} tokens',
       senderUnknown: 'Remitente desconocido',
+      later: 'Más tarde',
+      receive: 'Recibir',
+      tokensMore: 'Ver los {{count}} tokens recibidos',
+      done: '{{name}} envió {{amount}}',
+      moreInbox: 'Ver {{count}} más en la bandeja',
+      remove: 'Borrar',
     },
     request: {
       left: 'Quedan {{time}}',

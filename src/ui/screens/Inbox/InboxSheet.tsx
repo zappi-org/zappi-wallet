@@ -1,18 +1,14 @@
-import { useRef, useState } from 'react'
-import { useAppStore } from '@/store'
-import { useContacts } from '@/ui/hooks/use-contacts'
-import { useRelations } from '@/ui/hooks/use-relations'
+import { useState } from 'react'
+import { useAnswerFriendRequest } from '@/ui/hooks/use-answer-friend-request'
 import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
 import { ContactSheetHeader } from '@/ui/screens/Contacts/ContactSheetHeader'
-import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
 import { useInbox, type InboxItem } from '@/ui/hooks/use-inbox'
 import { usePersonName } from '@/ui/hooks/use-person-name'
 import { agoLabel, durationLabel } from '@/utils/relative-time'
 import { useFormatSats } from '@/utils/format'
-import { actionOutcome, shortNpub } from '@/utils/contact-relation'
 import { swapOutStageLabel } from '@/ui/utils/swap-out-labels'
 import { toNumber } from '@/core/domain/amount'
 import type { PendingIncomingReview } from '@/core/types'
@@ -42,21 +38,17 @@ export interface InboxSheetProps {
   onOpenSwap: () => void
   /** A friend's request to pay was tapped: it opens in the request sheet. */
   onOpenRequest: (request: IncomingPaymentRequest) => void
+  /** The category the list starts on (the home card's "see the tokens" link). */
+  initialChip?: Chip
 }
 
-export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenRequest }: InboxSheetProps) {
+export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenRequest, initialChip = 'all' }: InboxSheetProps) {
   const { t, i18n } = useTranslation()
-  const { relation, crypto } = useServiceRegistry()
   const formatSats = useFormatSats()
   const { active, history } = useInbox(isOpen)
-  const addToast = useAppStore((s) => s.addToast)
-  const { contacts, isReady: contactsLoaded, createContact, findByAddress } = useContacts()
-  const rels = useRelations(contacts)
+  const { answer, locked } = useAnswerFriendRequest()
   const { known, whoIs } = usePersonName()
-  const [chip, setChip] = useState<Chip>('all')
-  // Requests being answered: a second tap on the same row does nothing until the first settles.
-  const answering = useRef(new Set<string>())
-  const [answeringKeys, setAnsweringKeys] = useState<string[]>([])
+  const [chip, setChip] = useState<Chip>(initialChip)
   const mintUrls = [...active, ...history].flatMap((i) =>
     i.kind === 'token' ? [i.review.token.mintUrl] : i.kind === 'closed-token' ? [i.closed.mintUrl] : [],
   )
@@ -105,43 +97,7 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
     }
     if (item.kind === 'friend') {
       const pubkey = item.relation.pubkey
-      // Same as the address book: a sender who is not a contact yet becomes one when accepted.
-      const answer = async (action: 'accept' | 'decline') => {
-        if (answering.current.has(pubkey)) return
-        answering.current.add(pubkey)
-        setAnsweringKeys([...answering.current])
-        // Read before acting: once answered the request no longer counts as incoming.
-        const isNew = rels.orphanIncoming.some((r) => r.pubkey === pubkey)
-        try {
-          let outcome: ReturnType<typeof actionOutcome>
-          try {
-            outcome = actionOutcome(await relation.act(pubkey, action))
-          } catch {
-            outcome = 'failed'
-          }
-          if (outcome === 'failed') {
-            addToast({ type: 'error', message: t('contacts.relation.failed'), duration: 3000 })
-            return
-          }
-          // The change is kept; the person is told it did not reach the other side.
-          if (outcome === 'kept') addToast({ type: 'error', message: t('contacts.relation.notDelivered'), duration: 4000 })
-          if (action !== 'accept' || !isNew) return
-          const npub = crypto.encodeNpub(pubkey)
-          const name = shortNpub(npub)
-          try {
-            // A second run (another screen, a retry) must not add the same person twice.
-            if (!(await findByAddress(npub))) await createContact({ name, addresses: [npub] })
-            addToast({ type: 'success', message: t('contacts.relation.addedContact', { name }), duration: 3000 })
-          } catch {
-            addToast({ type: 'error', message: t('inbox.acceptedNotSaved'), duration: 4000 })
-          }
-        } finally {
-          answering.current.delete(pubkey)
-          setAnsweringKeys([...answering.current])
-        }
-      }
-      // Until the address book and the relations have loaded "is this person a contact?" has no answer yet.
-      const locked = !contactsLoaded || !rels.relationOf(pubkey) || answeringKeys.includes(pubkey)
+      const isLocked = locked(pubkey)
       return (
         <div key={item.id} className="flex items-center justify-between gap-3 py-3">
           <span className="min-w-0">
@@ -149,8 +105,8 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
             <span className="block truncate text-caption text-foreground-muted">{whoIs(pubkey)}</span>
           </span>
           <span className="flex shrink-0 gap-2">
-            <Button size="sm" variant="secondary" className="h-11" disabled={locked} onClick={() => void answer('decline')}>{t('inbox.decline')}</Button>
-            <Button size="sm" variant="primary" className="h-11" disabled={locked} onClick={() => void answer('accept')}>{t('inbox.accept')}</Button>
+            <Button size="sm" variant="secondary" className="h-11" disabled={isLocked} onClick={() => void answer(pubkey, 'decline')}>{t('inbox.decline')}</Button>
+            <Button size="sm" variant="primary" className="h-11" disabled={isLocked} onClick={() => void answer(pubkey, 'accept')}>{t('inbox.accept')}</Button>
           </span>
         </div>
       )
