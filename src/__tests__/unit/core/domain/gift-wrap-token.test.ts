@@ -33,5 +33,9 @@ describe('parseGiftWrapTokenContent: which request id the sender wrote', () => {
   ])('an id that is %s is not taken as the sender request id', (_label, value) => {
     const candidate = parseGiftWrapTokenContent(JSON.stringify({ type: 'cashu_token', token: RAW, request_id: value }), 'evt-5')
     expect((candidate as { senderRequestId?: string }).senderRequestId).toBeUndefined()
+    // Nothing else reads it as an id either: a stored review later looks the request up by it.
+    expect((candidate as { requestId?: string }).requestId).toBeUndefined()
+    expect(typeof (candidate as { txId: string }).txId).toBe('string')
+    expect((candidate as { txId: string }).txId).toBe('nut18-evt-5')
   })
 })

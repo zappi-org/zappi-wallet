@@ -95,8 +95,8 @@ export function parseGiftWrapTokenContent(
     return {
       kind: 'encoded-token',
       token: msg.token,
-      txId: msg.request_id || `nut18-${eventId.slice(0, 12)}`,
-      requestId: msg.request_id,
+      txId: writtenRequestId(msg.request_id) ?? `nut18-${eventId.slice(0, 12)}`,
+      requestId: writtenRequestId(msg.request_id),
       senderRequestId: writtenRequestId(msg.request_id),
       memo: msg.memo,
     }
@@ -111,8 +111,8 @@ export function parseGiftWrapTokenContent(
       mint,
       unit: msg.unit,
       proofs: msg.proofs,
-      txId: msg.txId || msg.id || `v4json-${eventId.slice(0, 12)}`,
-      requestId: msg.id,
+      txId: writtenRequestId(msg.txId) ?? writtenRequestId(msg.id) ?? `v4json-${eventId.slice(0, 12)}`,
+      requestId: writtenRequestId(msg.id),
       senderRequestId: writtenRequestId(msg.id),
       memo: msg.memo,
       metadata: msg.metadata,
