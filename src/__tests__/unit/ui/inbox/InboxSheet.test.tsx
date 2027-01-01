@@ -64,19 +64,95 @@ describe('InboxSheet', () => {
     inbox = { active: [token('a'), friend, swap], history: [closed], needsAttention: true }
   })
 
-  it('shows what is in progress and the history under their own headings', () => {
+  it('the All tab names each group in a fixed order, then the history, without counts', () => {
+    inbox = { active: [swap, friend, token('a'), { kind: 'request', id: 'q:1', at: 1, request: req(), leftMs: 5 }], history: [closed], needsAttention: true }
     setup()
-    expect(screen.getByText('inbox.inProgress')).toBeTruthy()
-    expect(screen.getByText('inbox.history')).toBeTruthy()
-    expect(screen.getByText('inbox.friendRow')).toBeTruthy()
+    const heads = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)
+    expect(heads).toEqual(['inbox.group.requests', 'inbox.group.tokens', 'inbox.group.friends', 'inbox.group.swaps', 'inbox.history'])
     expect(screen.getByText('inbox.received')).toBeTruthy()
+  })
+
+  it('the other tabs have no group headings, only the history one', async () => {
+    inbox = { active: [token('a')], history: [closed], needsAttention: true }
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.chipTokens' }))
+    expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['inbox.history'])
+  })
+
+  it('requests are ordered by what ends soonest, tokens newest first', () => {
+    const r = (id: string, expiresAt: number): InboxItem => ({ kind: 'request', id: `q:${id}`, at: 1, request: req({ id, expiresAt, description: id }), leftMs: 5 })
+    const t = (id: string, at: number, value: bigint): InboxItem => ({ ...token(id), at, review: { ...review(id), senderPubkey: id, token: { ...review(id).token, amount: { value, unit: 'sat' } } } }) as InboxItem
+    inbox = { active: [r('late', 9), r('soon', 3), t('old', 1, 11n), t('new', 5, 22n)], history: [], needsAttention: true }
+    setup()
+    const text = document.body.textContent ?? ''
+    expect(text.indexOf('soon')).toBeLessThan(text.indexOf('late'))
+    expect(text.indexOf('₿ 22')).toBeLessThan(text.indexOf('₿ 11'))
+  })
+
+  it('a kept token is never folded into a bundle', () => {
+    inbox = { active: [token('a'), token('b'), token('k', true)], history: [], needsAttention: true }
+    setup()
+    expect(screen.getByText('inbox.bundle:2,1')).toBeTruthy()
+    expect(screen.getByText('inbox.held')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /, inbox.chipTokens, / })).toHaveLength(2)
+  })
+
+  it('every row wears a chevron only when a tap opens something', () => {
+    inbox = {
+      active: [{ kind: 'request', id: 'q:1', at: 1, request: req(), leftMs: 5 }, token('a'), friend, swap],
+      history: [closed, { kind: 'closed-request', id: 'x:1', at: 0, request: req({ status: 'paid' }) }],
+      needsAttention: true,
+    }
+    const { container } = render(<InboxSheet isOpen onClose={vi.fn()} onOpenToken={vi.fn()} onOpenSwap={vi.fn()} onOpenRequest={vi.fn()} />)
+    expect(container.querySelectorAll('.lucide-chevron-right')).toHaveLength(3)
+    for (const b of screen.getAllByRole('button')) {
+      if (b.getAttribute('aria-label')?.includes('inbox.chip')) expect(b.querySelector('.lucide-chevron-right')).toBeTruthy()
+    }
+  })
+
+  it('there is no send or receive button inside a request or token row', () => {
+    inbox = { active: [{ kind: 'request', id: 'q:1', at: 1, request: req(), leftMs: 5 }, token('a')], history: [], needsAttention: true }
+    setup()
+    expect(screen.queryByRole('button', { name: /inbox.request.pay|inbox.chip.receive/ })).toBeNull()
+  })
+
+  it('a row reads as name, kind and amount', () => {
+    inbox = { active: [{ kind: 'request', id: 'q:1', at: 1, request: req(), leftMs: 5 }], history: [], needsAttention: true }
+    contactList = [{ name: 'Bobby', addresses: [{ value: 'npub1bobabcdefghijklmnopqrstuvwxyz' }] }]
+    setup()
+    expect(screen.getByRole('button', { name: 'Bobby, inbox.chipRequests, ₿ 2000' })).toBeTruthy()
+    contactList = []
+  })
+
+  it('a token row names the sender (or says unknown) with memo and mint, and a kept one says so under the amount', () => {
+    const kept = { ...token('k', true), review: { ...review('k', true), senderPubkey: 'alice' } } as InboxItem
+    contactList = [{ name: 'Alice', addresses: [{ value: 'npub1aliceabcdefghijklmnopqrstuvwxyz' }] }]
+    const memo = { ...token('m'), review: { ...review('m'), token: { ...review('m').token, memo: '점심' } } } as InboxItem
+    inbox = { active: [memo, kept], history: [], needsAttention: true }
+    setup()
+    expect(screen.getByText('inbox.chip.senderUnknown')).toBeTruthy()
+    expect(screen.getByText('점심 · https://mint.one')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Alice/ })).toBeTruthy()
+    expect(screen.getByText('inbox.held')).toBeTruthy()
+    contactList = []
+  })
+
+  it('several waiting tokens from one sender are one bundle row with the summed amount and the mint count', async () => {
+    const t = (id: string, mint: string) => ({ ...token(id), review: { ...review(id), token: { ...review(id).token, mintUrl: mint } } }) as InboxItem
+    inbox = { active: [t('a', 'https://m1'), t('b', 'https://m2'), t('c', 'https://m1')], history: [], needsAttention: true }
+    const p = setup()
+    expect(screen.getByText('inbox.bundle:3,2')).toBeTruthy()
+    expect(screen.getByText('₿ 15')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /, inbox.chipTokens, / })).toHaveLength(1)
+    await userEvent.click(screen.getByText('₿ 15'))
+    expect(p.onOpenToken).toHaveBeenCalledTimes(1)
   })
 
   it('a chip narrows the list to one kind', async () => {
     setup()
     await userEvent.click(screen.getByRole('button', { name: 'inbox.chipSwaps' }))
-    expect(screen.getByText('inbox.swapRow:stage-paying')).toBeTruthy()
-    expect(screen.queryByText('inbox.friendRow')).toBeNull()
+    expect(screen.getByText('stage-paying')).toBeTruthy()
+    expect(screen.queryByText(/inbox.friendRow/)).toBeNull()
     expect(screen.queryByText('inbox.received')).toBeNull()
   })
 
@@ -84,7 +160,7 @@ describe('InboxSheet', () => {
     setup()
     await userEvent.click(screen.getByRole('button', { name: 'inbox.chipTokens' }))
     expect(screen.getByText('inbox.received')).toBeTruthy()
-    expect(screen.queryByText('inbox.friendRow')).toBeNull()
+    expect(screen.queryByText(/inbox.friendRow/)).toBeNull()
   })
 
   it('tapping a waiting token hands it to the token sheet', async () => {
@@ -235,12 +311,12 @@ describe('InboxSheet', () => {
     expect(p.onOpenRequest).toHaveBeenCalledWith(request)
   })
 
-  it('names the friend from the address book, with the first letter as the avatar', () => {
+  it('names the friend from the address book, and a direction icon instead of an initial', () => {
     contactList = [{ name: 'Bobby', addresses: [{ value: 'npub1bobabcdefghijklmnopqrstuvwxyz' }] }]
     inbox = { active: [{ kind: 'request', id: 'q:bob:r1', at: 2, request: req(), leftMs: 5 }], history: [], needsAttention: true }
     setup()
     expect(screen.getByText('Bobby')).toBeTruthy()
-    expect(screen.getByText('B')).toBeTruthy()
+    expect(screen.queryByText('B')).toBeNull()
   })
 
   it('the requests chip narrows the list to requests, waiting and ended', async () => {
@@ -255,7 +331,7 @@ describe('InboxSheet', () => {
     }
     setup()
     await userEvent.click(screen.getByRole('button', { name: 'inbox.chipRequests' }))
-    expect(screen.queryByText('inbox.friendRow')).toBeNull()
+    expect(screen.queryByText(/inbox.friendRow/)).toBeNull()
     expect(screen.getByText('inbox.request.paid')).toBeTruthy()
     expect(screen.getByText('inbox.request.declined')).toBeTruthy()
     expect(screen.getByText('inbox.request.expired')).toBeTruthy()

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, Hourglass, UserPlus, type LucideIcon } from 'lucide-react'
 import { useAnswerFriendRequest } from '@/ui/hooks/use-answer-friend-request'
 import { useTranslation } from 'react-i18next'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
@@ -58,107 +59,151 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
   const activeRows = rows(active)
   const historyRows = rows(history)
 
-  const row = (item: InboxItem) => {
+  // A name the address book gave; a contact saved from a bare key says nothing, so it counts as unknown.
+  const senderName = (pubkey?: string) => {
+    const saved = pubkey ? known(pubkey) : undefined
+    return saved && !saved.startsWith('npub1') ? saved : t('inbox.chip.senderUnknown')
+  }
+
+  // One frame for every row (design 31): icon, name over detail, amount over note, and a chevron where a tap opens something.
+  const frame = (
+    key: string,
+    { Icon, tone, name, kind, detail, amount, note, trailing, onOpen }: {
+      Icon: LucideIcon
+      tone: string
+      name: string
+      kind?: string
+      detail: string
+      amount?: string
+      note?: string
+      trailing?: ReactNode
+      onOpen?: () => void
+    },
+  ) => {
+    const body = (
+      <>
+        <span aria-hidden className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone}`}>
+          <Icon className="h-5 w-5" strokeWidth={1.5} absoluteStrokeWidth />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-body font-medium text-foreground">{name}</span>
+          <span className="block truncate text-caption text-foreground-muted">{detail}</span>
+        </span>
+        {trailing ?? (
+          <span className="shrink-0 text-right">
+            <span className="block text-body font-medium text-foreground">{amount}</span>
+            {note && <span className="block text-caption text-foreground-muted">{note}</span>}
+          </span>
+        )}
+        {onOpen && <ChevronRight aria-hidden className="h-[18px] w-[18px] shrink-0 text-foreground-muted" strokeWidth={1.5} absoluteStrokeWidth />}
+      </>
+    )
+    return onOpen ? (
+      <button key={key} type="button" onClick={onOpen} aria-label={[name, kind, amount].filter(Boolean).join(', ')} className="flex min-h-11 w-full items-center gap-3 py-3 text-left">{body}</button>
+    ) : (
+      <div key={key} className="flex min-h-11 items-center gap-3 py-3">{body}</div>
+    )
+  }
+  const TONE = {
+    request: 'bg-foreground/[0.06] text-foreground',
+    token: 'bg-accent-success/10 text-accent-success',
+    friend: 'bg-brand-50 text-brand-700',
+    swap: 'bg-foreground/[0.06] text-foreground',
+  }
+
+  // Waiting tokens from one sender are one row ("3 in a bundle"); a kept token stays a row of its own.
+  const tokenRows = (items: InboxItem[]) => {
+    const waiting = items.flatMap((i) => (i.kind === 'token' && !i.review.held ? [i] : []))
+    const groups = new Map<string, typeof waiting>()
+    for (const i of waiting) groups.set(i.review.senderPubkey ?? '', [...(groups.get(i.review.senderPubkey ?? '') ?? []), i])
+    const bundled = new Set(waiting.filter((i) => (groups.get(i.review.senderPubkey ?? '')?.length ?? 0) > 1).map((i) => i.id))
+    const seen = new Set<string>()
+    return items.flatMap((i): ReactNode[] => {
+      if (i.kind !== 'token' || !bundled.has(i.id)) return [row(i)]
+      const sender = i.review.senderPubkey ?? ''
+      if (seen.has(sender)) return []
+      seen.add(sender)
+      const group = groups.get(sender) ?? []
+      const mints = new Set(group.map((g) => g.review.token.mintUrl)).size
+      const total = group.reduce((sum, g) => sum + toNumber(g.review.token.amount), 0)
+      return [frame(`bundle:${sender}`, {
+        Icon: ArrowDownLeft, tone: TONE.token, name: senderName(sender || undefined), kind: t('inbox.chipTokens'),
+        detail: t('inbox.bundle', { count: group.length, mints }), amount: formatSats(total), onOpen: () => onOpenToken(i.review),
+      })]
+    })
+  }
+
+  const row = (item: InboxItem): ReactNode => {
     if (item.kind === 'token') {
       const { review } = item
-      return (
-        <button key={item.id} type="button" onClick={() => onOpenToken(review)} className="flex w-full items-center justify-between gap-3 py-3 text-left">
-          <span className="min-w-0">
-            <span className="block truncate text-body font-medium text-foreground">{formatSats(toNumber(review.token.amount))}</span>
-            <span className="block truncate text-caption text-foreground-muted">{t('inbox.tokenRow', { mint: getDisplayName(review.token.mintUrl) })}</span>
-          </span>
-          {review.held && <span className="shrink-0 text-caption text-foreground-muted">{t('inbox.held')}</span>}
-        </button>
-      )
+      return frame(item.id, {
+        Icon: ArrowDownLeft, tone: TONE.token, name: senderName(review.senderPubkey), kind: t('inbox.chipTokens'),
+        detail: [review.token.memo, getDisplayName(review.token.mintUrl)].filter(Boolean).join(' · '),
+        amount: formatSats(toNumber(review.token.amount)), note: review.held ? t('inbox.held') : undefined, onOpen: () => onOpenToken(review),
+      })
     }
     if (item.kind === 'closed-token') {
       const { closed } = item
-      return (
-        <div key={item.id} className="flex items-center justify-between gap-3 py-3">
-          <span className="min-w-0">
-            <span className="block truncate text-body font-medium text-foreground">{formatSats(toNumber(closed.amount))}</span>
-            <span className="block truncate text-caption text-foreground-muted">{t('inbox.tokenRow', { mint: getDisplayName(closed.mintUrl) })}</span>
-          </span>
-          <span className="shrink-0 text-caption text-foreground-muted">{t(closed.outcome === 'received' ? 'inbox.received' : 'inbox.deleted')}</span>
-        </div>
-      )
+      return frame(item.id, {
+        Icon: ArrowDownLeft, tone: TONE.token, name: senderName(closed.senderPubkey),
+        detail: [closed.memo, getDisplayName(closed.mintUrl)].filter(Boolean).join(' · '),
+        amount: formatSats(toNumber(closed.amount)), note: t(closed.outcome === 'received' ? 'inbox.received' : 'inbox.deleted'),
+      })
     }
     if (item.kind === 'closed-friend') {
       const { answered } = item.relation
-      return (
-        <div key={item.id} className="flex items-center justify-between gap-3 py-3">
-          <span className="min-w-0">
-            <span className="block truncate text-body font-medium text-foreground">{t('inbox.friendRow')}</span>
-            <span className="block truncate text-caption text-foreground-muted">{whoIs(item.relation.pubkey)}</span>
-          </span>
-          <span className="shrink-0 text-caption text-foreground-muted">{t(answered?.outcome === 'accepted' ? 'inbox.accepted' : 'inbox.declined')}</span>
-        </div>
-      )
+      return frame(item.id, {
+        Icon: UserPlus, tone: TONE.friend, name: whoIs(item.relation.pubkey), detail: t('inbox.friendRow'),
+        trailing: <span className="shrink-0 text-caption text-foreground-muted">{t(answered?.outcome === 'accepted' ? 'inbox.accepted' : 'inbox.declined')}</span>,
+      })
     }
     if (item.kind === 'friend') {
       const pubkey = item.relation.pubkey
       const isLocked = locked(pubkey)
-      return (
-        <div key={item.id} className="flex items-center justify-between gap-3 py-3">
-          <span className="min-w-0">
-            <span className="block truncate text-body font-medium text-foreground">{t('inbox.friendRow')}</span>
-            <span className="block truncate text-caption text-foreground-muted">{whoIs(pubkey)}</span>
-          </span>
+      return frame(item.id, {
+        Icon: UserPlus, tone: TONE.friend, name: whoIs(pubkey), detail: `${t('inbox.friendRow')} · ${agoLabel(Date.now() - item.at, i18n.language)}`,
+        trailing: (
           <span className="flex shrink-0 gap-2">
             <Button size="sm" variant="secondary" className="h-11" disabled={isLocked} onClick={() => void answer(pubkey, 'decline')}>{t('inbox.decline')}</Button>
             <Button size="sm" variant="primary" className="h-11" disabled={isLocked} onClick={() => void answer(pubkey, 'accept')}>{t('inbox.accept')}</Button>
           </span>
-        </div>
-      )
+        ),
+      })
     }
     if (item.kind === 'request' || item.kind === 'closed-request') {
       const { request } = item
-      const name = known(request.from)
-      const sub = [request.description, agoLabel(Date.now() - request.sentAt, i18n.language)].filter(Boolean).join(' · ')
-      const body = (
-        <>
-          <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-body font-semibold text-foreground">
-            {(name ?? '?').trim().charAt(0).toUpperCase()}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-body font-medium text-foreground">{whoIs(request.from)}</span>
-            <span className="block truncate text-caption text-foreground-muted">{sub}</span>
-          </span>
-          <span className="shrink-0 text-right">
-            <span className="block text-body font-medium text-foreground">{formatSats(request.amount)}</span>
-            <span className="block text-caption text-foreground-muted">
-              {item.kind === 'request'
-                ? t('inbox.request.left', { time: durationLabel(item.leftMs, i18n.language) })
-                : t(`inbox.request.${request.status === 'paid' ? 'paid' : request.status === 'declined' ? 'declined' : 'expired'}`)}
-            </span>
-          </span>
-        </>
-      )
-      return item.kind === 'request' ? (
-        <button key={item.id} type="button" onClick={() => onOpenRequest(request)} className="flex min-h-11 w-full items-center gap-3 py-3 text-left">{body}</button>
-      ) : (
-        <div key={item.id} className="flex items-center gap-3 py-3">{body}</div>
-      )
+      return frame(item.id, {
+        Icon: ArrowUpRight, tone: TONE.request, name: whoIs(request.from), kind: t('inbox.chipRequests'),
+        detail: [request.description, agoLabel(Date.now() - request.sentAt, i18n.language)].filter(Boolean).join(' · '),
+        amount: formatSats(request.amount),
+        note: item.kind === 'request'
+          ? t('inbox.request.left', { time: durationLabel(item.leftMs, i18n.language) })
+          : t(`inbox.request.${request.status === 'paid' ? 'paid' : request.status === 'declined' ? 'declined' : 'expired'}`),
+        onOpen: item.kind === 'request' ? () => onOpenRequest(request) : undefined,
+      })
     }
     const { swap } = item
-    return (
-      <button key={item.id} type="button" onClick={onOpenSwap} className="flex w-full items-center justify-between gap-3 py-3 text-left">
-        <span className="min-w-0">
-          <span className="block truncate text-body font-medium text-foreground">{formatSats(swap.sendAmount)}</span>
-          <span className="block truncate text-caption text-foreground-muted">{t('inbox.swapRow', { status: swapOutStageLabel(swap.stage, t) })}</span>
-        </span>
-      </button>
-    )
+    return frame(item.id, {
+      Icon: Hourglass, tone: TONE.swap, name: t('inbox.chipSwaps'), detail: swapOutStageLabel(swap.stage, t), amount: formatSats(swap.sendAmount), onOpen: onOpenSwap,
+    })
   }
 
-  const section = (label: string, items: InboxItem[]) =>
+  const section = (label: string | null, items: ReactNode[]) =>
     items.length > 0 && (
       <section>
-        <h4 className="pb-1 pt-3 text-caption font-medium text-foreground-muted">{label}</h4>
-        {items.map(row)}
+        {label && <h4 className="pb-1 pt-3 text-caption font-medium text-foreground-muted">{label}</h4>}
+        {items}
       </section>
     )
-
+  // Requests that end soonest first, tokens newest first; the "All" tab names each group, the others are one kind already.
+  const kindOf = (kind: InboxItem['kind']) => active.filter((i) => i.kind === kind)
+  const groupRows = (chipId: 'request' | 'token' | 'friend' | 'swap') => {
+    if (chip !== 'all' && chip !== chipId) return []
+    if (chipId === 'request') return kindOf('request').sort((a, b) => (a.kind === 'request' && b.kind === 'request' ? a.request.expiresAt - b.request.expiresAt : 0)).map(row)
+    if (chipId === 'token') return tokenRows(kindOf('token').sort((a, b) => b.at - a.at))
+    return kindOf(chipId).map(row)
+  }
+  const headed = (chipId: 'request' | 'token' | 'friend' | 'swap', label: string) => section(chip === 'all' ? label : null, groupRows(chipId))
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose} portal ariaLabelledBy="inbox-title" scrollable={false} sheetClassName="flex h-[calc(100dvh-3rem)] flex-col bg-background-elevated rounded-t-sheet overflow-hidden">
       {/* A fixed, full-height sheet: switching the chip never changes its height. */}
@@ -185,8 +230,11 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
             <p className="py-10 text-center text-body text-foreground-muted">{t('inbox.empty')}</p>
           ) : (
             <>
-              {section(t('inbox.inProgress'), activeRows)}
-              {section(t('inbox.history'), historyRows)}
+              {headed('request', t('inbox.group.requests'))}
+              {headed('token', t('inbox.group.tokens'))}
+              {headed('friend', t('inbox.group.friends'))}
+              {headed('swap', t('inbox.group.swaps'))}
+              {section(t('inbox.history'), historyRows.map(row))}
             </>
           )}
         </div>
