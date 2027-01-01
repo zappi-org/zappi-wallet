@@ -103,21 +103,25 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
     return friend ? this.markPaid(`${friend}:${requestId}`) : Promise.resolve(false)
   }
 
-  decline(id: string): Promise<boolean> {
-    return this.settle(id, 'declined')
+  async decline(id: string): Promise<boolean> {
+    // Clearing one that had already run out leaves it as "expired", which is what it was.
+    const held = await this.repo.get(id)
+    return this.settle(id, held && held.expiresAt <= this.now() ? 'expired' : 'declined')
   }
 
   async reopen(id: string): Promise<boolean> {
     const held = await this.repo.get(id)
     // A request whose time ran out while it was gone stays gone: it would only come back to lapse.
     if (!held || held.status !== 'declined' || held.expiresAt <= this.now()) return false
-    const done = await this.repo.reopen(id)
-    if (done) this.eventBus?.emit({ type: 'payment-request:changed', payload: { id } })
-    return done
+    return this.changed(id, await this.repo.reopen(id))
   }
 
   private async settle(id: string, status: 'paid' | 'declined' | 'expired'): Promise<boolean> {
-    const done = await this.repo.settle(id, status)
+    return this.changed(id, await this.repo.settle(id, status))
+  }
+
+  /** Announces the change once it took; passes `done` through. */
+  private changed(id: string, done: boolean): boolean {
     if (done) this.eventBus?.emit({ type: 'payment-request:changed', payload: { id } })
     return done
   }

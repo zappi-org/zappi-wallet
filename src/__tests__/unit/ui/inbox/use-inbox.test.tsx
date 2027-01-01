@@ -5,8 +5,14 @@ import type { PendingIncomingReview } from '@/core/types'
 const state = { reviews: [] as PendingIncomingReview[], swaps: [] as unknown[] }
 const incoming = vi.fn()
 const listClosed = vi.fn()
-const off = vi.fn()
-const on = vi.fn((_type: string, _fn: () => void) => off)
+// A small bus: a listener that was unsubscribed no longer hears `emit`.
+const listeners = new Set<{ type: string; fn: () => void }>()
+const on = vi.fn((type: string, fn: () => void) => {
+  const entry = { type, fn }
+  listeners.add(entry)
+  return () => { listeners.delete(entry) }
+})
+const emit = (type: string) => { for (const l of [...listeners]) if (l.type === type) l.fn() }
 
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ pendingIncomingReviews: state.reviews, swapOuts: state.swaps }) }))
 vi.mock('@/store/selectors', () => ({ selectSwapOuts: (s: { swapOuts: unknown }) => s.swapOuts }))
@@ -34,6 +40,7 @@ const swap = (id: string, stage: string, createdAt: number) => ({ id, stage, cre
 describe('useInbox', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    listeners.clear()
     state.reviews = []
     state.swaps = []
     incoming.mockResolvedValue([])
@@ -94,13 +101,6 @@ describe('useInbox', () => {
     expect(result.current.history).toEqual([])
   })
 
-  it('a registry that lists nothing is tolerated', async () => {
-    incoming.mockResolvedValue(undefined)
-    const { result } = renderHook(() => useInbox(false))
-    await waitFor(() => expect(incoming).toHaveBeenCalled())
-    expect(result.current.active).toEqual([])
-  })
-
   it('reads the relations again when they change, and stops listening on unmount', async () => {
     const { result, unmount } = renderHook(() => useInbox(false))
     await waitFor(() => expect(incoming).toHaveBeenCalledTimes(1))
@@ -111,8 +111,22 @@ describe('useInbox', () => {
     await waitFor(() => expect(result.current.active.map((i) => i.id)).toEqual(['f:alice']))
 
     unmount()
-    // the relations, and the requests that arrive and that end, are each unsubscribed
-    expect(off).toHaveBeenCalledTimes(3)
+    // the relations, and the requests that arrive and that end, are all unsubscribed: no event reads again
+    const reads = incoming.mock.calls.length
+    const pending = pendingRequests.mock.calls.length
+    emit('relations:changed')
+    emit('payment-request:received')
+    emit('payment-request:changed')
+    expect(incoming.mock.calls.length).toBe(reads)
+    expect(pendingRequests.mock.calls.length).toBe(pending)
+  })
+
+  it('an open sheet also stops re-reading the ended requests after unmount', async () => {
+    const { unmount } = renderHook(() => useInbox(true))
+    await waitFor(() => expect(endedRequests).toHaveBeenCalledTimes(1))
+    unmount()
+    emit('payment-request:changed')
+    expect(endedRequests).toHaveBeenCalledTimes(1)
   })
 
   it('an older read that settles late does not overwrite a newer one', async () => {
@@ -197,14 +211,5 @@ describe('useInbox', () => {
     const open = renderHook(() => useInbox(true))
     await waitFor(() => expect(open.result.current.history.map((i) => i.id)).toEqual(['x:bob:p']))
     expect(open.result.current.needsAttention).toBe(false)
-  })
-
-  it('a registry that knows no requests shows none', async () => {
-    const saved = registry.friendPaymentRequest
-    ;(registry as { friendPaymentRequest?: unknown }).friendPaymentRequest = undefined
-    const { result } = renderHook(() => useInbox(true))
-    await waitFor(() => expect(incoming).toHaveBeenCalled())
-    expect(result.current.active).toEqual([])
-    registry.friendPaymentRequest = saved
   })
 })

@@ -13,6 +13,8 @@ export interface IncomingTokenSheetProps {
   amount: string
   fiat?: string
   senderNpub: string
+  /** The sender is in the address book under this name: they are not a stranger, and there is nobody to block. */
+  senderName?: string
   mintName: string
   /** The mint is one the user already uses; a new one is asked about before receiving. */
   mintKnown: boolean
@@ -35,7 +37,7 @@ export interface IncomingTokenSheetProps {
  */
 export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
   const { t } = useTranslation()
-  const { isOpen, amount, fiat, senderNpub, mintName, mintKnown, memo, otherWaiting, canBlock = true, onClose } = props
+  const { isOpen, amount, fiat, senderNpub, senderName, mintName, mintKnown, memo, otherWaiting, canBlock = true, onClose } = props
   const [step, setStep] = useState<Step>('detail')
   const [busy, setBusy] = useState(false)
   const [deleteWaiting, setDeleteWaiting] = useState(false)
@@ -61,6 +63,7 @@ export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
     step === 'mint' ? t('incomingToken.mintTitle')
     : step === 'delete' ? t('incomingToken.deleteTitle')
     : step === 'block' ? t('incomingToken.blockTitle')
+    : senderName ? t('incomingToken.titleFrom', { name: senderName })
     : t('incomingToken.title')
 
   return (
@@ -80,8 +83,8 @@ export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-body font-semibold text-foreground-muted">?</div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-body font-semibold text-foreground truncate">{shortNpub(senderNpub)}</p>
-                  <p className="text-caption text-foreground-muted">{t('incomingToken.unknown')}</p>
+                  <p className="text-body font-semibold text-foreground truncate">{senderName ?? shortNpub(senderNpub)}</p>
+                  <p className="text-caption text-foreground-muted">{senderName ? shortNpub(senderNpub) : t('incomingToken.unknown')}</p>
                 </div>
               </div>
               <div>
@@ -99,7 +102,7 @@ export function IncomingTokenSheet(props: IncomingTokenSheetProps) {
               <div className="flex gap-2">
                 <Button variant="secondary" size="md" className="h-11 flex-1" disabled={busy} onClick={() => void run(props.onHold)}>{t('incomingToken.hold')}</Button>
                 <Button variant="secondary" size="md" className="h-11 flex-1" disabled={busy} onClick={() => setStep('delete')}>{t('incomingToken.delete')}</Button>
-                {canBlock && <Button variant="secondary" size="md" className="h-11 flex-1" disabled={busy} onClick={() => setStep('block')}>{t('incomingToken.block')}</Button>}
+                {canBlock && !senderName && <Button variant="secondary" size="md" className="h-11 flex-1" disabled={busy} onClick={() => setStep('block')}>{t('incomingToken.block')}</Button>}
               </div>
             </>
           )}

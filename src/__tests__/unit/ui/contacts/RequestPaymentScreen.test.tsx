@@ -53,6 +53,25 @@ describe('RequestPaymentScreen', () => {
     request.mockResolvedValue({ ok: true, value: { requestId: 'r' } })
   })
 
+  it('is a dialog that owns the keyboard: Escape goes back, the screen behind is inert, focus comes in', async () => {
+    const behind = document.body.appendChild(document.createElement('div'))
+    const props = setup()
+    expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('contacts.request.title:Bob')
+    expect(behind.hasAttribute('inert')).toBe(true)
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+    await userEvent.keyboard('{Escape}')
+    expect(props.onClose).toHaveBeenCalledTimes(1)
+    behind.remove()
+  })
+
+  it('with no mint to receive on it says so instead of doing nothing', async () => {
+    setup([])
+    await amount('5000')
+    await submit()
+    expect(screen.getByRole('alert').textContent).toBe('contacts.request.noMint')
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('needs an amount before it can send', async () => {
     setup()
     expect((screen.getByRole('button', { name: 'contacts.request.submit' }) as HTMLButtonElement).disabled).toBe(true)

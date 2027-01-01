@@ -1220,6 +1220,7 @@ export default {
   incomingToken: {
     title: "모르는 사람이 보낸 토큰",
     unknown: "모르는 사람",
+    titleFrom: "{{name}}님이 보낸 토큰",
     known: "내가 쓰는 민트예요",
     newMint: "처음 보는 민트",
     memo: "메모 {{memo}}",
@@ -1285,6 +1286,7 @@ export default {
       deleted: '요청을 지웠어요',
       undo: '되돌리기',
       deleteFailed: '지우지 못했어요. 다시 시도해 주세요',
+      undoFailed: '되돌리지 못했어요. 다시 시도해 주세요',
       pay: '보내기',
       titleOf: '{{name}}님의 요청',
       titleUnnamed: '이름 없는 친구님의 요청',
@@ -1533,13 +1535,9 @@ export default {
     request: {
       button: '받기 요청',
       title: '{{name}}님에게 받기 요청',
-      amount: '금액',
-      memo: '메모',
-      memoPlaceholder: '선택',
-      mint: '받을 민트',
-      mintLine: '받을 민트: {{mint}}',
       note: '{{days}}일 안에 {{name}}님이 확인하지 않으면 요청이 만료돼요.',
       submit: '요청 보내기',
+      noMint: '받을 민트가 없어요. 먼저 민트를 추가해 주세요',
       sent: '{{name}}님에게 받기 요청을 보냈어요',
       error: {
         invalidAmount: '금액을 확인해 주세요',

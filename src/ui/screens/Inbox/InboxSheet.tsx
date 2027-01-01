@@ -10,6 +10,7 @@ import { useInbox, type InboxItem } from '@/ui/hooks/use-inbox'
 import { usePersonName } from '@/ui/hooks/use-person-name'
 import { agoLabel, durationLabel } from '@/utils/relative-time'
 import { useFormatSats } from '@/utils/format'
+import { groupTokens } from '@/ui/utils/token-groups'
 import { swapOutStageLabel } from '@/ui/utils/swap-out-labels'
 import { toNumber } from '@/core/domain/amount'
 import type { PendingIncomingReview } from '@/core/types'
@@ -48,8 +49,14 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
   const formatSats = useFormatSats()
   const { active, history } = useInbox(isOpen)
   const { answer, locked } = useAnswerFriendRequest()
-  const { known, whoIs } = usePersonName()
+  const { named, whoIs } = usePersonName()
   const [chip, setChip] = useState<Chip>(initialChip)
+  // Each time the sheet opens it starts on its category again (it stays mounted, so closing keeps its animation and focus).
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
+    if (isOpen) setChip(initialChip)
+  }
   const mintUrls = [...active, ...history].flatMap((i) =>
     i.kind === 'token' ? [i.review.token.mintUrl] : i.kind === 'closed-token' ? [i.closed.mintUrl] : [],
   )
@@ -59,11 +66,7 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
   const activeRows = rows(active)
   const historyRows = rows(history)
 
-  // A name the address book gave; a contact saved from a bare key says nothing, so it counts as unknown.
-  const senderName = (pubkey?: string) => {
-    const saved = pubkey ? known(pubkey) : undefined
-    return saved && !saved.startsWith('npub1') ? saved : t('inbox.chip.senderUnknown')
-  }
+  const senderName = (pubkey?: string) => named(pubkey) ?? t('inbox.chip.senderUnknown')
 
   // One frame for every row (design 31): icon, name over detail, amount over note, and a chevron where a tap opens something.
   const frame = (
@@ -105,30 +108,28 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
     )
   }
   const TONE = {
-    request: 'bg-foreground/[0.06] text-foreground',
+    neutral: 'bg-foreground/[0.06] text-foreground',
     token: 'bg-accent-success/10 text-accent-success',
     friend: 'bg-brand-50 text-brand-700',
-    swap: 'bg-foreground/[0.06] text-foreground',
   }
 
-  // Waiting tokens from one sender are one row ("3 in a bundle"); a kept token stays a row of its own.
+  // Waiting tokens from one sender are one row ("3 in a bundle"); a kept token, or one with no sender, stays a row of its own.
   const tokenRows = (items: InboxItem[]) => {
     const waiting = items.flatMap((i) => (i.kind === 'token' && !i.review.held ? [i] : []))
-    const groups = new Map<string, typeof waiting>()
-    for (const i of waiting) groups.set(i.review.senderPubkey ?? '', [...(groups.get(i.review.senderPubkey ?? '') ?? []), i])
-    const bundled = new Set(waiting.filter((i) => (groups.get(i.review.senderPubkey ?? '')?.length ?? 0) > 1).map((i) => i.id))
+    const groups = groupTokens(waiting).filter((g) => g.items.length > 1)
+    const groupOf = (id: string) => groups.find((g) => g.items.some((i) => i.id === id))
     const seen = new Set<string>()
     return items.flatMap((i): ReactNode[] => {
-      if (i.kind !== 'token' || !bundled.has(i.id)) return [row(i)]
-      const sender = i.review.senderPubkey ?? ''
-      if (seen.has(sender)) return []
-      seen.add(sender)
-      const group = groups.get(sender) ?? []
-      const mints = new Set(group.map((g) => g.review.token.mintUrl)).size
-      const total = group.reduce((sum, g) => sum + toNumber(g.review.token.amount), 0)
-      return [frame(`bundle:${sender}`, {
-        Icon: ArrowDownLeft, tone: TONE.token, name: senderName(sender || undefined), kind: t('inbox.chipTokens'),
-        detail: t('inbox.bundle', { count: group.length, mints }), amount: formatSats(total), onOpen: () => onOpenToken(i.review),
+      const group = groupOf(i.id)
+      if (!group) return [row(i)]
+      if (seen.has(group.key)) return []
+      seen.add(group.key)
+      const first = group.items[0]
+      const mints = new Set(group.items.map((g) => g.review.token.mintUrl)).size
+      const total = group.items.reduce((sum, g) => sum + toNumber(g.review.token.amount), 0)
+      return [frame(`bundle:${group.key}`, {
+        Icon: ArrowDownLeft, tone: TONE.token, name: senderName(first.review.senderPubkey), kind: t('inbox.chipTokens'),
+        detail: t('inbox.bundle', { count: group.items.length, mints }), amount: formatSats(total), onOpen: () => onOpenToken(first.review),
       })]
     })
   }
@@ -173,18 +174,18 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
     if (item.kind === 'request' || item.kind === 'closed-request') {
       const { request } = item
       return frame(item.id, {
-        Icon: ArrowUpRight, tone: TONE.request, name: whoIs(request.from), kind: t('inbox.chipRequests'),
+        Icon: ArrowUpRight, tone: TONE.neutral, name: whoIs(request.from), kind: t('inbox.chipRequests'),
         detail: [request.description, agoLabel(Date.now() - request.sentAt, i18n.language)].filter(Boolean).join(' · '),
         amount: formatSats(request.amount),
         note: item.kind === 'request'
           ? t('inbox.request.left', { time: durationLabel(item.leftMs, i18n.language) })
-          : t(`inbox.request.${request.status === 'paid' ? 'paid' : request.status === 'declined' ? 'declined' : 'expired'}`),
+          : t(`inbox.request.${request.status as 'paid' | 'declined' | 'expired'}`), // an ended list never holds a pending one
         onOpen: item.kind === 'request' ? () => onOpenRequest(request) : undefined,
       })
     }
     const { swap } = item
     return frame(item.id, {
-      Icon: Hourglass, tone: TONE.swap, name: t('inbox.chipSwaps'), detail: swapOutStageLabel(swap.stage, t), amount: formatSats(swap.sendAmount), onOpen: onOpenSwap,
+      Icon: Hourglass, tone: TONE.neutral, name: t('inbox.chipSwaps'), detail: swapOutStageLabel(swap.stage, t), amount: formatSats(swap.sendAmount), onOpen: onOpenSwap,
     })
   }
 
@@ -196,14 +197,14 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
       </section>
     )
   // Requests that end soonest first, tokens newest first; the "All" tab names each group, the others are one kind already.
-  const kindOf = (kind: InboxItem['kind']) => active.filter((i) => i.kind === kind)
-  const groupRows = (chipId: 'request' | 'token' | 'friend' | 'swap') => {
-    if (chip !== 'all' && chip !== chipId) return []
-    if (chipId === 'request') return kindOf('request').sort((a, b) => (a.kind === 'request' && b.kind === 'request' ? a.request.expiresAt - b.request.expiresAt : 0)).map(row)
-    if (chipId === 'token') return tokenRows(kindOf('token').sort((a, b) => b.at - a.at))
-    return kindOf(chipId).map(row)
+  const group = (kind: InboxItem['kind']) => activeRows.filter((i) => i.kind === kind)
+  const headed = (kind: InboxItem['kind'], label: string) => {
+    const items =
+      kind === 'request' ? group(kind).sort((a, b) => (a.kind === 'request' && b.kind === 'request' ? a.request.expiresAt - b.request.expiresAt : 0)).map(row)
+      : kind === 'token' ? tokenRows(group(kind).sort((a, b) => b.at - a.at))
+      : group(kind).map(row)
+    return section(chip === 'all' ? label : null, items)
   }
-  const headed = (chipId: 'request' | 'token' | 'friend' | 'swap', label: string) => section(chip === 'all' ? label : null, groupRows(chipId))
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose} portal ariaLabelledBy="inbox-title" scrollable={false} sheetClassName="flex h-[calc(100dvh-3rem)] flex-col bg-background-elevated rounded-t-sheet overflow-hidden">
       {/* A fixed, full-height sheet: switching the chip never changes its height. */}

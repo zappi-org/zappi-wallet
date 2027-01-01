@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { menuIcon } from './menu-icon'
 
 /** A 28px round button with a 44px hit area. */
 export const RoundButton = forwardRef<HTMLButtonElement, {
@@ -20,7 +21,6 @@ export const RoundButton = forwardRef<HTMLButtonElement, {
   )
 })
 
-const icon = { className: 'h-3.5 w-3.5', strokeWidth: 1.5, absoluteStrokeWidth: true } as const
 
 export interface OverflowItem {
   label: string
@@ -73,7 +73,7 @@ export function OverflowMenu({ label, items }: { label: string; items: OverflowI
   return (
     <div ref={wrap} className="relative">
       <RoundButton ref={trigger} label={label} onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open}>
-        <MoreHorizontal {...icon} />
+        <MoreHorizontal {...menuIcon} />
       </RoundButton>
       <AnimatePresence>
         {open && (

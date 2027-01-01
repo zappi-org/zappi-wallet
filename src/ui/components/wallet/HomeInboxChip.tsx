@@ -13,6 +13,8 @@ import { useAppStore } from '@/store'
 import { isSameMintUrl } from '@/core/domain/mint-url'
 import { shortNpub } from '@/utils/contact-relation'
 import { useFormatSats } from '@/utils/format'
+import { appOpenedAt } from '@/ui/utils/app-opened-at'
+import { groupTokens } from '@/ui/utils/token-groups'
 import { durationLabel } from '@/utils/relative-time'
 import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 import type { PendingIncomingReview } from '@/core/types'
@@ -20,9 +22,6 @@ import { toNumber } from '@/core/domain/amount'
 
 /** A request, a friend request or a token stays in words this long after it arrives, then it is only the icon's dot. */
 export const PHRASE_MS = 8000
-// One look when the app opens: the newest waiting alert is in words for PHRASE_MS, however old it is.
-const appOpenedAt = Date.now()
-
 export interface HomeInboxChipProps {
   /** The swap the chip already shows, with its handlers; the swap's own rules (one at a time, a finished one until confirmed) stay with it. */
   swap: SwapOutStatusPillProps | null
@@ -53,10 +52,11 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
   const formatSats = useFormatSats()
   const reduce = useReducedMotion()
   const { active } = useInbox(false)
-  const { known } = usePersonName()
+  const { named } = usePersonName()
   const { crypto, eventBus } = useServiceRegistry()
   const mints = useAppStore((st) => st.settings.mints)
   const [card, setCard] = useState<Card | null>(null)
+  const [openedAt] = useState(() => appOpenedAt())
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
 
@@ -83,18 +83,16 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
   // Tokens waiting for an answer (a kept one is not), grouped by who sent them: "7 tokens" from one person is one phrase.
   const tokens = useMemo(() => active.flatMap((i) => (i.kind === 'token' && !i.review.held ? [i] : [])), [active])
   const tokenGroups = useMemo(() => {
-    const groups = new Map<string, typeof tokens>()
-    for (const token of tokens) groups.set(token.review.senderPubkey ?? '', [...(groups.get(token.review.senderPubkey ?? '') ?? []), token])
-    return [...groups.values()].map((items) => ({ items, latest: items.reduce((a, b) => (b.at > a.at ? b : a)) }))
+    return groupTokens(tokens).map(({ key, items }) => ({ key, items, latest: items.reduce((a, b) => (b.at > a.at ? b : a)) }))
   }, [tokens])
 
   const cardRequest = card?.kind === 'request' ? requests.find((r) => r.request.id === card.key) : undefined
-  const cardTokens = card?.kind === 'token' ? tokenGroups.find((g) => (g.latest.review.senderPubkey ?? '') === card.key) : undefined
+  const cardTokens = card?.kind === 'token' ? tokenGroups.find((g) => g.key === card.key) : undefined
   const cardFriend = card?.kind === 'friend' ? friends.find((f) => f.relation.pubkey === card.key) : undefined
   const cardOpen = !!(cardRequest || cardTokens || cardFriend)
 
   // Words fold away PHRASE_MS after arrival: the clock wakes up exactly when the next one is due.
-  const deadlines = [...requests, ...friends, ...tokens].map((i) => i.at + PHRASE_MS).concat(appOpenedAt + PHRASE_MS)
+  const deadlines = [...requests, ...friends, ...tokens].map((i) => i.at + PHRASE_MS).concat(openedAt + PHRASE_MS)
   const deadlineKey = deadlines.join(',')
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -106,27 +104,20 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deadlineKey])
   const latestAt = Math.max(...[...requests, ...friends, ...tokens].map((i) => i.at))
-  const opening = now - appOpenedAt >= 0 && now - appOpenedAt < PHRASE_MS
+  const opening = now - openedAt >= 0 && now - openedAt < PHRASE_MS
   const fresh = (at: number) => now - at < PHRASE_MS || (opening && at === latestAt)
 
   // An open card keeps its own notification in words, whatever else arrives or folds meanwhile.
-  const request = cardRequest ?? (card ? undefined : requests.filter((r) => fresh(r.at)).sort((a, b) => a.request.expiresAt - b.request.expiresAt)[0])
-  const friend = cardFriend ?? (card ? undefined : friends.find((f) => fresh(f.at)))
-  const tokenGroup = cardTokens ?? (card ? undefined : tokenGroups.filter((g) => fresh(g.latest.at)).sort((a, b) => b.latest.at - a.latest.at)[0])
+  const request = cardRequest ?? (cardOpen ? undefined : requests.filter((r) => fresh(r.at)).sort((a, b) => a.request.expiresAt - b.request.expiresAt)[0])
+  const friend = cardFriend ?? (cardOpen ? undefined : friends.find((f) => fresh(f.at)))
+  const tokenGroup = cardTokens ?? (cardOpen ? undefined : tokenGroups.filter((g) => fresh(g.latest.at)).sort((a, b) => b.latest.at - a.latest.at)[0])
   const showDone = done && !cardOpen
-  const lead = showDone ? 'done' : request ? 'request' : card ? (friend ? 'friend' : tokenGroup ? 'token' : null) : swap ? 'swap' : friend ? 'friend' : tokenGroup ? 'token' : null
+  const lead = showDone ? 'done' : request ? 'request' : cardOpen ? (friend ? 'friend' : tokenGroup ? 'token' : null) : swap ? 'swap' : friend ? 'friend' : tokenGroup ? 'token' : null
   const total = requests.length + friends.length + tokens.length + (swap ? 1 : 0)
 
-  // A contact saved from a bare key is named after that key: it says nothing, so it counts as unnamed.
-  const nameOf = (pubkey?: string) => {
-    const saved = pubkey ? known(pubkey) : undefined
-    return saved && !saved.startsWith('npub1') ? saved : t('inbox.chip.unnamed')
-  }
+  const nameOf = (pubkey?: string) => named(pubkey) ?? t('inbox.chip.unnamed')
   // Someone not in the address book (or saved only as their bare key) is "sender unknown".
-  const senderOf = (pubkey?: string) => {
-    const saved = pubkey ? known(pubkey) : undefined
-    return saved && !saved.startsWith('npub1') ? saved : t('inbox.chip.senderUnknown')
-  }
+  const senderOf = (pubkey?: string) => named(pubkey) ?? t('inbox.chip.senderUnknown')
 
   const phrase =
     lead === 'done' && done ? t('inbox.chip.done', { name: nameOf(done.sender), amount: formatSats(done.amount) })
@@ -166,8 +157,8 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
 
   const Icon = lead === 'done' ? Check : lead === 'friend' ? UserPlus : ArrowDownLeft
   const open =
-    lead === 'request' && request ? () => setCard({ kind: 'request', key: request.request.id })
-    : lead === 'token' && tokenGroup ? () => setCard({ kind: 'token', key: tokenGroup.latest.review.senderPubkey ?? '' })
+    lead === 'request' && request ? () => { setNow(Date.now()); setCard({ kind: 'request', key: request.request.id }) }
+    : lead === 'token' && tokenGroup ? () => setCard({ kind: 'token', key: tokenGroup.key })
     : lead === 'friend' && friend ? () => setCard({ kind: 'friend', key: friend.relation.pubkey })
     : () => onOpenInbox()
   const expand = { duration: reduce ? 0 : 0.26, ease: [0.2, 0, 0, 1] as const }
@@ -234,13 +225,14 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
       </div>
       {cardRequest && (
         <HomeChipCard
-          open
           icon={<ArrowDownLeft className="h-5 w-5" />}
           title={phrase}
           subtitle={[cardRequest.request.description, t('inbox.request.left', { time: durationLabel(cardRequest.request.expiresAt - now, i18n.language) })].filter(Boolean).join(' · ')}
           moreLabel={others > 0 ? t('inbox.chip.moreInbox', { count: others }) : undefined}
           onMore={then(() => onOpenInbox())}
           primaryLabel={t('inbox.request.pay')}
+          // An ended request cannot be paid; its text still opens the sheet, which says so.
+          primaryDisabled={cardRequest.request.expiresAt <= now}
           onPrimary={then(() => onPayRequest(cardRequest.request))}
           secondaryLabel={t('inbox.chip.remove')}
           onSecondary={guarded(() => onDeleteRequest(cardRequest.request))}
@@ -251,11 +243,10 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
       )}
       {review && (
         <HomeChipCard
-          open
           icon={<ArrowDownLeft className="h-5 w-5" />}
           title={phrase}
           subtitle={[senderNpub, review.token.memo].filter(Boolean).join(' · ') || undefined}
-          moreLabel={t('inbox.chip.tokensMore', { count: tokens.length })}
+          moreLabel={tokens.length > 1 ? t('inbox.chip.tokensMore', { count: tokens.length }) : undefined}
           onMore={then(() => onOpenInbox('token'))}
           primaryLabel={t('inbox.chip.receive')}
           busy={busy}
@@ -277,12 +268,12 @@ function FriendCard({ pubkey, title, onClose }: { pubkey: string; title: string;
   const { t } = useTranslation()
   const { answer, locked } = useAnswerFriendRequest()
   const act = (action: 'accept' | 'decline') => () => {
-    void answer(pubkey, action).then(onClose)
+    // A failed answer says so in a toast and leaves the card open to try again.
+    void answer(pubkey, action).then((ok) => { if (ok) onClose() })
   }
   const isLocked = locked(pubkey)
   return (
     <HomeChipCard
-      open
       icon={<UserPlus className="h-5 w-5" />}
       title={title}
       primaryLabel={t('inbox.accept')}
@@ -290,7 +281,6 @@ function FriendCard({ pubkey, title, onClose }: { pubkey: string; title: string;
       secondaryLabel={t('inbox.decline')}
       onSecondary={act('decline')}
       busy={isLocked}
-      onDetails={() => {}}
       onClose={onClose}
     />
   )

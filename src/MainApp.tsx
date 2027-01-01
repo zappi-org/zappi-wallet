@@ -223,9 +223,12 @@ export default function MainApp() {
       label: t('inbox.request.undo'),
       run: () => {
         // Not put back when its time ran out meanwhile: it says so instead of pretending.
-        void serviceRegistry?.friendPaymentRequest.reopen(request.id).then((back) => {
-          if (!back) addToast({ type: 'info', message: t('inbox.request.gone'), duration: 3000 })
-        })
+        void serviceRegistry?.friendPaymentRequest.reopen(request.id).then(
+          (back) => {
+            if (!back) addToast({ type: 'info', message: t('inbox.request.gone'), duration: 3000 })
+          },
+          () => addToast({ type: 'error', message: t('inbox.request.undoFailed'), duration: 3000 }),
+        )
       },
     })
   // The home chip card's Delete: the same as the request sheet's. Shows its own errors and throws.
@@ -241,7 +244,7 @@ export default function MainApp() {
   // The home chip card's Receive on a token from a known mint. Shows its own errors and throws.
   const receiveTokenFromCard = (review: PendingIncomingReview) =>
     receiveWaitingToken({ review, mints: useAppStore.getState().settings.mints, addToast, t, onAddTrustedMint: handleAddTrustedMint, onReceiveToken: handleReceiveToken, onResolve: handleResolveIncomingReview })
-  // The category the inbox starts on; a change remounts the sheet so it starts there.
+  // The category the inbox starts on each time it opens.
   const [inboxStart, setInboxStart] = useState<'all' | 'token'>('all')
   const openInbox = useCallback((chip?: 'token') => {
     // Called bare from buttons, which hand over their click event: only a category name counts.
@@ -751,18 +754,11 @@ export default function MainApp() {
 
   const clearIncomingReviewState = useCallback(() => {
     setActiveIncomingReview(null)
-    setValidatedScanData(null)
     if (returnToInbox.current) {
       returnToInbox.current = false
       openInbox()
     }
   }, [openInbox])
-
-  // Reset UI after a confirmed rejection — MainApp owns the review/scan params
-  // and nav state (injected into the hook as a callback).
-  const handleIncomingReviewRejected = useCallback(() => {
-    clearIncomingReviewState()
-  }, [clearIncomingReviewState])
 
   // Receive handlers (invoice / token redeem / request fulfillment / review
   // approve·reject / receive broadcast). resolveIncomingReview is a composition
@@ -778,7 +774,6 @@ export default function MainApp() {
     serviceRegistry,
     refreshAll,
     resolveReview: resolveIncomingReview,
-    onRejected: handleIncomingReviewRejected,
   })
 
   // Cross-mint swap handlers (swap/redeem fee estimate, redeem→swap receive, inter-mint swap)
@@ -1542,7 +1537,6 @@ export default function MainApp() {
 
       {inboxMounted && (
       <InboxSheet
-        key={inboxStart + (inboxOpen ? '' : ':closed')}
         initialChip={inboxStart}
         isOpen={inboxOpen}
         onClose={() => setInboxOpen(false)}

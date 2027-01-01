@@ -14,26 +14,17 @@ const review = { externalId: 'x' } as PendingIncomingReview
 
 function setup() {
   const close = vi.fn().mockResolvedValue(undefined)
-  const onRejected = vi.fn()
   const registry = { processedStore: { save: vi.fn().mockResolvedValue(undefined) }, incomingReviewQueue: { close } } as unknown as ServiceRegistry
   const { result } = renderHook(() =>
-    useReceiveHandlers({ serviceRegistry: registry, refreshAll: vi.fn(), resolveReview: vi.fn(), onRejected }),
+    useReceiveHandlers({ serviceRegistry: registry, refreshAll: vi.fn(), resolveReview: vi.fn() }),
   )
-  return { result, close, onRejected }
+  return { result, close }
 }
 
 describe('handleRejectIncomingReview', () => {
-  it('closes the review and resets the screen state', async () => {
-    const { result, close, onRejected } = setup()
+  it('closes the review as deleted', async () => {
+    const { result, close } = setup()
     await result.current.handleRejectIncomingReview(review)
     expect(close).toHaveBeenCalledWith('x', 'deleted')
-    expect(onRejected).toHaveBeenCalledTimes(1)
-  })
-
-  it('quiet closes the review but leaves the screen state to the caller', async () => {
-    const { result, close, onRejected } = setup()
-    await result.current.handleRejectIncomingReview(review, { quiet: true })
-    expect(close).toHaveBeenCalledWith('x', 'deleted')
-    expect(onRejected).not.toHaveBeenCalled()
   })
 })

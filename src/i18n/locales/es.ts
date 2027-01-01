@@ -1218,6 +1218,7 @@ export default {
   incomingToken: {
     title: "Token de un remitente desconocido",
     unknown: "Remitente desconocido",
+    titleFrom: "Token de {{name}}",
     known: "Una mint que usas",
     newMint: "Mint nueva",
     memo: "Nota {{memo}}",
@@ -1283,6 +1284,7 @@ export default {
       deleted: 'Solicitud eliminada',
       undo: 'Deshacer',
       deleteFailed: 'No se pudo eliminar. Inténtalo de nuevo',
+      undoFailed: 'No se pudo deshacer. Inténtalo de nuevo',
       pay: 'Pagar',
       titleOf: 'Solicitud de {{name}}',
       titleUnnamed: 'Solicitud de un amigo sin nombre',
@@ -1523,13 +1525,9 @@ export default {
     request: {
       button: 'Pedir pago',
       title: 'Pedir pago a {{name}}',
-      amount: 'Importe',
-      memo: 'Nota',
-      memoPlaceholder: 'Opcional',
-      mint: 'Mint para recibir',
-      mintLine: 'Recibir en {{mint}}',
       note: 'Si {{name}} no lo ve en {{days}} días, la solicitud caduca.',
       submit: 'Enviar solicitud',
+      noMint: 'No hay un mint donde recibir. Añade uno primero',
       sent: 'Solicitud enviada a {{name}}',
       error: {
         invalidAmount: 'Revisa el importe',

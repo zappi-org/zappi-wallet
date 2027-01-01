@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { forwardRef, type ReactNode } from 'react'
 import type { InboxItem } from '@/ui/hooks/use-inbox'
 
 let items: InboxItem[] = []
@@ -12,17 +12,22 @@ vi.mock('motion/react', () => ({
   AnimatePresence: ({ children }: { children: ReactNode }) => <>{children}</>,
   useReducedMotion: () => false,
   motion: {
-    div: ({ children, className, role, onClick, ...rest }: { children: ReactNode; className?: string; role?: string; onClick?: () => void; 'aria-label'?: string; 'data-testid'?: string }) => (
-      <div className={className} role={role} onClick={onClick} aria-label={rest['aria-label']} data-testid={rest['data-testid']}>{children}</div>
+    div: forwardRef<HTMLDivElement, { children: ReactNode; className?: string; role?: string; onClick?: () => void; 'aria-label'?: string; 'data-testid'?: string }>(
+      ({ children, className, role, onClick, ...rest }, ref) => (
+        <div ref={ref} className={className} role={role} onClick={onClick} aria-label={rest['aria-label']} data-testid={rest['data-testid']}>{children}</div>
+      ),
     ),
   },
 }))
 vi.mock('@/ui/hooks/use-inbox', () => ({ useInbox: () => ({ active: items, history: [], needsAttention }) }))
 vi.mock('@/ui/hooks/use-person-name', () => ({
-  usePersonName: () => ({ known: (pk: string) => ({ alice: 'Alice', stranger: 'npub1abc' } as Record<string, string>)[pk], whoIs: (pk: string) => pk }),
+  usePersonName: () => {
+    const known = (pk?: string) => (pk ? ({ alice: 'Alice', stranger: 'npub1abc' } as Record<string, string>)[pk] : undefined)
+    return { known, named: (pk?: string) => { const n = known(pk); return n && !n.startsWith('npub1') ? n : undefined }, whoIs: (pk: string) => pk }
+  },
 }))
 let settled: ((e: unknown) => void) | undefined
-const answer = vi.fn(() => Promise.resolve())
+const answer = vi.fn((..._a: unknown[]) => Promise.resolve(true))
 vi.mock('@/ui/hooks/use-service-registry', () => ({
   useServiceRegistry: () => ({
     crypto: { encodeNpub: (pk: string) => `npub1${pk}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx` },
@@ -34,13 +39,14 @@ vi.mock('@/ui/hooks/use-answer-friend-request', () => ({ useAnswerFriendRequest:
 vi.mock('@/utils/format', () => ({ useFormatSats: () => (n: number) => `₿${n}` }))
 vi.mock('@/ui/components/wallet/SwapOutStatusPill', () => ({
   PILL_SHADOW: 'none',
+  CARD_SHADOW: 'none',
   SwapOutStatusPill: ({ tail }: { tail: ReactNode }) => <div><button type="button">swap-chip</button>{tail}</div>,
 }))
 
 import { HomeInboxChip } from '@/ui/components/wallet/HomeInboxChip'
+import { setAppOpenedAt } from '@/ui/utils/app-opened-at'
 
 const NOW = 1_700_000_000_000
-const OPENED = Date.now() // read right after the chip module loaded
 const req = (id: string, expiresIn: number, age = 0): InboxItem => ({
   kind: 'request', id: `q:${id}`, at: NOW - age, leftMs: expiresIn,
   request: { id, requestId: id, from: 'alice', creq: 'c', amount: 2000, unit: 'sat', mints: [], sentAt: 0, receivedAt: NOW - age, expiresAt: NOW + expiresIn, status: 'pending' },
@@ -65,6 +71,7 @@ describe('HomeInboxChip', () => {
     items = []
     needsAttention = false
     answer.mockClear()
+    setAppOpenedAt(NOW - 60_000) // the app opened a minute ago
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -114,11 +121,23 @@ describe('HomeInboxChip', () => {
   })
 
   it('at app open the newest waiting alert is in words once, then folds; older ones stay folded', () => {
-    vi.setSystemTime(OPENED + 100)
+    setAppOpenedAt(0)
     items = [req('old', 3600_000, 90_000), req('new', 3600_000, 20_000)]
     setup()
     expect(screen.getAllByRole('button', { name: /inbox.chip.request/ })).toHaveLength(1)
     act(() => { vi.advanceTimersByTime(8100) })
+    expect(screen.queryByRole('button', { name: /inbox.chip.request/ })).toBeNull()
+  })
+
+  it('the app-open look counts from when the chip first appears, however long unlocking took, and not again on a return to Home', () => {
+    setAppOpenedAt(0)
+    vi.setSystemTime(NOW + 600_000) // ten minutes after the code loaded
+    items = [req('a', 3600_000, 20_000)]
+    const first = render(<HomeInboxChip swap={null} onOpenInbox={vi.fn()} onOpenRequest={vi.fn()} onPayRequest={vi.fn()} onOpenToken={vi.fn()} onReceiveToken={vi.fn()} onDeleteRequest={vi.fn()} />)
+    expect(screen.getAllByRole('button', { name: /inbox.chip.request/ })).toHaveLength(1)
+    first.unmount()
+    act(() => { vi.advanceTimersByTime(9000) })
+    render(<HomeInboxChip swap={null} onOpenInbox={vi.fn()} onOpenRequest={vi.fn()} onPayRequest={vi.fn()} onOpenToken={vi.fn()} onReceiveToken={vi.fn()} onDeleteRequest={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /inbox.chip.request/ })).toBeNull()
   })
 
@@ -266,6 +285,71 @@ describe('HomeInboxChip', () => {
       expect(p.onPayRequest).toHaveBeenCalledTimes(1)
       expect(p.onOpenRequest).not.toHaveBeenCalled()
       expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('a card whose alert went away does not block the next phrase', () => {
+      items = [req('r1', 3600_000)]
+      const { rerender } = render(<HomeInboxChip swap={null} onOpenInbox={vi.fn()} onOpenRequest={vi.fn()} onPayRequest={vi.fn()} onOpenToken={vi.fn()} onReceiveToken={vi.fn()} onDeleteRequest={vi.fn()} />)
+      open(/inbox.chip.request/)
+      expect(screen.getByRole('dialog')).toBeTruthy()
+      items = [token('t1', 'alice')]
+      rerender(<HomeInboxChip swap={null} onOpenInbox={vi.fn()} onOpenRequest={vi.fn()} onPayRequest={vi.fn()} onOpenToken={vi.fn()} onReceiveToken={vi.fn()} onDeleteRequest={vi.fn()} />)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.getByRole('button', { name: 'inbox.chip.token:Alice,₿5000' })).toBeTruthy()
+      items = []
+      rerender(<HomeInboxChip swap={swapProps} onOpenInbox={vi.fn()} onOpenRequest={vi.fn()} onPayRequest={vi.fn()} onOpenToken={vi.fn()} onReceiveToken={vi.fn()} onDeleteRequest={vi.fn()} />)
+      expect(screen.getByText('swap-chip')).toBeTruthy()
+    })
+
+    it('an ended request cannot be paid from its card, even if it ended while the phrase was out', () => {
+      items = [req('r1', 5000)]
+      setup()
+      act(() => { vi.advanceTimersByTime(6000) })
+      open(/inbox.chip.request/)
+      expect((screen.getByRole('button', { name: 'inbox.request.pay' }) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it('a live request can be paid from its card', () => {
+      items = [req('r1', 50_000)]
+      setup()
+      open(/inbox.chip.request/)
+      expect((screen.getByRole('button', { name: 'inbox.request.pay' }) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('a friend card has no do-nothing button for its text, but focus still lands on it', () => {
+      items = [friend()]
+      setup()
+      open(/inbox.chip.friend/)
+      const title = document.activeElement as HTMLElement
+      expect(title.tagName).toBe('DIV')
+      expect(title.textContent).toContain('inbox.chip.friend')
+      expect(within(screen.getByRole('dialog')).getAllByRole('button').map((b) => b.textContent)).toEqual(['inbox.accept', 'inbox.decline'])
+    })
+
+    it('a friend answer that fails keeps the card open; one that works closes it', async () => {
+      items = [friend()]
+      setup()
+      open(/inbox.chip.friend/)
+      answer.mockResolvedValueOnce(false)
+      await act(async () => { open('inbox.accept') })
+      expect(screen.getByRole('dialog')).toBeTruthy()
+      await act(async () => { open('inbox.accept') })
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('tokens nobody signed are not one bundle: the phrase names one token, not a count', () => {
+      items = [token('a', undefined), token('b', undefined, 10)]
+      setup()
+      expect(screen.getByRole('button', { name: 'inbox.chip.token:inbox.chip.senderUnknown,₿5000' })).toBeTruthy()
+      open(/inbox.chip.token/)
+      expect(screen.queryByRole('button', { name: /inbox.chip.tokensMore/ })).toBeTruthy()
+    })
+
+    it('a single waiting token has no "see all" link', () => {
+      items = [token('a', 'alice')]
+      setup()
+      open(/inbox.chip.token/)
+      expect(screen.queryByRole('button', { name: /inbox.chip.tokensMore/ })).toBeNull()
     })
 
     it('a token card from a known mint receives right away; Later only closes it', async () => {

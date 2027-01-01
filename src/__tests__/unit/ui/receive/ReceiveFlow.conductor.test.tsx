@@ -1,8 +1,7 @@
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { ReceiveFlow } from '@/ui/screens/Receive/ReceiveFlow'
 import { sat } from '@/core/domain/amount'
-import type { PendingIncomingReview } from '@/core/types'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k }),
@@ -121,15 +120,6 @@ vi.mock('@/ui/components/payment/MintSelectBottomSheet', () => ({
   MintSelectBottomSheet: () => null,
 }))
 
-function makeReview(externalId: string, mintUrl: string): PendingIncomingReview {
-  return {
-    externalId,
-    token: { type: 'cashu-token', token: `cashuB${externalId}`, amount: sat(21), mintUrl },
-    queuedAt: Date.now(),
-    source: 'gift-wrap',
-  }
-}
-
 function baseProps() {
   return {
     onBack: vi.fn(),
@@ -145,7 +135,7 @@ function baseProps() {
 describe('ReceiveFlow conductor — overlay + review races', () => {
   it('routes amount → request via confirm, edit returns to amount, and a payment lands on the receipt', async () => {
     const props = baseProps()
-    render(<ReceiveFlow {...props} incomingReview={null} />)
+    render(<ReceiveFlow {...props} />)
 
     // default entry is the amount step → confirm → request step (amount unmounts)
     expect(screen.getByTestId('amount-step')).toBeInTheDocument()
@@ -168,7 +158,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
 
   it('confirm on an already-paid request surfaces the arrival receipt instead of regenerating', async () => {
     const props = baseProps()
-    const { rerender } = render(<ReceiveFlow {...props} incomingReview={null} />)
+    const { rerender } = render(<ReceiveFlow {...props} />)
 
     // default amount entry → confirm creates the request (quoteId 'q1')
     fireEvent.click(screen.getByTestId('amount-step'))
@@ -183,7 +173,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
     // Rerender stands in for the re-render a live zustand store would trigger.
     storeState.lastRedeemedQuoteId = 'q1'
     storeState.lastRedeemedQuoteAmount = 100
-    rerender(<ReceiveFlow {...props} incomingReview={null} />)
+    rerender(<ReceiveFlow {...props} />)
 
     receiveReq.cancel.mockClear()
     receiveReq.complete.mockClear()
@@ -201,7 +191,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
 
   it('request-step back retraces to the amount step; back again exits the flow', async () => {
     const props = baseProps()
-    render(<ReceiveFlow {...props} incomingReview={null} />)
+    render(<ReceiveFlow {...props} />)
 
     fireEvent.click(screen.getByTestId('amount-step'))
     await waitFor(() => expect(screen.getByTestId('step-request')).toBeInTheDocument())
@@ -221,7 +211,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
 
   it('fresh entry: amount-step back exits the flow (amountReturn "exit")', () => {
     const props = baseProps()
-    render(<ReceiveFlow {...props} incomingReview={null} />)
+    render(<ReceiveFlow {...props} />)
     expect(screen.getByTestId('amount-step')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('amount-back'))
     expect(props.onBack).toHaveBeenCalledTimes(1)
@@ -229,7 +219,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
 
   it('a redeem launch hosts the sheet over the redeem step; closing without a token exits the flow', () => {
     const props = baseProps()
-    render(<ReceiveFlow {...props} incomingReview={null} launch={{ redeemOpen: true }} />)
+    render(<ReceiveFlow {...props} launch={{ redeemOpen: true }} />)
 
     // The empty host step backgrounds the container-level sheet.
     expect(screen.getByTestId('step-redeem')).toBeInTheDocument()
@@ -249,7 +239,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
     render(
       <ReceiveFlow
         {...props}
-        incomingReview={null}
+       
         launch={{
           redeemToken: { type: 'cashu-token', token: 'cashuB_routed', amount: sat(21), mintUrl: 'https://trusted.mint' },
         }}
@@ -265,7 +255,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
     render(
       <ReceiveFlow
         {...props}
-        incomingReview={null}
+       
         launch={{
           redeemToken: { type: 'cashu-token', token: 'cashuB_motion', amount: sat(21), mintUrl: 'https://trusted.mint' },
         }}
@@ -282,7 +272,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
     render(
       <ReceiveFlow
         {...props}
-        incomingReview={null}
+       
         launch={{
           redeemToken: { type: 'cashu-token', token: 'cashuB_routed', amount: sat(21), mintUrl: 'https://trusted.mint' },
         }}
@@ -295,7 +285,7 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
 
   it('back from a sheet-entered token still returns to the sheet', async () => {
     const props = baseProps()
-    render(<ReceiveFlow {...props} incomingReview={null} launch={{ redeemOpen: true }} />)
+    render(<ReceiveFlow {...props} launch={{ redeemOpen: true }} />)
 
     fireEvent.click(screen.getByTestId('redeem-validate'))
     await waitFor(() => expect(screen.getByTestId('step-confirm-trusted')).toBeInTheDocument())
@@ -305,54 +295,16 @@ describe('ReceiveFlow conductor — overlay + review races', () => {
     expect(props.onBack).not.toHaveBeenCalled()
   })
 
-  it('does NOT resolve a different pending review when a manual redeem finalizes', async () => {
-    const onResolveIncomingReview = vi.fn(async () => {})
-    let resolveToken: (v: { success: boolean; amount: number }) => void = () => {}
-    const onReceiveToken = vi.fn(
-      () => new Promise<{ success: boolean; amount: number }>((res) => { resolveToken = res }),
-    )
-    const props = { ...baseProps(), onReceiveToken, onResolveIncomingReview }
-
-    const { rerender } = render(
-      <ReceiveFlow {...props} incomingReview={null} launch={{ redeemOpen: true }} />,
-    )
-
-    // Manually validate token X → trusted confirm step.
-    fireEvent.click(screen.getByTestId('redeem-validate'))
-    await waitFor(() => expect(screen.getByTestId('step-confirm-trusted')).toBeInTheDocument())
-
-    // Start the redeem (in flight), then a DIFFERENT review arrives mid-flight.
-    fireEvent.click(screen.getByTestId('step-confirm-trusted'))
-    rerender(<ReceiveFlow {...props} incomingReview={makeReview('rY', 'https://trusted.mint')} launch={{ redeemOpen: true }} />)
-
-    // Redeem completes → receipt, but the unrelated review is left unresolved.
-    await act(async () => { resolveToken({ success: true, amount: 21 }) })
-    await waitFor(() => expect(screen.getByTestId('step-received')).toBeInTheDocument())
-    expect(onResolveIncomingReview).not.toHaveBeenCalled()
-  })
-
   it('carries the redeem fee to the receipt, so a fee-charging mint is not silent', async () => {
     const onReceiveToken = vi.fn(async () => ({ success: true, amount: 21, fee: 2 }))
     const props = { ...baseProps(), onReceiveToken }
 
-    render(<ReceiveFlow {...props} incomingReview={null} launch={{ redeemOpen: true }} />)
+    render(<ReceiveFlow {...props} launch={{ redeemOpen: true }} />)
     fireEvent.click(screen.getByTestId('redeem-validate'))
     await waitFor(() => expect(screen.getByTestId('step-confirm-trusted')).toBeInTheDocument())
     fireEvent.click(screen.getByTestId('step-confirm-trusted'))
 
     await waitFor(() => expect(screen.getByTestId('step-received')).toBeInTheDocument())
     expect(screen.getByTestId('step-received')).toHaveAttribute('data-fee', '2')
-  })
-
-  it('resolves the review whose own token was redeemed', async () => {
-    const onResolveIncomingReview = vi.fn(async () => {})
-    const review = makeReview('rA', 'https://trusted.mint')
-    const props = { ...baseProps(), onResolveIncomingReview }
-
-    render(<ReceiveFlow {...props} incomingReview={review} />)
-    fireEvent.click(screen.getByTestId('step-confirm-trusted'))
-
-    await waitFor(() => expect(screen.getByTestId('step-received')).toBeInTheDocument())
-    expect(onResolveIncomingReview).toHaveBeenCalledTimes(1)
   })
 })

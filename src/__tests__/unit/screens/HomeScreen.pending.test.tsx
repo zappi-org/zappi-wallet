@@ -67,6 +67,12 @@ vi.mock('@/ui/hooks/use-pull-to-refresh', () => ({
   }),
 }))
 
+// The inbox chip has its own tests: here it only carries the swap chip it wraps.
+vi.mock('@/ui/components/wallet/HomeInboxChip', async () => {
+  const { SwapOutStatusPill } = await vi.importActual<typeof import('@/ui/components/wallet/SwapOutStatusPill')>('@/ui/components/wallet/SwapOutStatusPill')
+  return { HomeInboxChip: ({ swap }: { swap: React.ComponentProps<typeof SwapOutStatusPill> | null }) => (swap ? <SwapOutStatusPill {...swap} /> : null) }
+})
+
 import { HomeScreen } from '@/ui/screens/Home/HomeScreen'
 import type { Transaction } from '@/core/domain/transaction'
 import { sat } from '@/core/domain/amount'
@@ -85,7 +91,19 @@ function makePendingRequest(overrides: Record<string, unknown> = {}) {
 }
 
 const renderScreen = (props: Partial<React.ComponentProps<typeof HomeScreen>> = {}) =>
-  render(<HomeScreen onProfile={() => {}} transactions={[]} {...props} />)
+  render(
+    <HomeScreen
+      onProfile={() => {}}
+      transactions={[]}
+      onOpenInbox={() => {}}
+      onOpenRequest={() => {}}
+      onPayRequest={() => {}}
+      onOpenToken={() => {}}
+      onReceiveToken={() => Promise.resolve()}
+      onDeleteRequest={() => Promise.resolve()}
+      {...props}
+    />,
+  )
 
 beforeEach(() => {
   cleanup()

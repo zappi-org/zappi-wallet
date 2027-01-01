@@ -9,7 +9,7 @@
 
 import type { Relation } from './relation'
 
-export type SenderClass = 'friend' | 'blocked' | 'stranger'
+type SenderClass = 'friend' | 'blocked' | 'stranger'
 
 /** A stranger is anyone who is neither a friend nor blocked, including a request still open. */
 export function classifySender(relation: Pick<Relation, 'state'> | null): SenderClass {
@@ -18,7 +18,7 @@ export function classifySender(relation: Pick<Relation, 'state'> | null): Sender
   return 'stranger'
 }
 
-export type IncomingTokenDecision = 'ignore' | 'receive' | 'review'
+type IncomingTokenDecision = 'ignore' | 'receive' | 'review'
 
 export function decideIncomingToken(input: {
   sender: SenderClass

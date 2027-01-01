@@ -4,6 +4,7 @@ import type { PendingIncomingReview } from '@/core/types'
 import { toNumber } from '@/core/domain/amount'
 import { isSameMintUrl } from '@/core/domain/mint-url'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
+import { usePersonName } from '@/ui/hooks/use-person-name'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
 import { useFormatFiat, useFormatSats } from '@/utils/format'
 import { translateError } from '@/ui/utils/error-i18n'
@@ -11,14 +12,14 @@ import { IncomingTokenSheet } from './IncomingTokenSheet'
 import { receiveWaitingToken } from './receive-waiting-token'
 
 export interface IncomingTokenReviewProps {
-  review: PendingIncomingReview | null
+  review: PendingIncomingReview
   /** Redeems the token. Resolves with the outcome the receive handlers give. */
   onReceiveToken: (token: string) => Promise<{ success: boolean; transactionId?: string; error?: unknown }>
   onAddTrustedMint: (mintUrl: string) => Promise<boolean>
   /** Marks the review received and takes it off the queue. */
   onResolve: (params: { review: PendingIncomingReview; transactionId?: string }) => Promise<void>
   /** Marks the review deleted and takes it off the queue. */
-  onDelete: (review: PendingIncomingReview, opts?: { quiet?: boolean }) => Promise<void>
+  onDelete: (review: PendingIncomingReview) => Promise<void>
   /** The review is settled or put aside: the next one may come up. */
   onDone: () => void
   /** The sheet was closed with the token still waiting: it must not come straight back up. */
@@ -38,12 +39,12 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
   const waiting = useAppStore((s) => s.pendingIncomingReviews)
   const formatSats = useFormatSats()
   const formatFiat = useFormatFiat()
-  const mintUrl = review?.token.mintUrl ?? ''
-  const { getDisplayName } = useMintMetadata(mintUrl ? [mintUrl] : [])
-
-  if (!review) return null
+  const { named } = usePersonName()
+  const mintUrl = review.token.mintUrl
+  const { getDisplayName } = useMintMetadata([mintUrl])
 
   const amount = toNumber(review.token.amount)
+  const senderName = named(review.senderPubkey)
   const others = waiting.filter(
     (r) => r.externalId !== review.externalId && !!r.senderPubkey && r.senderPubkey === review.senderPubkey,
   )
@@ -85,11 +86,11 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
         const blocked = await registry.relation.act(review.senderPubkey, 'block')
         if (!blocked.ok) throw new Error('block_failed')
       }
-      // Quiet: the sheet stays on this review until the end, so the app cannot open the next one mid-loop.
+      // The sheet stays on this review until the end (onDone below), so the app cannot open the next one mid-loop.
       if (deleteWaiting) {
-        for (const other of others) await onDelete(other, { quiet: true })
+        for (const other of others) await onDelete(other)
       }
-      await onDelete(review, { quiet: true })
+      await onDelete(review)
     } catch (error) {
       return fail(error)
     }
@@ -102,6 +103,7 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
       amount={formatSats(amount)}
       fiat={formatFiat(amount) ?? undefined}
       senderNpub={review.senderPubkey ? registry.crypto.encodeNpub(review.senderPubkey) : ''}
+      senderName={senderName}
       mintName={getDisplayName(mintUrl)}
       mintKnown={mints.some((m) => isSameMintUrl(m, mintUrl))}
       memo={review.token.memo}

@@ -16,6 +16,10 @@ const registry = {
   crypto: { encodeNpub: (hex: string) => `npub-of-${hex}` },
 }
 
+let names: Record<string, string> = {}
+vi.mock('@/ui/hooks/use-person-name', () => ({
+  usePersonName: () => ({ known: (pk: string) => names[pk], named: (pk?: string) => { const s = pk ? names[pk] : undefined; return s && !s.startsWith('npub1') ? s : undefined }, whoIs: (pk: string) => pk }),
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: typeof state) => unknown) => sel(state) }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => registry }))
@@ -57,6 +61,24 @@ function setup(current = review('a'), over: Partial<React.ComponentProps<typeof 
 }
 
 describe('IncomingTokenReview', () => {
+  it('a sender who is in the address book is named, not treated as a stranger, and cannot be blocked from here', () => {
+    names = { 'sender-pk': 'Alice' }
+    setup()
+    expect(screen.getByText('incomingToken.titleFrom')).toBeTruthy()
+    expect(screen.getByText('Alice')).toBeTruthy()
+    expect(screen.queryByText('incomingToken.unknown')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'incomingToken.block' })).toBeNull()
+    names = {}
+  })
+
+  it('a contact named after its own key is still a stranger', () => {
+    names = { 'sender-pk': 'npub1abc' }
+    setup()
+    expect(screen.getByText('incomingToken.title')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'incomingToken.block' })).toBeTruthy()
+    names = {}
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     state.settings.mints = ['https://known.mint']
@@ -118,7 +140,7 @@ describe('IncomingTokenReview', () => {
 
     expect(registry.relation.act).toHaveBeenCalledWith('sender-pk', 'block')
     expect(p.onDelete).toHaveBeenCalledTimes(1)
-    expect(p.onDelete).toHaveBeenCalledWith(p.review, { quiet: true })
+    expect(p.onDelete).toHaveBeenCalledWith(p.review)
   })
 
   it('block with the box ticked also deletes that sender\'s other tokens, and only theirs', async () => {
@@ -161,7 +183,7 @@ describe('IncomingTokenReview', () => {
     await click('incomingToken.block')
 
     expect(registry.relation.act).not.toHaveBeenCalled()
-    expect(p.onDelete).toHaveBeenCalledWith(p.review, { quiet: true })
+    expect(p.onDelete).toHaveBeenCalledWith(p.review)
     expect(p.onDone).toHaveBeenCalledTimes(1)
   })
 
@@ -198,13 +220,12 @@ describe('IncomingTokenReview', () => {
           onReceiveToken={vi.fn()}
           onAddTrustedMint={vi.fn()}
           onResolve={vi.fn()}
-          onDelete={async (r, opts) => {
+          onDelete={async (r) => {
             // Real storage takes a moment, and the screen renders in between.
             await new Promise((resolve) => setTimeout(resolve, 5))
             gone.push(r.externalId)
             state.pendingIncomingReviews = state.pendingIncomingReviews.filter((x) => x.externalId !== r.externalId)
             setQueue(state.pendingIncomingReviews)
-            if (!opts?.quiet) setActive(null)
           }}
           onDone={() => setActive(null)}
           onDismiss={vi.fn()}

@@ -32,6 +32,16 @@ function makeReview(id: string): PendingIncomingReview {
   }
 }
 
+/** A review queue holding `reviews` (for every mint). */
+const queueOf = (reviews: PendingIncomingReview[] = []) => ({
+  enqueue: vi.fn(),
+  listAll: vi.fn().mockResolvedValue([]),
+  listByMint: vi.fn().mockResolvedValue(reviews),
+  close: vi.fn(),
+  hold: vi.fn(),
+  listClosed: vi.fn().mockResolvedValue([]),
+})
+
 function makeDeps(overrides: Partial<RecoverySchedulerDeps> = {}) {
   const deps = {
     reconcileCashu: vi.fn().mockResolvedValue({ settled: 1, reclaimed: 2, failed: 3, cleaned: 4 }),
@@ -39,14 +49,7 @@ function makeDeps(overrides: Partial<RecoverySchedulerDeps> = {}) {
     redeemOfflineTokens: vi.fn().mockResolvedValue({ redeemed: 2, failed: 0 }),
     recoverLegacySends: vi.fn().mockResolvedValue({ reclaimed: 1, recorded: 5 }),
     runCocoSweeps: vi.fn().mockResolvedValue({ ran: ['send'], skipped: [] }),
-    reviewQueue: {
-      enqueue: vi.fn(),
-      listAll: vi.fn().mockResolvedValue([]),
-      listByMint: vi.fn().mockResolvedValue([]),
-      close: vi.fn(),
-      hold: vi.fn(),
-      listClosed: vi.fn().mockResolvedValue([]),
-    },
+    reviewQueue: queueOf([]),
     isFriend: vi.fn().mockResolvedValue(true),
     redeemToken: vi.fn().mockResolvedValue(Ok({ amount: { value: 10n, unit: 'sat' as const } })),
     resolveReview: vi.fn().mockResolvedValue(undefined),
@@ -126,14 +129,7 @@ describe('RecoverySchedulerService', () => {
     it('redeems queued reviews for the mint and resolves them', async () => {
       const reviews = [makeReview('a'), makeReview('b')]
       const deps = makeDeps({
-        reviewQueue: {
-          enqueue: vi.fn(),
-          listAll: vi.fn().mockResolvedValue([]),
-          listByMint: vi.fn().mockResolvedValue(reviews),
-          close: vi.fn(),
-          hold: vi.fn(),
-          listClosed: vi.fn().mockResolvedValue([]),
-        },
+        reviewQueue: queueOf(reviews),
       })
       const scheduler = new RecoverySchedulerService(deps)
 
@@ -146,15 +142,6 @@ describe('RecoverySchedulerService', () => {
     })
 
     describe('only a friend\'s waiting token is taken, judged now', () => {
-      const queueOf = (reviews: PendingIncomingReview[]) => ({
-        enqueue: vi.fn(),
-        listAll: vi.fn().mockResolvedValue([]),
-        listByMint: vi.fn().mockResolvedValue(reviews),
-        close: vi.fn(),
-        hold: vi.fn(),
-        listClosed: vi.fn().mockResolvedValue([]),
-      })
-
       it('leaves a stranger\'s token and a row with no sender for the user', async () => {
         const stranger = { ...makeReview('stranger'), senderPubkey: 'stranger-pk' }
         const noSender = { ...makeReview('no-sender'), senderPubkey: undefined }
@@ -212,14 +199,7 @@ describe('RecoverySchedulerService', () => {
     it('discards only token-consumed failures; environmental errors stay queued', async () => {
       const reviews = [makeReview('spent'), makeReview('untrusted'), makeReview('flaky')]
       const deps = makeDeps({
-        reviewQueue: {
-          enqueue: vi.fn(),
-          listAll: vi.fn().mockResolvedValue([]),
-          listByMint: vi.fn().mockResolvedValue(reviews),
-          close: vi.fn(),
-          hold: vi.fn(),
-          listClosed: vi.fn().mockResolvedValue([]),
-        },
+        reviewQueue: queueOf(reviews),
         redeemToken: vi
           .fn()
           .mockResolvedValueOnce(Err(makeError('TOKEN_SPENT', false)))
@@ -240,14 +220,7 @@ describe('RecoverySchedulerService', () => {
     it('a redeem throw skips that review without aborting the drain', async () => {
       const reviews = [makeReview('boom'), makeReview('ok')]
       const deps = makeDeps({
-        reviewQueue: {
-          enqueue: vi.fn(),
-          listAll: vi.fn().mockResolvedValue([]),
-          listByMint: vi.fn().mockResolvedValue(reviews),
-          close: vi.fn(),
-          hold: vi.fn(),
-          listClosed: vi.fn().mockResolvedValue([]),
-        },
+        reviewQueue: queueOf(reviews),
         redeemToken: vi
           .fn()
           .mockRejectedValueOnce(new Error('crash'))
