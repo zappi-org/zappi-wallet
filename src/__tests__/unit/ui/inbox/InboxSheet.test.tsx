@@ -9,6 +9,7 @@ const act = vi.fn()
 const createContact = vi.fn()
 const findByAddress = vi.fn()
 let contactsReady = true
+let contactList: { name: string; addresses: { value: string }[] }[] = []
 const addToast = vi.fn()
 let orphans: { pubkey: string }[] = []
 let inbox: Inbox = { active: [], history: [], needsAttention: false }
@@ -19,7 +20,7 @@ vi.mock('@/ui/components/common/BottomSheet', () => ({
     isOpen ? <div role="dialog" aria-labelledby={ariaLabelledBy}>{children}</div> : null,
 }))
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ addToast }) }))
-vi.mock('@/ui/hooks/use-contacts', () => ({ useContacts: () => ({ contacts: [], isReady: contactsReady, createContact, findByAddress }) }))
+vi.mock('@/ui/hooks/use-contacts', () => ({ useContacts: () => ({ contacts: contactList, isReady: contactsReady, createContact, findByAddress }) }))
 vi.mock('@/ui/hooks/use-relations', () => ({ useRelations: () => ({ orphanIncoming: orphans, relationOf: (pk: string) => (pk === 'ghost' ? undefined : { pubkey: pk }) }) }))
 vi.mock('@/ui/hooks/use-inbox', () => ({ useInbox: () => inbox }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({
@@ -96,6 +97,18 @@ describe('InboxSheet', () => {
     expect(screen.getByText('inbox.held')).toBeTruthy()
     await userEvent.click(screen.getByText('₿ 5'))
     expect(p.onOpenToken).toHaveBeenCalledTimes(1)
+  })
+
+  it('names a request sender by contact name, or as unnamed with a short id', () => {
+    inbox = { active: [friend], history: [], needsAttention: true }
+    contactList = []
+    const { unmount } = render(<InboxSheet isOpen onClose={vi.fn()} onOpenToken={vi.fn()} onOpenSwap={vi.fn()} />)
+    expect(screen.getByText('contacts.unnamed · alic…wxyz')).toBeTruthy()
+    unmount()
+    contactList = [{ name: 'Alice', addresses: [{ value: 'npub1aliceabcdefghijklmnopqrstuvwxyz' }] }]
+    render(<InboxSheet isOpen onClose={vi.fn()} onOpenToken={vi.fn()} onOpenSwap={vi.fn()} />)
+    expect(screen.getByText('Alice')).toBeTruthy()
+    contactList = []
   })
 
   it('a friend request is answered in the row', async () => {

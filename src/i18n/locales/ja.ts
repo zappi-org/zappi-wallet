@@ -1479,6 +1479,7 @@ export default {
 
   contacts: {
     title: '連絡先',
+    unnamed: '名前なし',
     addContact: '連絡先を追加',
     editContact: '連絡先を編集',
     deleteConfirm: 'この連絡先を削除しますか？',

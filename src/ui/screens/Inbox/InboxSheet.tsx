@@ -45,6 +45,10 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
   const addToast = useAppStore((s) => s.addToast)
   const { contacts, isReady: contactsLoaded, createContact, findByAddress } = useContacts()
   const rels = useRelations(contacts)
+  const whoIs = (pubkey: string) => {
+    const npub = crypto.encodeNpub(pubkey)
+    return contacts.find((c) => c.addresses?.some((a) => a.value === npub))?.name ?? `${t('contacts.unnamed')} · ${shortNpub(npub)}`
+  }
   const [chip, setChip] = useState<Chip>('all')
   // Requests being answered: a second tap on the same row does nothing until the first settles.
   const answering = useRef(new Set<string>())
@@ -89,7 +93,7 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
         <div key={item.id} className="flex items-center justify-between gap-3 py-3">
           <span className="min-w-0">
             <span className="block truncate text-body font-medium text-foreground">{t('inbox.friendRow')}</span>
-            <span className="block truncate text-caption text-foreground-muted">{shortNpub(crypto.encodeNpub(item.relation.pubkey))}</span>
+            <span className="block truncate text-caption text-foreground-muted">{whoIs(item.relation.pubkey)}</span>
           </span>
           <span className="shrink-0 text-caption text-foreground-muted">{t(answered?.outcome === 'accepted' ? 'inbox.accepted' : 'inbox.declined')}</span>
         </div>
@@ -138,7 +142,7 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
         <div key={item.id} className="flex items-center justify-between gap-3 py-3">
           <span className="min-w-0">
             <span className="block truncate text-body font-medium text-foreground">{t('inbox.friendRow')}</span>
-            <span className="block truncate text-caption text-foreground-muted">{shortNpub(crypto.encodeNpub(pubkey))}</span>
+            <span className="block truncate text-caption text-foreground-muted">{whoIs(pubkey)}</span>
           </span>
           <span className="flex shrink-0 gap-2">
             <Button size="sm" variant="secondary" className="h-11" disabled={locked} onClick={() => void answer('decline')}>{t('inbox.decline')}</Button>

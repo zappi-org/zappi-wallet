@@ -1481,6 +1481,7 @@ export default {
 
   contacts: {
     title: 'Contactos',
+    unnamed: 'Sin nombre',
     addContact: 'Agregar contacto',
     editContact: 'Editar contacto',
     deleteConfirm: '¿Estás seguro de que quieres eliminar este contacto?',

@@ -1217,8 +1217,8 @@ export default {
 
   // Receive
   incomingToken: {
-    title: "송금자 모름이 보낸 토큰",
-    unknown: "송금자 모름",
+    title: "모르는 사람이 보낸 토큰",
+    unknown: "모르는 사람",
     known: "내가 쓰는 민트예요",
     newMint: "처음 보는 민트",
     memo: "메모 {{memo}}",
@@ -1234,13 +1234,13 @@ export default {
     deleteBody: "{{amount}}은 삭제하면 복구할 수 없어요. 나중에 받고 싶다면 보관해 두세요.",
     keep: "보관으로 두기",
     blockTitle: "이 사람을 차단할까요?",
-    blockBody: "차단하면 이 사람이 보내는 토큰과 요청이 인박스에 오지 않아요. 차단은 주소록의 수정 화면에서 풀 수 있어요.",
+    blockBody: "차단하면 이 사람이 보내는 토큰과 요청이 수신함에 오지 않아요. 차단은 주소록의 수정 화면에서 풀 수 있어요.",
     blockAlso: "이미 온 토큰 {{count}}건({{amount}})도 삭제",
     receivedNotClosed: "토큰은 받았지만 수신함 기록을 닫지 못했어요. 다시 받지 않아도 돼요.",
   },
 
   inbox: {
-    title: '인박스',
+    title: '수신함',
     chipAll: '전체',
     chipFriends: '친구',
     chipSwaps: '스왑',
@@ -1248,15 +1248,15 @@ export default {
     empty: '새 소식이 없어요',
     inProgress: '진행 중',
     history: '내역',
-    openLabel: '인박스 열기',
+    openLabel: '수신함 열기',
     openChip: '수신함',
     dotNote: '확인하지 않은 알림이 있어요',
     acceptedNotSaved: '수락했지만 주소록에 저장하지 못했어요. 직접 추가해 주세요.',
     addChip: '추가',
     accepted: '수락함',
     declined: '거절함',
-    openDot: '인박스 열기, 확인하지 않은 알림이 있어요',
-    tokenRow: '송금자 모름 · {{mint}}',
+    openDot: '수신함 열기, 확인하지 않은 알림이 있어요',
+    tokenRow: '모르는 사람 · {{mint}}',
     held: '보관 중',
     received: '받음',
     deleted: '삭제함',
@@ -1491,6 +1491,7 @@ export default {
   // Address Book / Contacts
   contacts: {
     title: '주소록',
+    unnamed: '이름 없음',
     addContact: '주소록 추가',
     editContact: '주소록 수정',
     deleteConfirm: '이 주소를 삭제하시겠습니까?',
@@ -1542,7 +1543,7 @@ export default {
       shareMineHint: '내 QR·링크를 상대에게 보여줘요',
       myQrTitle: '내 주소',
       myName: '내 이름 · {{name}}',
-      myQrBody: '상대가 스캔하면 나에게 친구 요청이 와요. 요청은 인박스에서 확인해요.',
+      myQrBody: '상대가 스캔하면 나에게 친구 요청이 와요. 요청은 수신함에서 확인해요.',
       copyLink: '복사',
       confirmTitle: '이 사람을 추가할까요?',
       namePlaceholder: '이름 (선택)',

@@ -68,7 +68,8 @@ export function relationView(state: RelationState | undefined, hasPubkey: boolea
 
 /** npub1lkx3dn…q3s0g */
 export function shortNpub(npub: string): string {
-  return npub.length > 18 ? `${npub.slice(0, 10)}…${npub.slice(-5)}` : npub
+  const id = npub.startsWith('npub1') ? npub.slice(5) : npub
+  return id.length > 10 ? `${id.slice(0, 4)}…${id.slice(-4)}` : id
 }
 
 export interface BlockedRow {

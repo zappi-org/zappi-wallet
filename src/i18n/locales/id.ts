@@ -1481,6 +1481,7 @@ export default {
 
   contacts: {
     title: 'Kontak',
+    unnamed: 'Tanpa nama',
     addContact: 'Tambah Kontak',
     editContact: 'Edit Kontak',
     deleteConfirm: 'Yakin ingin menghapus kontak ini?',

@@ -1481,6 +1481,7 @@ export default {
   // Address Book / Contacts
   contacts: {
     title: 'Contacts',
+    unnamed: 'No name',
     addContact: 'Add Contact',
     editContact: 'Edit Contact',
     deleteConfirm: 'Are you sure you want to delete this contact?',

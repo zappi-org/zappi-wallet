@@ -74,10 +74,10 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
   const orphanRows = useMemo<Contact[]>(() => rels.orphanIncoming.map((r) => {
     const npub = rels.npubOf(r.pubkey)
     return {
-      id: `incoming-${r.pubkey}`, name: shortNpub(npub), address: npub, addressType: 'npub',
+      id: `incoming-${r.pubkey}`, name: t('contacts.unnamed'), address: npub, addressType: 'npub',
       addresses: [{ id: r.pubkey, value: npub, type: 'npub' }], createdAt: 0, updatedAt: 0,
     }
-  }), [rels])
+  }), [rels, t])
 
   const filtered = useMemo(() => {
     if (!searchQuery.trim()) return [...orphanRows, ...contacts]
