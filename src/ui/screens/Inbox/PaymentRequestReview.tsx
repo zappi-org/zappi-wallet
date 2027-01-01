@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
+import { OverflowMenu } from '@/ui/components/common/OverflowMenu'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
 import { usePersonName } from '@/ui/hooks/use-person-name'
@@ -20,6 +21,8 @@ export interface PaymentRequestReviewProps {
   onPay: (request: IncomingPaymentRequest) => void
   /** The sheet is done (closed or cancelled): the app goes back to the inbox. */
   onClose: () => void
+  /** I deleted it from the ⋯ menu: the app goes back to the inbox and offers to take it back. */
+  onRemoved: (request: IncomingPaymentRequest) => void
 }
 
 /**
@@ -28,17 +31,18 @@ export interface PaymentRequestReviewProps {
  * The balance is the whole wallet's: a mint the request does not name can still pay it
  * (Lightning into the requested mint), so only an empty wallet blocks.
  */
-export function PaymentRequestReview({ request, onPay, onClose }: PaymentRequestReviewProps) {
+export function PaymentRequestReview({ request, onPay, onClose, onRemoved }: PaymentRequestReviewProps) {
   return (
     <BottomSheet isOpen={!!request} onClose={onClose} ariaLabelledBy="payment-request-title" portal closeWhenCovered>
-      {request && <Body key={request.id} request={request} onPay={onPay} onClose={onClose} />}
+      {request && <Body key={request.id} request={request} onPay={onPay} onClose={onClose} onRemoved={onRemoved} />}
     </BottomSheet>
   )
 }
 
-function Body({ request, onPay, onClose }: { request: IncomingPaymentRequest; onPay: PaymentRequestReviewProps['onPay']; onClose: () => void }) {
+function Body({ request, onPay, onClose, onRemoved }: { request: IncomingPaymentRequest; onPay: PaymentRequestReviewProps['onPay']; onClose: () => void; onRemoved: PaymentRequestReviewProps['onRemoved'] }) {
   const { t } = useTranslation()
-  const { crypto } = useServiceRegistry()
+  const { crypto, friendPaymentRequest } = useServiceRegistry()
+  const addToast = useAppStore((s) => s.addToast)
   const formatSats = useFormatSats()
   const formatFiat = useFormatFiat()
   const { known } = usePersonName()
@@ -59,6 +63,24 @@ function Body({ request, onPay, onClose }: { request: IncomingPaymentRequest; on
   const missing = Math.max(0, request.amount - have)
   const fiat = formatFiat(request.amount)
   const mint = request.mints[0]
+  const removing = useRef(false)
+
+  const remove = async () => {
+    if (removing.current) return
+    removing.current = true
+    try {
+      // false: it was not waiting any more (paid or ended elsewhere); the inbox shows where it went.
+      if (await friendPaymentRequest.decline(request.id)) onRemoved(request)
+      else {
+        addToast({ type: 'info', message: t('inbox.request.gone'), duration: 3000 })
+        onClose()
+      }
+    } catch {
+      addToast({ type: 'error', message: t('inbox.request.deleteFailed'), duration: 3000 })
+    } finally {
+      removing.current = false
+    }
+  }
 
   return (
     <div className="px-5 pb-6 space-y-4">
@@ -69,14 +91,10 @@ function Body({ request, onPay, onClose }: { request: IncomingPaymentRequest; on
           </h3>
           {!name && <p className="truncate text-caption text-foreground-muted">{shortNpub(crypto.encodeNpub(request.from))}</p>}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('common.close')}
-          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] before:absolute before:-inset-1.5 before:content-['']"
-        >
-          <X className="h-4 w-4" strokeWidth={1.5} absoluteStrokeWidth />
-        </button>
+        <OverflowMenu
+          label={t('contacts.relation.moreActions')}
+          items={[{ label: t('inbox.request.delete'), icon: <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} absoluteStrokeWidth />, onSelect: () => void remove(), danger: true }]}
+        />
       </div>
 
       <div className="space-y-1 py-2 text-center">

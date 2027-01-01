@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 
+const decline = vi.fn()
+const addToast = vi.fn()
 let known: string | undefined = 'Bob'
 let balanceByMint: Record<string, number> = { 'https://mine': 64000 }
 vi.mock('react-i18next', () => ({
@@ -12,8 +14,8 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/ui/components/common/BottomSheet', () => ({
   BottomSheet: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) => (isOpen ? <div role="dialog">{children}</div> : null),
 }))
-vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ swapOutInFlightByMint: {} }) }))
-vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => ({ crypto: { encodeNpub: (pk: string) => `npub1${pk}abcdefghij` } }) }))
+vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ swapOutInFlightByMint: {}, addToast }) }))
+vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => ({ crypto: { encodeNpub: (pk: string) => `npub1${pk}abcdefghij` }, friendPaymentRequest: { decline } }) }))
 vi.mock('@/ui/hooks/use-person-name', () => ({ usePersonName: () => ({ known: () => known, whoIs: () => 'x' }) }))
 vi.mock('@/ui/hooks/use-mint-metadata', () => ({ useMintMetadata: () => ({ getDisplayName: (u: string) => `mint:${u}` }) }))
 vi.mock('@/ui/hooks/use-wallet', () => ({ useWallet: () => ({ balance: { byMint: balanceByMint } }) }))
@@ -28,7 +30,7 @@ const request = (over: Partial<IncomingPaymentRequest> = {}): IncomingPaymentReq
 })
 
 function setup(r = request()) {
-  const props = { request: r, onPay: vi.fn(), onClose: vi.fn() }
+  const props = { request: r, onPay: vi.fn(), onClose: vi.fn(), onRemoved: vi.fn() }
   render(<PaymentRequestReview {...props} />)
   return props
 }
@@ -36,6 +38,8 @@ const pay = () => screen.getByRole('button', { name: 'inbox.request.pay' }) as H
 
 describe('PaymentRequestReview', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
+    decline.mockResolvedValue(true)
     known = 'Bob'
     balanceByMint = { 'https://mine': 64000 }
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -111,8 +115,49 @@ describe('PaymentRequestReview', () => {
     expect(pay().disabled).toBe(true)
   })
 
+  describe('deleting from the ⋯ menu', () => {
+    const openMenu = () => userEvent.click(screen.getByRole('button', { name: 'contacts.relation.moreActions' }))
+    const del = () => screen.findByRole('menuitem', { name: 'inbox.request.delete' }).then((item) => userEvent.click(item))
+
+    it('has one item, and the sheet has no other close button', async () => {
+      setup()
+      await openMenu()
+      expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['inbox.request.delete'])
+      expect(screen.queryByRole('button', { name: 'common.close' })).toBeNull()
+    })
+
+    it('declines that request and hands it to the app to offer taking it back', async () => {
+      const p = setup()
+      await openMenu()
+      await del()
+      expect(decline).toHaveBeenCalledWith('bob:r1')
+      expect(p.onRemoved).toHaveBeenCalledWith(p.request)
+      expect(p.onClose).not.toHaveBeenCalled()
+    })
+
+    it('a request that was not waiting any more says so and goes back without offering an undo', async () => {
+      decline.mockResolvedValue(false)
+      const p = setup()
+      await openMenu()
+      await del()
+      expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'inbox.request.gone' }))
+      expect(p.onRemoved).not.toHaveBeenCalled()
+      expect(p.onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('a delete that fails stays open and says so', async () => {
+      decline.mockRejectedValue(new Error('db'))
+      const p = setup()
+      await openMenu()
+      await del()
+      expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'inbox.request.deleteFailed' }))
+      expect(p.onRemoved).not.toHaveBeenCalled()
+      expect(p.onClose).not.toHaveBeenCalled()
+    })
+  })
+
   it('shows nothing without a request', () => {
-    render(<PaymentRequestReview request={null} onPay={vi.fn()} onClose={vi.fn()} />)
+    render(<PaymentRequestReview request={null} onPay={vi.fn()} onClose={vi.fn()} onRemoved={vi.fn()} />)
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

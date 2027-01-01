@@ -85,6 +85,12 @@ class Device {
           this.paymentRequests.set(id, { ...held, status: to })
           return true
         },
+        reopen: async (id) => {
+          const held = this.paymentRequests.get(id)
+          if (!held || held.status !== 'declined') return false
+          this.paymentRequests.set(id, { ...held, status: 'pending' })
+          return true
+        },
       },
       new TokenCodecAdapter(),
       { now: () => relay.clock },

@@ -42,6 +42,20 @@ describe('DexieFriendPaymentRequestRepository', () => {
     expect((await repo.get('a:1'))?.status).toBe('paid')
   })
 
+  it('brings back a declined request, and only a declined one', async () => {
+    const repo = new DexieFriendPaymentRequestRepository()
+    await repo.addIfNew(request('a:1'))
+    await repo.addIfNew(request('a:2'))
+    await repo.settle('a:1', 'declined')
+    await repo.settle('a:2', 'paid')
+
+    expect(await repo.reopen('a:1')).toBe(true)
+    expect((await repo.get('a:1'))?.status).toBe('pending')
+    expect(await repo.reopen('a:1')).toBe(false)
+    expect(await repo.reopen('a:2')).toBe(false)
+    expect(await repo.reopen('a:none')).toBe(false)
+  })
+
   it('two answers at once settle it only once', async () => {
     const repo = new DexieFriendPaymentRequestRepository()
     await repo.addIfNew(request('a:1'))
