@@ -44,7 +44,7 @@ describe('contact-relation', () => {
   })
 
   it('shortens an npub', () => {
-    expect(shortNpub('npub1lkx3dnabcdefghijklmnopq3s0g')).toBe('npub1lkx3d…q3s0g')
+    expect(shortNpub('npub1lkx3dnabcdefghijklmnopq3s0g')).toBe('lkx3…3s0g')
     expect(shortNpub('short')).toBe('short')
   })
 })

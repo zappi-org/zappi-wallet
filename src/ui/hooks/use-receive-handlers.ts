@@ -57,7 +57,8 @@ export interface ReceiveHandlers {
     review: PendingIncomingReview
     transactionId?: string
   }) => Promise<void>
-  handleRejectIncomingReview: (review: PendingIncomingReview) => Promise<void>
+  /** `quiet` leaves the open review sheet alone: a caller deleting several tokens clears it once at the end. */
+  handleRejectIncomingReview: (review: PendingIncomingReview, opts?: { quiet?: boolean }) => Promise<void>
   handlePaymentReceived: (receivedAmount: number, type: 'lightning' | 'ecash') => Promise<void>
 }
 
@@ -162,7 +163,7 @@ export function useReceiveHandlers(deps: UseReceiveHandlersDeps): ReceiveHandler
     }
   }, [serviceRegistry, resolveReview, settings.posDevices])
 
-  const handleRejectIncomingReview = useCallback(async (review: PendingIncomingReview) => {
+  const handleRejectIncomingReview = useCallback(async (review: PendingIncomingReview, opts?: { quiet?: boolean }) => {
     if (serviceRegistry) {
       await serviceRegistry.processedStore.save({
         externalId: review.externalId,
@@ -176,7 +177,7 @@ export function useReceiveHandlers(deps: UseReceiveHandlersDeps): ReceiveHandler
       removeIncomingReview(review.externalId)
     }
 
-    onRejected()
+    if (!opts?.quiet) onRejected()
   }, [serviceRegistry, removeIncomingReview, onRejected])
 
   // Lightning toast is handled globally by bridge.ts (mint-quote:redeemed)

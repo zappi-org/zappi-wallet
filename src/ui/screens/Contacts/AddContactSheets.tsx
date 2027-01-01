@@ -230,7 +230,10 @@ export function ScanConfirmSheet({ target, busy, onSave, onClose }: {
         <div className="px-5 pb-6 space-y-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-body font-semibold text-foreground">?</div>
-            <p className="min-w-0 truncate text-body font-semibold text-foreground">{shortNpub(target.npub)}</p>
+            <div className="min-w-0">
+              <p className="truncate text-body font-semibold text-foreground">{t('contacts.unnamed')}</p>
+              <p className="truncate text-caption text-foreground-muted">{shortNpub(target.npub)}</p>
+            </div>
           </div>
           <label className={`${fieldClass} gap-3`}>
             <span className="text-caption text-foreground-muted">{t('contacts.name')}</span>

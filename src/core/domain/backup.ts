@@ -191,6 +191,8 @@ function readRelation(r: unknown, latest: number): BackupRelation | null {
   for (const t of [r.receivedAt, r.requestedAt]) {
     if (t !== undefined && (!isTime(t) || t > latest)) return null
   }
+  const answered = readAnswered(r.answered, latest)
+  if (answered === null) return null
   if (r.state === 'incoming' && r.receivedAt === undefined) return null
   if (r.state === 'outgoing' && r.requestedAt === undefined) return null
   return {
@@ -201,7 +203,16 @@ function readRelation(r: unknown, latest: number): BackupRelation | null {
     closedAt: r.closedAt,
     ...(r.receivedAt !== undefined && { receivedAt: r.receivedAt as number }),
     ...(r.requestedAt !== undefined && { requestedAt: r.requestedAt as number }),
+    ...(answered && { answered }),
   }
+}
+
+/** Absent is fine (undefined); a malformed one fails the whole file like any other bad field (null). */
+function readAnswered(a: unknown, latest: number): BackupRelation['answered'] | null | undefined {
+  if (a === undefined) return undefined
+  if (!isRecord(a) || (a.outcome !== 'accepted' && a.outcome !== 'declined')) return null
+  if (!isTime(a.at) || a.at > latest) return null
+  return { outcome: a.outcome, at: a.at }
 }
 
 function readAll<T>(list: unknown, read: (item: unknown) => T | null, keyOf: (item: T) => string): T[] | null {

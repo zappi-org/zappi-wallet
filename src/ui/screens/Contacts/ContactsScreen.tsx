@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react'
+import { InboxButton } from '@/ui/components/common/InboxButton'
 import { Plus, Search, Pencil, ArrowUpRight, Loader2, UserPlus, UserCheck, Ban, X } from 'lucide-react'
 import { IdentificationIcon } from '@heroicons/react/24/outline'
 import { useTranslation } from 'react-i18next'
@@ -36,9 +37,10 @@ type PrepareResult = { ok: true; prepared: Prepared } | { ok: false; message: st
 export interface ContactsScreenProps {
   /** Called with validated data + contact name + selected mint when send is confirmed */
   onSendToContact?: (validatedData: ValidatedData, displayName: string, mintUrl: string) => void
+  onOpenInbox?: () => void
 }
 
-export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
+export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenProps) {
   const { t } = useTranslation()
   const addToast = useAppStore((s) => s.addToast)
   const settings = useAppStore((s) => s.settings)
@@ -72,10 +74,10 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   const orphanRows = useMemo<Contact[]>(() => rels.orphanIncoming.map((r) => {
     const npub = rels.npubOf(r.pubkey)
     return {
-      id: `incoming-${r.pubkey}`, name: shortNpub(npub), address: npub, addressType: 'npub',
+      id: `incoming-${r.pubkey}`, name: t('contacts.unnamed'), address: npub, addressType: 'npub',
       addresses: [{ id: r.pubkey, value: npub, type: 'npub' }], createdAt: 0, updatedAt: 0,
     }
-  }), [rels])
+  }), [rels, t])
 
   const filtered = useMemo(() => {
     if (!searchQuery.trim()) return [...orphanRows, ...contacts]
@@ -427,18 +429,22 @@ export function ContactsScreen({ onSendToContact }: ContactsScreenProps) {
   return (
     <div className="h-full bg-background text-foreground flex flex-col pt-safe">
       {/* Header */}
-      <header className="relative flex items-center justify-between px-5 h-14 shrink-0">
-        <div className="w-10" />
-        <h1 className="absolute inset-0 flex items-center justify-center text-subtitle font-semibold text-foreground pointer-events-none">
+      <header className="relative flex items-center px-5 h-14 shrink-0">
+        {/* Title sits in the space left of the chips and truncates, so it can never run under them on a narrow screen. */}
+        <h1 className="min-w-0 flex-1 truncate pr-2 text-subtitle font-semibold text-foreground">
           {t('contacts.title')}
         </h1>
-        <button
-          onClick={handleAdd}
-          className="w-10 h-10 rounded-lg flex items-center justify-center hover:bg-foreground/[0.04] active:bg-foreground/[0.06] transition-colors z-10"
-          aria-label={t('contacts.addContact')}
-        >
-          <Plus className="w-[22px] h-[22px] text-foreground" strokeWidth={1.8} />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {onOpenInbox && <InboxButton onClick={onOpenInbox} label={t('inbox.openChip')} />}
+          <button
+            onClick={handleAdd}
+            className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-50 px-3 text-caption font-medium text-brand-700 transition-colors active:opacity-80"
+            aria-label={t('contacts.addContact')}
+          >
+            <Plus className="h-[18px] w-[18px] text-brand-700" strokeWidth={1.5} absoluteStrokeWidth />
+            <span className="whitespace-nowrap">{t('inbox.addChip')}</span>
+          </button>
+        </div>
       </header>
 
       {/* Search */}

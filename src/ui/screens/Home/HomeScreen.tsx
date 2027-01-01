@@ -18,6 +18,7 @@ import {
 } from "../../components/wallet/homeRecentRow";
 import { SwapOutProgressModal } from "@/ui/screens/SwapOut/SwapOutProgress";
 import { SwapOutStatusPill } from "@/ui/components/wallet/SwapOutStatusPill";
+import { InboxButton } from "@/ui/components/common/InboxButton";
 import { pickSwapOutChipPayout } from "@/ui/utils/swap-out-labels";
 import { useRunPushOpenIntent } from "@/ui/utils/push-open-intent";
 import { markSwapOutSeen, readSeenSwapOuts } from "@/ui/utils/swap-out-seen";
@@ -37,6 +38,7 @@ import type { Transaction } from "@/core/domain/transaction";
 export interface HomeScreenProps {
   onSettings?: () => void;
   onProfile: () => void;
+  onOpenInbox?: () => void;
   onNotifications?: () => void;
   /** Kept for the mint-detail deep link; home itself now expands the drawer. */
   onTransactions?: (mintUrl?: string) => void;
@@ -53,6 +55,7 @@ export interface HomeScreenProps {
 
 export function HomeScreen({
   onProfile,
+  onOpenInbox,
   onAddMint,
   onMintDetails,
   onSend,
@@ -295,16 +298,19 @@ export function HomeScreen({
             <User className="w-[19px] h-[19px]" strokeWidth={2} />
           </button>
         </div>
-        {chipPayout && (
-          <SwapOutStatusPill
-            payout={chipPayout}
-            onOpen={(payout) => setSelectedPayoutId(payout.id)}
-            onAcknowledge={(payout) => {
-              markSwapOutSeen(payout.id);
-              setSeenPayouts(readSeenSwapOuts());
-            }}
-          />
-        )}
+        <div className="flex items-center gap-1">
+          {chipPayout && (
+            <SwapOutStatusPill
+              payout={chipPayout}
+              onOpen={(payout) => setSelectedPayoutId(payout.id)}
+              onAcknowledge={(payout) => {
+                markSwapOutSeen(payout.id);
+                setSeenPayouts(readSeenSwapOuts());
+              }}
+            />
+          )}
+          {onOpenInbox && <InboxButton onClick={onOpenInbox} />}
+        </div>
       </div>
 
       {/* Fixed top: Balance + Cards */}

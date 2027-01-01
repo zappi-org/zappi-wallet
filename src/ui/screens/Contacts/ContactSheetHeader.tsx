@@ -11,7 +11,7 @@ export function ContactSheetHeader({ id, title, onClose }: { id: string; title: 
         type="button"
         onClick={onClose}
         aria-label={t('common.close')}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-foreground-muted active:opacity-80"
+        className="relative flex h-8 w-8 shrink-0 before:absolute before:-inset-1.5 before:content-[''] items-center justify-center rounded-full bg-foreground/[0.06] text-foreground-muted active:opacity-80"
       >
         <X className="h-4 w-4" strokeWidth={1.5} absoluteStrokeWidth />
       </button>
