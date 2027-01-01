@@ -151,7 +151,7 @@ export class AccountBackupService implements AccountBackupUseCase {
     // Never earlier than a time the relations hold: a clock that ran fast would otherwise
     // leave a closedAt in the future, and the reader refuses a file like that.
     const latest = relations.reduce(
-      (max, r) => Math.max(max, r.closedAt, r.receivedAt ?? 0, r.requestedAt ?? 0),
+      (max, r) => Math.max(max, r.closedAt, r.receivedAt ?? 0, r.requestedAt ?? 0, r.answered?.at ?? 0),
       this.now(),
     )
     return {

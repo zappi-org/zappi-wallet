@@ -24,8 +24,12 @@ export class DexieIncomingReviewQueue implements IncomingReviewQueue {
   ) {}
 
   async enqueue(review: PendingIncomingReview): Promise<void> {
-    // Durable first (PK=externalId — put is idempotent), UI mirror after
-    await getDatabase().incomingReviews.put(toRecord(review))
+    // Durable first (PK=externalId — put is idempotent), UI mirror after. A replay must not un-hold a kept token.
+    const table = getDatabase().incomingReviews
+    await getDatabase().transaction('rw', table, async () => {
+      const kept = (await table.get(review.externalId))?.held
+      await table.put({ ...toRecord(review), held: kept || review.held })
+    })
     this.notify?.onEnqueued?.(review)
     await this.trim()
   }
@@ -48,14 +52,18 @@ export class DexieIncomingReviewQueue implements IncomingReviewQueue {
   async close(externalId: string, outcome: ReviewOutcome): Promise<void> {
     const db = getDatabase()
     // One transaction: a crash cannot leave the token gone with no record, or both kept.
-    const closed = await db.transaction('rw', db.incomingReviews, db.incomingReviewHistory, async () => {
-      const row = await db.incomingReviews.get(externalId)
-      if (!row) return false
-      await db.incomingReviewHistory.put(toHistory(row, outcome, Date.now()))
-      await db.incomingReviews.delete(externalId)
-      return true
-    })
-    if (closed) this.notify?.onRemoved?.(externalId)
+    await db.transaction('rw', db.incomingReviews, db.incomingReviewHistory, () => this.moveToHistory(externalId, outcome))
+    // Also when the row was already gone (another tab closed it): the UI mirror may still show it.
+    this.notify?.onRemoved?.(externalId)
+  }
+
+  private async moveToHistory(externalId: string, outcome: ReviewOutcome, skipHeld = false): Promise<boolean> {
+    const db = getDatabase()
+    const row = await db.incomingReviews.get(externalId)
+    if (!row || (skipHeld && row.held)) return false
+    await db.incomingReviewHistory.put(toHistory(row, outcome, Date.now()))
+    await db.incomingReviews.delete(externalId)
+    return true
   }
 
   async hold(externalId: string): Promise<void> {
@@ -71,11 +79,16 @@ export class DexieIncomingReviewQueue implements IncomingReviewQueue {
   // shortcut: a token let go over the limit keeps its 'pending' processed mark (this adapter has no
   // processedStore), which only keeps a replay from bringing it back; mark it skipped if that is ever listed.
   private async trim(): Promise<void> {
-    const rows = await getDatabase().incomingReviews.orderBy('queuedAt').toArray()
-    const waiting = rows.filter((r) => !r.held)
-    for (const id of reviewsOverLimit(waiting, INCOMING_REVIEW.WAITING_LIMIT)) {
-      await this.close(id, 'deleted')
-    }
+    const db = getDatabase()
+    // One transaction, so a token the user holds while this runs is not let go.
+    const closed = await db.transaction('rw', db.incomingReviews, db.incomingReviewHistory, async () => {
+      const rows = await db.incomingReviews.orderBy('queuedAt').toArray()
+      const over = reviewsOverLimit(rows.filter((r) => !r.held), INCOMING_REVIEW.WAITING_LIMIT)
+      const done: string[] = []
+      for (const id of over) if (await this.moveToHistory(id, 'deleted', true)) done.push(id)
+      return done
+    })
+    for (const id of closed) this.notify?.onRemoved?.(id)
   }
 }
 

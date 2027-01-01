@@ -96,6 +96,17 @@ describe('AccountBackupService.backupNow', () => {
     expect(saved(store, 1).generation).not.toBe(first.generation)
   })
 
+  it('never dates the file before an answer it holds, so a fast clock cannot make the backup unreadable', async () => {
+    const { service, store } = setup({
+      contacts: [contact('a', 1, 'x')],
+      relations: [relation('1', 2, 'z', { closedAt: 0, answered: { outcome: 'accepted', at: 5000 } })],
+    })
+
+    await service.backupNow()
+
+    expect(saved(store).createdAt).toBe(5000)
+  })
+
   it('saves a contact\'s default address', async () => {
     const withDefault = { ...contact('a', 2, 'x', 'Alice'), addresses: [{ id: 'k', value: 'a@d.test', type: 'nip05' as const }], defaultAddressId: 'k' }
     const { service, store } = setup({ contacts: [withDefault] })

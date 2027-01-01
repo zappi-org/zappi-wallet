@@ -79,6 +79,14 @@ describe('DexieIncomingReviewQueue', () => {
     expect(all[0].queuedAt).toBe(2_000)
   })
 
+  it('a replay of a held token keeps it held', async () => {
+    await queue.enqueue(makeReview())
+    await queue.hold('event-1')
+    await queue.enqueue(makeReview({ queuedAt: 2_000 }))
+
+    expect((await queue.listAll()).map((r) => [r.externalId, r.held, r.queuedAt])).toEqual([['event-1', true, 2_000]])
+  })
+
   it('listByMint absorbs trailing-slash variants and sorts by queuedAt', async () => {
     await queue.enqueue(makeReview({ externalId: 'b', queuedAt: 2 }))
     await queue.enqueue(
@@ -122,7 +130,7 @@ describe('DexieIncomingReviewQueue', () => {
     expect(pathMatched).toEqual([])
   })
 
-  it('close deletes the row and notifies; closing a missing id is a no-op', async () => {
+  it('close deletes the row and notifies; closing a missing id changes nothing', async () => {
     await queue.enqueue(makeReview())
 
     await queue.close('event-1', 'deleted')
@@ -176,11 +184,11 @@ describe('DexieIncomingReviewQueue', () => {
       expect(onRemoved).toHaveBeenCalledWith('to-close')
     })
 
-    it('closing one that is not there changes nothing and tells nobody', async () => {
+    it('closing one that is not there leaves no record but still lets the UI mirror drop it', async () => {
       await queue.close('missing', 'deleted')
 
       expect(await queue.listClosed()).toEqual([])
-      expect(onRemoved).not.toHaveBeenCalled()
+      expect(onRemoved).toHaveBeenCalledWith('missing')
     })
 
     it('lists the newest first and keeps what each outcome was', async () => {
