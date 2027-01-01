@@ -1218,6 +1218,7 @@ export default {
   incomingToken: {
     title: "Token dari pengirim tak dikenal",
     unknown: "Pengirim tak dikenal",
+    titleFrom: "Token dari {{name}}",
     known: "Mint yang kamu pakai",
     newMint: "Mint baru",
     memo: "Catatan {{memo}}",
@@ -1283,6 +1284,7 @@ export default {
       deleted: 'Permintaan dihapus',
       undo: 'Urungkan',
       deleteFailed: 'Gagal menghapus. Coba lagi',
+      undoFailed: 'Tidak bisa dibatalkan. Coba lagi',
       pay: 'Bayar',
       titleOf: 'Permintaan dari {{name}}',
       titleUnnamed: 'Permintaan dari teman tanpa nama',
@@ -1530,6 +1532,7 @@ export default {
       mintLine: 'Terima di {{mint}}',
       note: 'Jika {{name}} tidak melihatnya dalam {{days}} hari, permintaan kedaluwarsa.',
       submit: 'Kirim permintaan',
+      noMint: 'Belum ada mint untuk menerima. Tambahkan mint dulu',
       sent: 'Permintaan dikirim ke {{name}}',
       error: {
         invalidAmount: 'Periksa jumlahnya',

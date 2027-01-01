@@ -150,6 +150,12 @@ describe('FriendPaymentRequestService', () => {
       expect(emit.mock.calls.filter(([e]) => e.type === 'payment-request:changed')).toEqual([[{ type: 'payment-request:changed', payload: { id: `${FRIEND}:r1` } }]])
     })
 
+    it('clearing a request that had already run out leaves it expired, not declined', async () => {
+      clock = NOW + 10 * 3600_000 * 24
+      expect(await service.decline(`${FRIEND}:r1`)).toBe(true)
+      expect((await service.get(`${FRIEND}:r1`))?.status).toBe('expired')
+    })
+
     it('cannot pay what was declined, nor decline what was paid', async () => {
       await service.decline(`${FRIEND}:r1`)
       expect(await service.markPaid(`${FRIEND}:r1`)).toBe(false)

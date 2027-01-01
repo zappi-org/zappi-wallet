@@ -18,6 +18,7 @@ export interface HomeChipCardProps {
   onMore?: () => void
   primaryLabel: string
   onPrimary: () => void
+  primaryDisabled?: boolean
   secondaryLabel: string
   onSecondary: () => void
   busy?: boolean
@@ -32,7 +33,7 @@ export interface HomeChipCardProps {
  * same frame and motion as the swap chip's card. Like that card it is a labelled dialog without aria-modal;
  * focus moves to its title and Escape closes it.
  */
-export function HomeChipCard({ open, icon, title, subtitle, moreLabel, onMore, primaryLabel, onPrimary, secondaryLabel, onSecondary, busy, onDetails, onClose }: HomeChipCardProps) {
+export function HomeChipCard({ open, icon, title, subtitle, moreLabel, onMore, primaryLabel, onPrimary, primaryDisabled, secondaryLabel, onSecondary, busy, onDetails, onClose }: HomeChipCardProps) {
   const reduce = useReducedMotion()
   const fade = (delay = 0) => ({ duration: reduce ? 0 : 0.16, delay: reduce ? 0 : delay })
   const titleRef = useRef<HTMLButtonElement>(null)
@@ -80,7 +81,7 @@ export function HomeChipCard({ open, icon, title, subtitle, moreLabel, onMore, p
               </button>
             )}
             <div className="flex flex-col gap-1">
-              <Button variant="primary" size="md" className="h-11" loading={busy} onClick={onPrimary}>{primaryLabel}</Button>
+              <Button variant="primary" size="md" className="h-11" loading={busy} disabled={primaryDisabled} onClick={onPrimary}>{primaryLabel}</Button>
               <Button variant="ghost" size="md" className="h-11" disabled={busy} onClick={onSecondary}>{secondaryLabel}</Button>
             </div>
           </motion.div>

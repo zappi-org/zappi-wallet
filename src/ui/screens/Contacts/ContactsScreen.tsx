@@ -163,13 +163,15 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
 
   const answerIncoming = useCallback(async (accept: boolean) => {
     if (!incomingTarget) return
-    const { pubkey, name, npub, isContact } = incomingTarget
+    const { pubkey, npub, isContact } = incomingTarget
     setRelationBusy(true)
     try {
       if (await runAction(pubkey, accept ? 'accept' : 'decline') === 'failed') return
       if (accept && !isContact) {
-        await createContact({ name, addresses: [npub] })
-        showRecent(t('contacts.relation.addedContact', { name }))
+        // Named after its key, as the inbox does: the row's own name is the translated "unnamed".
+        const saved = shortNpub(npub)
+        await createContact({ name: saved, addresses: [npub] })
+        showRecent(t('contacts.relation.addedContact', { name: saved }))
       }
     } finally {
       setRelationBusy(false)

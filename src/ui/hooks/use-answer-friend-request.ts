@@ -22,8 +22,8 @@ export function useAnswerFriendRequest() {
   const [answeringKeys, setAnsweringKeys] = useState<string[]>([])
 
   const answer = useCallback(
-    async (pubkey: string, action: 'accept' | 'decline'): Promise<void> => {
-      if (answering.current.has(pubkey)) return
+    async (pubkey: string, action: 'accept' | 'decline'): Promise<boolean> => {
+      if (answering.current.has(pubkey)) return false
       answering.current.add(pubkey)
       setAnsweringKeys([...answering.current])
       // Read before acting: once answered the request no longer counts as incoming.
@@ -37,11 +37,11 @@ export function useAnswerFriendRequest() {
         }
         if (outcome === 'failed') {
           addToast({ type: 'error', message: t('contacts.relation.failed'), duration: 3000 })
-          return
+          return false
         }
         // The change is kept; the person is told it did not reach the other side.
         if (outcome === 'kept') addToast({ type: 'error', message: t('contacts.relation.notDelivered'), duration: 4000 })
-        if (action !== 'accept' || !isNew) return
+        if (action !== 'accept' || !isNew) return true
         const npub = crypto.encodeNpub(pubkey)
         const name = shortNpub(npub)
         try {
@@ -51,6 +51,7 @@ export function useAnswerFriendRequest() {
         } catch {
           addToast({ type: 'error', message: t('inbox.acceptedNotSaved'), duration: 4000 })
         }
+        return true
       } finally {
         answering.current.delete(pubkey)
         setAnsweringKeys([...answering.current])

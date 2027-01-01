@@ -10,6 +10,7 @@ import { useInbox, type InboxItem } from '@/ui/hooks/use-inbox'
 import { usePersonName } from '@/ui/hooks/use-person-name'
 import { agoLabel, durationLabel } from '@/utils/relative-time'
 import { useFormatSats } from '@/utils/format'
+import { groupTokens } from '@/ui/utils/token-groups'
 import { swapOutStageLabel } from '@/ui/utils/swap-out-labels'
 import { toNumber } from '@/core/domain/amount'
 import type { PendingIncomingReview } from '@/core/types'
@@ -50,6 +51,12 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
   const { answer, locked } = useAnswerFriendRequest()
   const { known, whoIs } = usePersonName()
   const [chip, setChip] = useState<Chip>(initialChip)
+  // Each time the sheet opens it starts on its category again (it stays mounted, so closing keeps its animation and focus).
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
+    if (isOpen) setChip(initialChip)
+  }
   const mintUrls = [...active, ...history].flatMap((i) =>
     i.kind === 'token' ? [i.review.token.mintUrl] : i.kind === 'closed-token' ? [i.closed.mintUrl] : [],
   )
@@ -111,24 +118,23 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
     swap: 'bg-foreground/[0.06] text-foreground',
   }
 
-  // Waiting tokens from one sender are one row ("3 in a bundle"); a kept token stays a row of its own.
+  // Waiting tokens from one sender are one row ("3 in a bundle"); a kept token, or one with no sender, stays a row of its own.
   const tokenRows = (items: InboxItem[]) => {
     const waiting = items.flatMap((i) => (i.kind === 'token' && !i.review.held ? [i] : []))
-    const groups = new Map<string, typeof waiting>()
-    for (const i of waiting) groups.set(i.review.senderPubkey ?? '', [...(groups.get(i.review.senderPubkey ?? '') ?? []), i])
-    const bundled = new Set(waiting.filter((i) => (groups.get(i.review.senderPubkey ?? '')?.length ?? 0) > 1).map((i) => i.id))
+    const groups = groupTokens(waiting).filter((g) => g.items.length > 1)
+    const groupOf = (id: string) => groups.find((g) => g.items.some((i) => i.id === id))
     const seen = new Set<string>()
     return items.flatMap((i): ReactNode[] => {
-      if (i.kind !== 'token' || !bundled.has(i.id)) return [row(i)]
-      const sender = i.review.senderPubkey ?? ''
-      if (seen.has(sender)) return []
-      seen.add(sender)
-      const group = groups.get(sender) ?? []
-      const mints = new Set(group.map((g) => g.review.token.mintUrl)).size
-      const total = group.reduce((sum, g) => sum + toNumber(g.review.token.amount), 0)
-      return [frame(`bundle:${sender}`, {
-        Icon: ArrowDownLeft, tone: TONE.token, name: senderName(sender || undefined), kind: t('inbox.chipTokens'),
-        detail: t('inbox.bundle', { count: group.length, mints }), amount: formatSats(total), onOpen: () => onOpenToken(i.review),
+      const group = groupOf(i.id)
+      if (!group) return [row(i)]
+      if (seen.has(group.key)) return []
+      seen.add(group.key)
+      const first = group.items[0]
+      const mints = new Set(group.items.map((g) => g.review.token.mintUrl)).size
+      const total = group.items.reduce((sum, g) => sum + toNumber(g.review.token.amount), 0)
+      return [frame(`bundle:${group.key}`, {
+        Icon: ArrowDownLeft, tone: TONE.token, name: senderName(first.review.senderPubkey), kind: t('inbox.chipTokens'),
+        detail: t('inbox.bundle', { count: group.items.length, mints }), amount: formatSats(total), onOpen: () => onOpenToken(first.review),
       })]
     })
   }

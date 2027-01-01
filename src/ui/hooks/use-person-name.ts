@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { shortNpub } from '@/utils/contact-relation'
+import { contactPubkey, shortNpub } from '@/utils/contact-relation'
 import { useContacts } from './use-contacts'
 import { useServiceRegistry } from './use-service-registry'
 
@@ -15,7 +15,8 @@ export function usePersonName() {
   const known = useCallback(
     (pubkey: string) => {
       const npub = crypto.encodeNpub(pubkey)
-      return contacts.find((c) => c.addresses?.some((a) => a.value === npub))?.name
+      // The npub as typed, or an nprofile / npub that decodes to the same key.
+      return contacts.find((c) => c.addresses?.some((a) => a.value === npub) || contactPubkey(c.addresses ?? [], {}) === pubkey)?.name
     },
     [crypto, contacts],
   )

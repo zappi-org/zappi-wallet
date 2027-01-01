@@ -16,6 +16,8 @@ const registry = {
   crypto: { encodeNpub: (hex: string) => `npub-of-${hex}` },
 }
 
+let names: Record<string, string> = {}
+vi.mock('@/ui/hooks/use-person-name', () => ({ usePersonName: () => ({ known: (pk: string) => names[pk], whoIs: (pk: string) => pk }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: typeof state) => unknown) => sel(state) }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => registry }))
@@ -57,6 +59,24 @@ function setup(current = review('a'), over: Partial<React.ComponentProps<typeof 
 }
 
 describe('IncomingTokenReview', () => {
+  it('a sender who is in the address book is named, not treated as a stranger, and cannot be blocked from here', () => {
+    names = { 'sender-pk': 'Alice' }
+    setup()
+    expect(screen.getByText('incomingToken.titleFrom')).toBeTruthy()
+    expect(screen.getByText('Alice')).toBeTruthy()
+    expect(screen.queryByText('incomingToken.unknown')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'incomingToken.block' })).toBeNull()
+    names = {}
+  })
+
+  it('a contact named after its own key is still a stranger', () => {
+    names = { 'sender-pk': 'npub1abc' }
+    setup()
+    expect(screen.getByText('incomingToken.title')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'incomingToken.block' })).toBeTruthy()
+    names = {}
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     state.settings.mints = ['https://known.mint']

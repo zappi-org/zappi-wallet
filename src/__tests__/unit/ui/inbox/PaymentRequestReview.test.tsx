@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
@@ -8,6 +8,7 @@ const decline = vi.fn()
 const addToast = vi.fn()
 let known: string | undefined = 'Bob'
 let balanceByMint: Record<string, number> = { 'https://mine': 64000 }
+let loadingBalance = false
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, o?: Record<string, string>) => (o ? `${key}:${Object.values(o).join(',')}` : key), i18n: { language: 'en' } }),
 }))
@@ -18,7 +19,7 @@ vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({
 vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => ({ crypto: { encodeNpub: (pk: string) => `npub1${pk}abcdefghij` }, friendPaymentRequest: { decline } }) }))
 vi.mock('@/ui/hooks/use-person-name', () => ({ usePersonName: () => ({ known: () => known, whoIs: () => 'x' }) }))
 vi.mock('@/ui/hooks/use-mint-metadata', () => ({ useMintMetadata: () => ({ getDisplayName: (u: string) => `mint:${u}` }) }))
-vi.mock('@/ui/hooks/use-wallet', () => ({ useWallet: () => ({ balance: { byMint: balanceByMint } }) }))
+vi.mock('@/ui/hooks/use-wallet', () => ({ useWallet: () => ({ totalBalance: Object.values(balanceByMint).reduce((a, b) => a + b, 0), isLoadingBalance: loadingBalance }) }))
 vi.mock('@/utils/format', () => ({ useFormatSats: () => (n: number) => `₿ ${n}`, useFormatFiat: () => (n: number) => `≈ ${n / 1000}` }))
 
 import { PaymentRequestReview } from '@/ui/screens/Inbox/PaymentRequestReview'
@@ -42,6 +43,7 @@ describe('PaymentRequestReview', () => {
     decline.mockResolvedValue(true)
     known = 'Bob'
     balanceByMint = { 'https://mine': 64000 }
+    loadingBalance = false
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
   })
@@ -115,7 +117,33 @@ describe('PaymentRequestReview', () => {
     expect(pay().disabled).toBe(true)
   })
 
+  it('a balance that has not been read yet is not "short": nothing is judged and pay waits', () => {
+    balanceByMint = {}
+    loadingBalance = true
+    setup()
+    expect(screen.queryByText(/inbox.request.short/)).toBeNull()
+    expect(pay().disabled).toBe(true)
+  })
+
+  it('a second press on Pay hands over only once', async () => {
+    const p = setup()
+    await userEvent.click(pay())
+    await userEvent.click(pay())
+    expect(p.onPay).toHaveBeenCalledTimes(1)
+  })
+
   describe('deleting from the ⋯ menu', () => {
+    it('while the delete runs, Pay and Cancel are off', async () => {
+      let done!: (v: boolean) => void
+      decline.mockReturnValue(new Promise<boolean>((r) => { done = r }))
+      setup()
+      await userEvent.click(screen.getByRole('button', { name: 'contacts.relation.moreActions' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'inbox.request.delete' }))
+      expect(pay().disabled).toBe(true)
+      expect((screen.getByRole('button', { name: 'common.cancel' }) as HTMLButtonElement).disabled).toBe(true)
+      await act(async () => { done(true) })
+    })
+
     const openMenu = () => userEvent.click(screen.getByRole('button', { name: 'contacts.relation.moreActions' }))
     const del = () => screen.findByRole('menuitem', { name: 'inbox.request.delete' }).then((item) => userEvent.click(item))
 

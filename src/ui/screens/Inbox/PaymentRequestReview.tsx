@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2 } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
@@ -10,7 +10,6 @@ import { usePersonName } from '@/ui/hooks/use-person-name'
 import { useWallet } from '@/ui/hooks/use-wallet'
 import { useAppStore } from '@/store'
 import { tintButton } from '@/ui/screens/Contacts/contact-styles'
-import { spendableByMint } from '@/store/selectors'
 import { shortNpub } from '@/utils/contact-relation'
 import { useFormatFiat, useFormatSats } from '@/utils/format'
 import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
@@ -32,15 +31,18 @@ export interface PaymentRequestReviewProps {
  * (Lightning into the requested mint), so only an empty wallet blocks.
  */
 export function PaymentRequestReview({ request, onPay, onClose, onRemoved }: PaymentRequestReviewProps) {
+  // While a delete or a hand-off to the send flow is under way nothing else can be pressed: a delete and a payment must not race.
+  const [busy, setBusy] = useState(false)
+  if (!request && busy) setBusy(false) // a hand-off closed the sheet: the next request starts free
   // Opened over the inbox sheet (z-70), so its backdrop has to sit above that sheet to dim it.
   return (
-    <BottomSheet isOpen={!!request} onClose={onClose} ariaLabelledBy="payment-request-title" portal closeWhenCovered backdropZClass="z-[80]" sheetZClass="z-[90]">
-      {request && <Body key={request.id} request={request} onPay={onPay} onClose={onClose} onRemoved={onRemoved} />}
+    <BottomSheet isOpen={!!request} onClose={busy ? () => {} : onClose} ariaLabelledBy="payment-request-title" portal closeWhenCovered backdropZClass="z-[80]" sheetZClass="z-[90]">
+      {request && <Body key={request.id} request={request} onPay={onPay} onClose={onClose} onRemoved={onRemoved} busy={busy} setBusy={setBusy} />}
     </BottomSheet>
   )
 }
 
-function Body({ request, onPay, onClose, onRemoved }: { request: IncomingPaymentRequest; onPay: PaymentRequestReviewProps['onPay']; onClose: () => void; onRemoved: PaymentRequestReviewProps['onRemoved'] }) {
+function Body({ request, onPay, onClose, onRemoved, busy, setBusy }: { request: IncomingPaymentRequest; onPay: PaymentRequestReviewProps['onPay']; onClose: () => void; onRemoved: PaymentRequestReviewProps['onRemoved']; busy: boolean; setBusy: (busy: boolean) => void }) {
   const { t } = useTranslation()
   const { crypto, friendPaymentRequest } = useServiceRegistry()
   const addToast = useAppStore((s) => s.addToast)
@@ -48,12 +50,8 @@ function Body({ request, onPay, onClose, onRemoved }: { request: IncomingPayment
   const formatFiat = useFormatFiat()
   const { known } = usePersonName()
   const { getDisplayName } = useMintMetadata(request.mints)
-  const { balance } = useWallet()
-  const swapOutInFlight = useAppStore((s) => s.swapOutInFlightByMint ?? {})
-  const have = useMemo(
-    () => Object.values(spendableByMint(balance.byMint, swapOutInFlight)).reduce((sum, n) => sum + n, 0),
-    [balance.byMint, swapOutInFlight],
-  )
+  // The whole wallet's spendable balance; until it has been read it is not 0, so nothing is judged yet.
+  const { totalBalance: have, isLoadingBalance } = useWallet()
   // Read once when the sheet opens: a request that runs out while it is open is caught by the send flow.
   const [openedAt] = useState(() => Date.now())
   const expired = request.expiresAt <= openedAt
@@ -61,7 +59,7 @@ function Body({ request, onPay, onClose, onRemoved }: { request: IncomingPayment
   // A contact saved from a bare key is named after that key: it says nothing, so it counts as unnamed.
   const saved = known(request.from)
   const name = saved && !saved.startsWith('npub1') ? saved : undefined
-  const missing = Math.max(0, request.amount - have)
+  const missing = isLoadingBalance ? 0 : Math.max(0, request.amount - have)
   const fiat = formatFiat(request.amount)
   const mint = request.mints[0]
   const removing = useRef(false)
@@ -69,6 +67,7 @@ function Body({ request, onPay, onClose, onRemoved }: { request: IncomingPayment
   const remove = async () => {
     if (removing.current) return
     removing.current = true
+    setBusy(true)
     try {
       // false: it was not waiting any more (paid or ended elsewhere); the inbox shows where it went.
       if (await friendPaymentRequest.decline(request.id)) onRemoved(request)
@@ -80,6 +79,7 @@ function Body({ request, onPay, onClose, onRemoved }: { request: IncomingPayment
       addToast({ type: 'error', message: t('inbox.request.deleteFailed'), duration: 3000 })
     } finally {
       removing.current = false
+      setBusy(false)
     }
   }
 
@@ -94,7 +94,7 @@ function Body({ request, onPay, onClose, onRemoved }: { request: IncomingPayment
         </div>
         <OverflowMenu
           label={t('contacts.relation.moreActions')}
-          items={[{ label: t('inbox.request.delete'), icon: <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} absoluteStrokeWidth />, onSelect: () => void remove(), danger: true }]}
+          items={busy ? [] : [{ label: t('inbox.request.delete'), icon: <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} absoluteStrokeWidth />, onSelect: () => void remove(), danger: true }]}
         />
       </div>
 
@@ -114,14 +114,14 @@ function Body({ request, onPay, onClose, onRemoved }: { request: IncomingPayment
         )}
         <div className="flex items-center justify-between gap-3">
           <span className="text-caption text-foreground-muted">{t('inbox.request.balance')}</span>
-          <span className={`text-body font-medium ${missing > 0 ? 'text-accent-danger' : 'text-foreground'}`}>{formatSats(have)}</span>
+          <span className={`text-body font-medium ${missing > 0 ? 'text-accent-danger' : 'text-foreground'}`}>{isLoadingBalance ? '…' : formatSats(have)}</span>
         </div>
         {missing > 0 && <p className="text-caption text-accent-danger">{t('inbox.request.short', { amount: formatSats(missing) })}</p>}
       </div>
 
       <div className="flex gap-2">
-        <Button variant="secondary" size="lg" onClick={onClose} className={`flex-1 ${tintButton}`}>{t('common.cancel')}</Button>
-        <Button variant="brand" size="lg" disabled={expired || missing > 0} onClick={() => onPay(request)} className="flex-1">{t('inbox.request.pay')}</Button>
+        <Button variant="secondary" size="lg" disabled={busy} onClick={onClose} className={`flex-1 ${tintButton}`}>{t('common.cancel')}</Button>
+        <Button variant="brand" size="lg" disabled={busy || expired || isLoadingBalance || missing > 0} onClick={() => { setBusy(true); onPay(request) }} className="flex-1">{t('inbox.request.pay')}</Button>
       </div>
     </div>
   )

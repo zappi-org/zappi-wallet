@@ -103,8 +103,10 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
     return friend ? this.markPaid(`${friend}:${requestId}`) : Promise.resolve(false)
   }
 
-  decline(id: string): Promise<boolean> {
-    return this.settle(id, 'declined')
+  async decline(id: string): Promise<boolean> {
+    // Clearing one that had already run out leaves it as "expired", which is what it was.
+    const held = await this.repo.get(id)
+    return this.settle(id, held && held.expiresAt <= this.now() ? 'expired' : 'declined')
   }
 
   async reopen(id: string): Promise<boolean> {

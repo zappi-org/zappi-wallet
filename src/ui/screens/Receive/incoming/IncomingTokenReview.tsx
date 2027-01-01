@@ -4,6 +4,7 @@ import type { PendingIncomingReview } from '@/core/types'
 import { toNumber } from '@/core/domain/amount'
 import { isSameMintUrl } from '@/core/domain/mint-url'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
+import { usePersonName } from '@/ui/hooks/use-person-name'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
 import { useFormatFiat, useFormatSats } from '@/utils/format'
 import { translateError } from '@/ui/utils/error-i18n'
@@ -38,12 +39,16 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
   const waiting = useAppStore((s) => s.pendingIncomingReviews)
   const formatSats = useFormatSats()
   const formatFiat = useFormatFiat()
+  const { known } = usePersonName()
   const mintUrl = review?.token.mintUrl ?? ''
   const { getDisplayName } = useMintMetadata(mintUrl ? [mintUrl] : [])
 
   if (!review) return null
 
   const amount = toNumber(review.token.amount)
+  // A contact saved from a bare key is named after that key: it says nothing, so the sender stays a stranger.
+  const saved = review.senderPubkey ? known(review.senderPubkey) : undefined
+  const senderName = saved && !saved.startsWith('npub1') ? saved : undefined
   const others = waiting.filter(
     (r) => r.externalId !== review.externalId && !!r.senderPubkey && r.senderPubkey === review.senderPubkey,
   )
@@ -102,6 +107,7 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
       amount={formatSats(amount)}
       fiat={formatFiat(amount) ?? undefined}
       senderNpub={review.senderPubkey ? registry.crypto.encodeNpub(review.senderPubkey) : ''}
+      senderName={senderName}
       mintName={getDisplayName(mintUrl)}
       mintKnown={mints.some((m) => isSameMintUrl(m, mintUrl))}
       memo={review.token.memo}

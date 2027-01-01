@@ -1216,6 +1216,7 @@ export default {
   incomingToken: {
     title: "送り主不明のトークン",
     unknown: "送り主不明",
+    titleFrom: "{{name}}さんからのトークン",
     known: "使っているミントです",
     newMint: "初めてのミント",
     memo: "メモ {{memo}}",
@@ -1281,6 +1282,7 @@ export default {
       deleted: 'リクエストを削除しました',
       undo: '元に戻す',
       deleteFailed: '削除できませんでした。もう一度お試しください',
+      undoFailed: '元に戻せませんでした。もう一度お試しください',
       pay: '支払う',
       titleOf: '{{name}}さんのリクエスト',
       titleUnnamed: '名前のない友だちのリクエスト',
@@ -1528,6 +1530,7 @@ export default {
       mintLine: '受け取るミント: {{mint}}',
       note: '{{days}}日以内に{{name}}さんが確認しないと、依頼は期限切れになります。',
       submit: '依頼を送る',
+      noMint: '受け取るミントがありません。先にミントを追加してください',
       sent: '{{name}}さんに受け取りを依頼しました',
       error: {
         invalidAmount: '金額を確認してください',

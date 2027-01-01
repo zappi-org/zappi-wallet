@@ -89,6 +89,27 @@ describe('InboxSheet', () => {
     expect(text.indexOf('₿ 22')).toBeLessThan(text.indexOf('₿ 11'))
   })
 
+  it('tokens with no sender are never bundled together', () => {
+    const anon = (id: string) => ({ ...token(id), review: { ...review(id), senderPubkey: undefined } }) as InboxItem
+    inbox = { active: [anon('a'), anon('b')], history: [], needsAttention: true }
+    setup()
+    expect(screen.queryByText(/inbox.bundle/)).toBeNull()
+    expect(screen.getAllByRole('button', { name: /, inbox.chipTokens, / })).toHaveLength(2)
+  })
+
+  it('stays mounted when closed and starts on its category again each time it opens', async () => {
+    const props = { onClose: vi.fn(), onOpenToken: vi.fn(), onOpenSwap: vi.fn(), onOpenRequest: vi.fn() }
+    const { rerender } = render(<InboxSheet isOpen initialChip="token" {...props} />)
+    expect(screen.getByRole('button', { name: 'inbox.chipTokens' }).getAttribute('aria-pressed')).toBe('true')
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.chipSwaps' }))
+    rerender(<InboxSheet isOpen={false} initialChip="token" {...props} />)
+    rerender(<InboxSheet isOpen initialChip="all" {...props} />)
+    expect(screen.getByRole('button', { name: 'inbox.chipAll' }).getAttribute('aria-pressed')).toBe('true')
+    rerender(<InboxSheet isOpen={false} initialChip="all" {...props} />)
+    rerender(<InboxSheet isOpen initialChip="token" {...props} />)
+    expect(screen.getByRole('button', { name: 'inbox.chipTokens' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('a kept token is never folded into a bundle', () => {
     inbox = { active: [token('a'), token('b'), token('k', true)], history: [], needsAttention: true }
     setup()

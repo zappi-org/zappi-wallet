@@ -1214,6 +1214,7 @@ export default {
   incomingToken: {
     title: "Token from an unknown sender",
     unknown: "Unknown sender",
+    titleFrom: "Token from {{name}}",
     known: "A mint you use",
     newMint: "New mint",
     memo: "Memo {{memo}}",
@@ -1279,6 +1280,7 @@ export default {
       deleted: 'Request deleted',
       undo: 'Undo',
       deleteFailed: 'Could not delete. Try again',
+      undoFailed: 'Could not undo. Try again',
       pay: 'Pay',
       titleOf: 'Request from {{name}}',
       titleUnnamed: 'Request from an unnamed friend',
@@ -1530,6 +1532,7 @@ export default {
       mintLine: 'Receive at {{mint}}',
       note: 'If {{name}} does not look within {{days}} days, the request expires.',
       submit: 'Send request',
+      noMint: 'No mint to receive on. Add a mint first',
       sent: 'Sent a request to {{name}}',
       error: {
         invalidAmount: 'Check the amount',
