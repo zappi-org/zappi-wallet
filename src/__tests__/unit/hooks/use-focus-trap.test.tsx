@@ -116,6 +116,21 @@ describe('useFocusTrap', () => {
     }
   })
 
+  it('leaves a layer marked data-stay-live clickable under the dialog', () => {
+    render(
+      <>
+        <button>background</button>
+        <div data-stay-live><button>undo</button></div>
+        <Dialog open name="sheet">
+          <button>first</button>
+        </Dialog>
+      </>,
+    )
+
+    expect(screen.getByText('background')).toHaveAttribute('inert')
+    expect(screen.getByText('undo').parentElement).not.toHaveAttribute('inert')
+  })
+
   it('makes background siblings inert and releases them on close', () => {
     const { rerender } = render(
       <>

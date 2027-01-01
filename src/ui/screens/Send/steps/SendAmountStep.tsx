@@ -38,7 +38,7 @@ import {
 import { useContacts } from '@/ui/hooks/use-contacts'
 import type { SendableValidatedData } from '../SendFlow'
 import type { MintInfo } from '@/core/types'
-import type { PaymentRoute } from '@/core/ports/driving/routing.usecase'
+import { PaymentRoute } from '@/ui/hooks/use-routing'
 import { SEND_RECIPIENT_LAYOUT_ID, recipientMorphTransition } from '../sendMorph'
 import { fadeTransition } from '@/ui/utils/motion'
 
@@ -155,6 +155,13 @@ export function SendAmountStep({
     getMintBalance(mintUrl, balance.byMint) - (swapOutInFlight[mintUrl] ?? 0),
   )
   const mintName = getDisplayName(mintUrl)
+  // A request names the mint it wants. When none of mine is that one the money is swapped into it first
+  // (Lightning from my mint), so say so next to the mint the user is paying from.
+  const swappedIntoMint =
+    validatedData?.type === 'cashu-request' && (route === PaymentRoute.MINT_AND_DM || route === PaymentRoute.LN_CROSS_MINT)
+      ? validatedData.parsed.mints[0]
+      : undefined
+  const { getDisplayName: getRequestedMintName } = useMintMetadata(swappedIntoMint ? [swappedIntoMint] : [])
   const mintIconUrl = getIconUrl(mintUrl)
   const numericAmount = parseInt(amount, 10) || 0
   const isOverBalance = numericAmount > mintBalance
@@ -582,6 +589,11 @@ export function SendAmountStep({
                     )}
                   </span>
                 </button>
+                {swappedIntoMint && (
+                  <p className="pb-2 text-caption text-brand-700">
+                    {t('send.confirm.mintSwapHint', { mint: getRequestedMintName(swappedIntoMint) })}
+                  </p>
+                )}
                 <div className="flex justify-between items-center py-2.5">
                   <span className="text-body text-foreground-muted">{t('send.confirm.estimatedFee')}</span>
                   {feeReady ? (

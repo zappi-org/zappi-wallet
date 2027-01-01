@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { PaymentRoute } from '@/ui/hooks/use-routing'
+import type { SendableValidatedData } from '@/ui/screens/Send/SendFlow'
 import { SendAmountStep } from '@/ui/screens/Send/steps/SendAmountStep'
 import { confirmAmountSizeClass } from '@/ui/screens/Send/sendDisplayHelpers'
 
@@ -336,5 +338,24 @@ describe('SendAmountStep confirm variant', () => {
     )
     expect(screen.getByText(/send\.confirm\.question Alice/)).toBeInTheDocument()
     expect(screen.getByText('alice@example.com')).toBeInTheDocument()
+  })
+
+  describe('when the request names a mint the wallet will swap into', () => {
+    const creq = { type: 'cashu-request', request: 'creqAabcdefghijklmnop', parsed: { mints: ['https://theirs'], amount: 5000 } } as unknown as SendableValidatedData
+
+    it.each([PaymentRoute.MINT_AND_DM, PaymentRoute.LN_CROSS_MINT])('says so on route %s', (route) => {
+      render(<SendAmountStep {...baseProps} feeQuote={30} validatedData={creq} route={route} />)
+      expect(screen.getByText('send.confirm.mintSwapHint')).toBeInTheDocument()
+    })
+
+    it('stays quiet when a mint of mine is the requested one', () => {
+      render(<SendAmountStep {...baseProps} feeQuote={30} validatedData={creq} route={PaymentRoute.TOKEN_TRANSFER} />)
+      expect(screen.queryByText('send.confirm.mintSwapHint')).not.toBeInTheDocument()
+    })
+
+    it('stays quiet for a payment that is not a request', () => {
+      render(<SendAmountStep {...baseProps} feeQuote={30} route={PaymentRoute.MINT_AND_DM} />)
+      expect(screen.queryByText('send.confirm.mintSwapHint')).not.toBeInTheDocument()
+    })
   })
 })

@@ -107,6 +107,15 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
     return this.settle(id, 'declined')
   }
 
+  async reopen(id: string): Promise<boolean> {
+    const held = await this.repo.get(id)
+    // A request whose time ran out while it was gone stays gone: it would only come back to lapse.
+    if (!held || held.status !== 'declined' || held.expiresAt <= this.now()) return false
+    const done = await this.repo.reopen(id)
+    if (done) this.eventBus?.emit({ type: 'payment-request:changed', payload: { id } })
+    return done
+  }
+
   private async settle(id: string, status: 'paid' | 'declined' | 'expired'): Promise<boolean> {
     const done = await this.repo.settle(id, status)
     if (done) this.eventBus?.emit({ type: 'payment-request:changed', payload: { id } })

@@ -27,6 +27,8 @@ import { PaymentRequestReview } from '@/ui/screens/Inbox/PaymentRequestReview'
 import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 import { IncomingTokenReview } from '@/ui/screens/Receive/incoming/IncomingTokenReview'
 import { InboxSheet } from '@/ui/screens/Inbox/InboxSheet'
+import { RecentActionBar } from '@/ui/screens/Contacts/RecentActionBar'
+import { useRecentAction } from '@/ui/hooks/use-recent-action'
 import { useSecurityHandlers } from '@/ui/hooks/use-security-handlers'
 import { useSupportNotifications } from '@/ui/hooks/use-support-notifications'
 import { useSwapHandlers } from '@/ui/hooks/use-swap-handlers'
@@ -213,8 +215,10 @@ export default function MainApp() {
   const [inboxMounted, setInboxMounted] = useState(false)
   // Set when a token sheet is opened from the inbox, so closing it lands back there.
   const returnToInbox = useRef(false)
-  // A friend's request to pay, open in its own sheet (opened from the inbox, so closing it lands back there).
+  // A friend's request to pay, open in its own sheet over the inbox it was opened from.
   const [activeRequest, setActiveRequest] = useState<IncomingPaymentRequest | null>(null)
+  // What I just deleted from a request's menu, with the way to take it back.
+  const [recentRemoval, showRemoval, clearRemoval] = useRecentAction()
   const openInbox = useCallback(() => {
     setInboxMounted(true)
     setInboxOpen(true)
@@ -1534,10 +1538,8 @@ export default function MainApp() {
           setInboxOpen(false)
           setCurrentScreen('home')
         }}
-        onOpenRequest={(request) => {
-          setInboxOpen(false)
-          setActiveRequest(request)
-        }}
+        // The request opens over the inbox, which stays where it is underneath.
+        onOpenRequest={setActiveRequest}
       />
       )}
 
@@ -1546,13 +1548,24 @@ export default function MainApp() {
         request={activeRequest}
         onPay={(request) => {
           setActiveRequest(null)
+          setInboxOpen(false)
           void handleHomeScanResult(request.creq)
         }}
-        onClose={() => {
+        onClose={() => setActiveRequest(null)}
+        onRemoved={(request) => {
           setActiveRequest(null)
-          openInbox()
+          showRemoval(t('inbox.request.deleted'), {
+            label: t('inbox.request.undo'),
+            run: () => {
+              // Not put back when its time ran out meanwhile: it says so instead of pretending.
+              void serviceRegistry?.friendPaymentRequest.reopen(request.id).then((back) => {
+                if (!back) addToast({ type: 'info', message: t('inbox.request.gone'), duration: 3000 })
+              })
+            },
+          })
         }}
       />
+      <RecentActionBar action={recentRemoval} onDone={clearRemoval} />
 
       {/* A token waiting for the user's say, over whatever screen they are on */}
       {activeIncomingReview && (

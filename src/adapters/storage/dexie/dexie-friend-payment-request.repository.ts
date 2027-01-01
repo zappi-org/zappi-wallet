@@ -32,4 +32,13 @@ export class DexieFriendPaymentRequestRepository implements FriendPaymentRequest
       return true
     })
   }
+
+  reopen(id: string): Promise<boolean> {
+    return getDatabase().transaction('rw', this.table, async () => {
+      const held = await this.table.get(id)
+      if (!held || held.status !== 'declined') return false
+      await this.table.put({ ...held, status: 'pending' })
+      return true
+    })
+  }
 }

@@ -5,7 +5,7 @@
  * trigger sits in the middleSlot above the keypad; the 초기화/확인 row sits
  * in the bottomSlot.
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, SquarePen } from 'lucide-react'
 import { Button } from '@/ui/components/common/Button'
@@ -23,6 +23,12 @@ export interface ReceiveAmountStepProps {
   initialAmount: number
   initialMemo: string
   isLoading?: boolean
+  /** Header text; the receive flow's own title when omitted. */
+  title?: string
+  /** Confirm button text; 확인 when omitted. */
+  confirmLabel?: string
+  /** Printed above the buttons — an error or a reminder. */
+  notice?: ReactNode
   onConfirm: (data: { amount: number; memo: string }) => void
   onBack: () => void
 }
@@ -35,6 +41,9 @@ export function ReceiveAmountStep({
   initialAmount,
   initialMemo,
   isLoading = false,
+  title,
+  confirmLabel,
+  notice,
   onConfirm,
   onBack,
 }: ReceiveAmountStepProps) {
@@ -50,7 +59,7 @@ export function ReceiveAmountStep({
 
   return (
     <div className="flex h-full flex-col">
-      <ScreenHeader title={t('receive.title')} onBack={onBack} />
+      <ScreenHeader title={title ?? t('receive.title')} onBack={onBack} />
 
       <AmountEntry
         key={amountEntryKey}
@@ -90,6 +99,7 @@ export function ReceiveAmountStep({
         }
         bottomSlot={
           <div className="px-6 pb-app">
+            {notice}
             <div className="flex gap-3">
               <Button
                 variant="secondary"
@@ -114,7 +124,7 @@ export function ReceiveAmountStep({
                 }}
                 className="flex-1"
               >
-                {t('common.confirm')}
+                {confirmLabel ?? t('common.confirm')}
               </Button>
             </div>
           </div>

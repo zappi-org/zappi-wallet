@@ -128,6 +128,8 @@ function hideOutside(container: HTMLElement, keepLive: HTMLElement | null): () =
     for (const sibling of Array.from(node.parentElement.children)) {
       if (!(sibling instanceof HTMLElement)) continue
       if (sibling === node || sibling === keepLive) continue
+      // A layer that says so stays live under a dialog: the bar that offers to undo what the dialog just did.
+      if (sibling.hasAttribute('data-stay-live')) continue
 
       holdInert(sibling)
       held.push(sibling)

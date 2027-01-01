@@ -30,6 +30,12 @@ function memoryRepo(): FriendPaymentRequestRepository & { rows: Map<string, Inco
       rows.set(id, { ...held, status: to })
       return true
     },
+    reopen: async (id) => {
+      const held = rows.get(id)
+      if (!held || held.status !== 'declined') return false
+      rows.set(id, { ...held, status: 'pending' })
+      return true
+    },
   }
 }
 
@@ -148,6 +154,40 @@ describe('FriendPaymentRequestService', () => {
       await service.decline(`${FRIEND}:r1`)
       expect(await service.markPaid(`${FRIEND}:r1`)).toBe(false)
       expect(repo.rows.get(`${FRIEND}:r1`)?.status).toBe('declined')
+    })
+
+    describe('reopen', () => {
+      const id = `${FRIEND}:r1`
+      const changes = () => emit.mock.calls.filter(([e]) => e.type === 'payment-request:changed').length
+
+      it('brings back a declined request, lists it again and says so', async () => {
+        await service.decline(id)
+        emit.mockClear()
+
+        expect(await service.reopen(id)).toBe(true)
+        expect((await service.listPending()).map((r) => r.id)).toEqual([id])
+        expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'payment-request:changed', payload: { id } })
+      })
+
+      it('only brings back a declined one', async () => {
+        expect(await service.reopen(id)).toBe(false)
+        await service.markPaid(id)
+        emit.mockClear()
+
+        expect(await service.reopen(id)).toBe(false)
+        expect(repo.rows.get(id)?.status).toBe('paid')
+        expect(changes()).toBe(0)
+      })
+
+      it('leaves one whose time ran out while it was gone', async () => {
+        await service.decline(id)
+        clock = repo.rows.get(id)!.expiresAt + 1
+        emit.mockClear()
+
+        expect(await service.reopen(id)).toBe(false)
+        expect(repo.rows.get(id)?.status).toBe('declined')
+        expect(changes()).toBe(0)
+      })
     })
 
     it('knows nothing of a request it never saw', async () => {

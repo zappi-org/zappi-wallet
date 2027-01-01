@@ -8,4 +8,6 @@ export interface FriendPaymentRequestRepository {
   listByStatus(status: PaymentRequestStatus): Promise<IncomingPaymentRequest[]>
   /** Moves a request that is still pending to `to`, in one transaction. Returns whether it was pending. */
   settle(id: string, to: Exclude<PaymentRequestStatus, 'pending'>): Promise<boolean>
+  /** Moves a request that was declined back to pending, in one transaction. Returns whether it was declined. */
+  reopen(id: string): Promise<boolean>
 }
