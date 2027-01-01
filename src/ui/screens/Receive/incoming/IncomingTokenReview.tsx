@@ -8,6 +8,7 @@ import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
 import { useFormatFiat, useFormatSats } from '@/utils/format'
 import { translateError } from '@/ui/utils/error-i18n'
 import { IncomingTokenSheet } from './IncomingTokenSheet'
+import { receiveWaitingToken } from './receive-waiting-token'
 
 export interface IncomingTokenReviewProps {
   review: PendingIncomingReview | null
@@ -52,21 +53,7 @@ export function IncomingTokenReview(props: IncomingTokenReviewProps) {
   }
 
   const receive = async () => {
-    try {
-      if (!mints.some((m) => isSameMintUrl(m, mintUrl))) {
-        if (!(await onAddTrustedMint(mintUrl))) throw new Error('add_trust_failed')
-      }
-      const result = await onReceiveToken(review.token.token)
-      if (!result.success) throw result.error ?? new Error('redeem_failed')
-      try {
-        await onResolve({ review, transactionId: result.transactionId })
-      } catch {
-        // The money is in: a retry could only say "already spent", so tell the user and finish.
-        addToast({ type: 'info', message: t('incomingToken.receivedNotClosed'), duration: 5000 })
-      }
-    } catch (error) {
-      return fail(error)
-    }
+    await receiveWaitingToken({ review, mints, addToast, t, onAddTrustedMint, onReceiveToken, onResolve })
     onDone()
   }
 

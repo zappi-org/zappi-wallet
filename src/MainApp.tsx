@@ -26,6 +26,7 @@ import { useReceiveHandlers } from '@/ui/hooks/use-receive-handlers'
 import { PaymentRequestReview } from '@/ui/screens/Inbox/PaymentRequestReview'
 import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 import { IncomingTokenReview } from '@/ui/screens/Receive/incoming/IncomingTokenReview'
+import { receiveWaitingToken } from '@/ui/screens/Receive/incoming/receive-waiting-token'
 import { InboxSheet } from '@/ui/screens/Inbox/InboxSheet'
 import { RecentActionBar } from '@/ui/screens/Contacts/RecentActionBar'
 import { useRecentAction } from '@/ui/hooks/use-recent-action'
@@ -133,7 +134,6 @@ export default function MainApp() {
   const settings = useAppStore((state) => state.settings)
   const nostrPubkey = useAppStore((state) => state.nostrPubkey)
   const nostrPrivkey = useAppStore((state) => state.nostrPrivkey)
-  const pendingIncomingReviews = useAppStore((state) => state.pendingIncomingReviews)
   const moreBadgeCount = useAppStore(selectMoreBadgeCount)
 
   const setLocked = useAppStore((state) => state.setLocked)
@@ -209,7 +209,6 @@ export default function MainApp() {
 
   const [validatedScanData, setValidatedScanData] = useState<ValidatedData | null>(null)
   const [activeIncomingReview, setActiveIncomingReview] = useState<PendingIncomingReview | null>(null)
-  const [dismissedReviewIds, setDismissedReviewIds] = useState<ReadonlySet<string>>(() => new Set())
   const [inboxOpen, setInboxOpen] = useState(false)
   // Mounted from the first open on, so it keeps its closing animation and costs nothing before then.
   const [inboxMounted, setInboxMounted] = useState(false)
@@ -219,7 +218,34 @@ export default function MainApp() {
   const [activeRequest, setActiveRequest] = useState<IncomingPaymentRequest | null>(null)
   // What I just deleted from a request's menu, with the way to take it back.
   const [recentRemoval, showRemoval, clearRemoval] = useRecentAction()
-  const openInbox = useCallback(() => {
+  const showRequestRemoval = (request: IncomingPaymentRequest) =>
+    showRemoval(t('inbox.request.deleted'), {
+      label: t('inbox.request.undo'),
+      run: () => {
+        // Not put back when its time ran out meanwhile: it says so instead of pretending.
+        void serviceRegistry?.friendPaymentRequest.reopen(request.id).then((back) => {
+          if (!back) addToast({ type: 'info', message: t('inbox.request.gone'), duration: 3000 })
+        })
+      },
+    })
+  // The home chip card's Delete: the same as the request sheet's. Shows its own errors and throws.
+  const deleteRequestFromCard = async (request: IncomingPaymentRequest) => {
+    try {
+      if (await serviceRegistry?.friendPaymentRequest.decline(request.id)) return showRequestRemoval(request)
+    } catch {
+      addToast({ type: 'error', message: t('inbox.request.deleteFailed'), duration: 3000 })
+      throw new Error('delete_failed')
+    }
+    addToast({ type: 'info', message: t('inbox.request.gone'), duration: 3000 })
+  }
+  // The home chip card's Receive on a token from a known mint. Shows its own errors and throws.
+  const receiveTokenFromCard = (review: PendingIncomingReview) =>
+    receiveWaitingToken({ review, mints: useAppStore.getState().settings.mints, addToast, t, onAddTrustedMint: handleAddTrustedMint, onReceiveToken: handleReceiveToken, onResolve: handleResolveIncomingReview })
+  // The category the inbox starts on; a change remounts the sheet so it starts there.
+  const [inboxStart, setInboxStart] = useState<'all' | 'token'>('all')
+  const openInbox = useCallback((chip?: 'token') => {
+    // Called bare from buttons, which hand over their click event: only a category name counts.
+    setInboxStart(chip === 'token' ? 'token' : 'all')
     setInboxMounted(true)
     setInboxOpen(true)
   }, [])
@@ -516,18 +542,6 @@ export default function MainApp() {
     initPromiseRef.current.finally(() => setInitializing(false))
     // setTransactions is a passthrough of useTransactions' useState setter — stable identity
   }, [preUnlock, setFailedIncomingsCount, setInitializing, setSettings, setTransactions])
-
-  useEffect(() => {
-    // A held token is the user's to take later, and one whose sheet was closed stays down until
-    // the app is opened again: neither opens the sheet.
-    const nextReview = pendingIncomingReviews.find(
-      (review) => !review.held && !dismissedReviewIds.has(review.externalId),
-    )
-    if (activeIncomingReview || !nextReview) return
-
-    // The review opens as a sheet over whatever screen the user is on.
-    setActiveIncomingReview(nextReview)
-  }, [activeIncomingReview, pendingIncomingReviews, dismissedReviewIds])
 
   // Anchor check and state reconstruction — runs once when the app is unlocked
   // and has nostr keys.
@@ -1065,6 +1079,14 @@ export default function MainApp() {
     home: () => (
       <HomeScreen
         onOpenInbox={openInbox}
+        onOpenRequest={setActiveRequest}
+        onPayRequest={(request) => void handleHomeScanResult(request.creq)}
+        onReceiveToken={receiveTokenFromCard}
+        onDeleteRequest={deleteRequestFromCard}
+        onOpenToken={(review) => {
+          // Opened on purpose from the chip; closing it lands on home. A token never opens by itself.
+          setActiveIncomingReview(review)
+        }}
         onProfile={() => {
           setPreviousScreen('home')
           setCurrentScreen('my-address')
@@ -1520,15 +1542,12 @@ export default function MainApp() {
 
       {inboxMounted && (
       <InboxSheet
+        key={inboxStart + (inboxOpen ? '' : ':closed')}
+        initialChip={inboxStart}
         isOpen={inboxOpen}
         onClose={() => setInboxOpen(false)}
         onOpenToken={(review) => {
-          // Opened on purpose: a token kept or put away earlier comes up now.
-          setDismissedReviewIds((prev) => {
-            const next = new Set(prev)
-            next.delete(review.externalId)
-            return next
-          })
+          // Opened on purpose: a token never opens by itself.
           returnToInbox.current = true
           setInboxOpen(false)
           setActiveIncomingReview(review)
@@ -1554,15 +1573,7 @@ export default function MainApp() {
         onClose={() => setActiveRequest(null)}
         onRemoved={(request) => {
           setActiveRequest(null)
-          showRemoval(t('inbox.request.deleted'), {
-            label: t('inbox.request.undo'),
-            run: () => {
-              // Not put back when its time ran out meanwhile: it says so instead of pretending.
-              void serviceRegistry?.friendPaymentRequest.reopen(request.id).then((back) => {
-                if (!back) addToast({ type: 'info', message: t('inbox.request.gone'), duration: 3000 })
-              })
-            },
-          })
+          showRequestRemoval(request)
         }}
       />
       <RecentActionBar action={recentRemoval} onDone={clearRemoval} />
@@ -1576,10 +1587,7 @@ export default function MainApp() {
         onResolve={handleResolveIncomingReview}
         onDelete={handleRejectIncomingReview}
         onDone={clearIncomingReviewState}
-        onDismiss={(review) => {
-          setDismissedReviewIds((prev) => new Set(prev).add(review.externalId))
-          clearIncomingReviewState()
-        }}
+        onDismiss={clearIncomingReviewState}
       />
       )}
 

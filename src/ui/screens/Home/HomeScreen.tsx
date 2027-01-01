@@ -18,7 +18,10 @@ import {
 } from "../../components/wallet/homeRecentRow";
 import { SwapOutProgressModal } from "@/ui/screens/SwapOut/SwapOutProgress";
 import { SwapOutStatusPill } from "@/ui/components/wallet/SwapOutStatusPill";
-import { InboxButton } from "@/ui/components/common/InboxButton";
+import { HomeInboxChip } from "@/ui/components/wallet/HomeInboxChip";
+import type { SwapOutView } from "@/core/ports/driving/swap-out.usecase";
+import type { PendingIncomingReview } from "@/core/types";
+import type { IncomingPaymentRequest } from "@/core/domain/friend-payment-request";
 import { pickSwapOutChipPayout } from "@/ui/utils/swap-out-labels";
 import { useRunPushOpenIntent } from "@/ui/utils/push-open-intent";
 import { markSwapOutSeen, readSeenSwapOuts } from "@/ui/utils/swap-out-seen";
@@ -38,7 +41,16 @@ import type { Transaction } from "@/core/domain/transaction";
 export interface HomeScreenProps {
   onSettings?: () => void;
   onProfile: () => void;
-  onOpenInbox?: () => void;
+  onOpenInbox?: (chip?: "token") => void;
+  /** A received request's phrase on the chip was tapped: its sheet opens over home. */
+  onOpenRequest?: (request: IncomingPaymentRequest) => void;
+  onPayRequest?: (request: IncomingPaymentRequest) => void;
+  /** A waiting token's phrase on the chip was tapped: its sheet opens over home. */
+  onOpenToken?: (review: PendingIncomingReview) => void;
+  /** The chip card's Receive on a token from a known mint. */
+  onReceiveToken?: (review: PendingIncomingReview) => Promise<void>;
+  /** The chip card's Delete on a request. */
+  onDeleteRequest?: (request: IncomingPaymentRequest) => Promise<void>;
   onNotifications?: () => void;
   /** Kept for the mint-detail deep link; home itself now expands the drawer. */
   onTransactions?: (mintUrl?: string) => void;
@@ -56,6 +68,11 @@ export interface HomeScreenProps {
 export function HomeScreen({
   onProfile,
   onOpenInbox,
+  onOpenRequest,
+  onPayRequest,
+  onOpenToken,
+  onReceiveToken,
+  onDeleteRequest,
   onAddMint,
   onMintDetails,
   onSend,
@@ -201,6 +218,13 @@ export function HomeScreen({
   // One history area, one row: money still in motion outranks the last settled
   // entry, so a pending item takes the card instead of stacking above it.
   const [seenPayouts, setSeenPayouts] = useState(readSeenSwapOuts);
+  const swapProps = {
+    onOpen: (payout: SwapOutView) => setSelectedPayoutId(payout.id),
+    onAcknowledge: (payout: SwapOutView) => {
+      markSwapOutSeen(payout.id);
+      setSeenPayouts(readSeenSwapOuts());
+    },
+  };
   const chipPayout = useMemo(
     () => pickSwapOutChipPayout(allSwapOuts ?? [], seenPayouts),
     [allSwapOuts, seenPayouts],
@@ -299,17 +323,19 @@ export function HomeScreen({
           </button>
         </div>
         <div className="flex items-center gap-1">
-          {chipPayout && (
-            <SwapOutStatusPill
-              payout={chipPayout}
-              onOpen={(payout) => setSelectedPayoutId(payout.id)}
-              onAcknowledge={(payout) => {
-                markSwapOutSeen(payout.id);
-                setSeenPayouts(readSeenSwapOuts());
-              }}
+          {onOpenInbox ? (
+            <HomeInboxChip
+              swap={chipPayout ? { payout: chipPayout, onOpen: swapProps.onOpen, onAcknowledge: swapProps.onAcknowledge } : null}
+              onOpenInbox={onOpenInbox}
+              onOpenRequest={(request) => onOpenRequest?.(request)}
+              onPayRequest={(request) => onPayRequest?.(request)}
+              onOpenToken={(review) => onOpenToken?.(review)}
+              onReceiveToken={(review) => onReceiveToken?.(review) ?? Promise.resolve()}
+              onDeleteRequest={(request) => onDeleteRequest?.(request) ?? Promise.resolve()}
             />
+          ) : (
+            chipPayout && <SwapOutStatusPill payout={chipPayout} {...swapProps} />
           )}
-          {onOpenInbox && <InboxButton onClick={onOpenInbox} />}
         </div>
       </div>
 
