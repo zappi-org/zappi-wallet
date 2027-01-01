@@ -20,6 +20,8 @@ import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-qu
 import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import { createPendingTransfer } from '@/core/domain/pending-transfer'
 import { toNumber } from '@/core/domain/amount'
+import type { Relation } from '@/core/domain/relation'
+import { classifySender, decideIncomingToken } from '@/core/domain/incoming-token-decision'
 import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
 import type { IncomingContext } from '@/core/ports/driven/incoming-message-sink.port'
 import {
@@ -37,6 +39,8 @@ export class EcashTokenReceiver {
     private readonly incomingReviewQueue: IncomingReviewQueue,
     private readonly tokenCodec: TokenCodec,
     private readonly getPendingRequestId: () => string | null,
+    /** The relation I hold with a sender; null when there is none. */
+    private readonly getSenderRelation: (pubkey: string) => Promise<Pick<Relation, 'state'> | null>,
   ) {}
 
   // Two relays can deliver the same event concurrently — the async dedup
@@ -123,8 +127,19 @@ export class EcashTokenReceiver {
     }
 
     const trusted = await this.trustedMintProvider.hasTrustedMint(info.mint)
-    if (!trusted) {
-      // Untrusted: enqueue to the review queue and await user confirmation (no transfer created).
+    // A failed read throws before anything is marked, so a replay decides again.
+    const decision = decideIncomingToken({
+      sender: classifySender(await this.getSenderRelation(msg.sender)),
+      mintTrusted: trusted,
+    })
+    if (decision === 'ignore') {
+      // A blocked sender's token is not kept; marked so a replay does not decide again.
+      await markProcessed('skipped')
+      return
+    }
+    if (decision === 'review') {
+      // Not taken on its own (an unfamiliar sender or a mint I have not trusted): enqueue to the review queue
+      // and await user confirmation (no transfer created).
       // Mark only after the durable enqueue completes — if it dies in between it stays unmarked, so
       // replay re-enqueues (idempotent).
       await this.incomingReviewQueue.enqueue({
