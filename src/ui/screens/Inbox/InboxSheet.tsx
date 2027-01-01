@@ -204,8 +204,9 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
     )
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} portal ariaLabelledBy="inbox-title" sheetClassName="bg-background-elevated rounded-t-sheet overflow-hidden">
-      <div className="pt-1 pb-app">
+    <BottomSheet isOpen={isOpen} onClose={onClose} portal ariaLabelledBy="inbox-title" scrollable={false} sheetClassName="flex h-[calc(100dvh-3rem)] flex-col bg-background-elevated rounded-t-sheet overflow-hidden">
+      {/* A fixed, full-height sheet: switching the chip never changes its height. */}
+      <div className="flex min-h-0 flex-1 flex-col pt-1 pb-app">
         <ContactSheetHeader id="inbox-title" title={t('inbox.title')} onClose={onClose} />
         <div className="flex gap-2 px-5 pb-2" role="group" aria-label={t('inbox.title')}>
           {CHIPS.map(({ id, key }) => (
@@ -223,7 +224,7 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenReq
             </button>
           ))}
         </div>
-        <div className="max-h-[60dvh] overflow-y-auto px-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5">
           {activeRows.length + historyRows.length === 0 ? (
             <p className="py-10 text-center text-body text-foreground-muted">{t('inbox.empty')}</p>
           ) : (
