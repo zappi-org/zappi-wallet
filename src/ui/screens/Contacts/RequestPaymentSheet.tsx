@@ -1,17 +1,20 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronDown, SquarePen } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
 import { PAYMENT_REQUEST } from '@/core/constants'
-import { PAYMENT_REQUEST_LIMITS } from '@/core/domain/friend-payment-request'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
+import { MintIcon } from '@/ui/components/common/MintIcon'
+import { AmountEntry } from '@/ui/components/payment/AmountEntry'
+import { MintSelectBottomSheet } from '@/ui/components/payment/MintSelectBottomSheet'
+import { MemoSheet } from '@/ui/screens/Send/MemoSheet'
+import { hapticTap } from '@/ui/utils/haptic'
 import { useRequestPayment } from '@/ui/hooks/use-request-payment'
-import { tintButton } from './contact-styles'
 import { ContactSheetHeader } from './ContactSheetHeader'
 import type { RelationSheetTarget } from './RelationSheets'
 
 const DAYS = Math.round(PAYMENT_REQUEST.TTL_MS / (24 * 60 * 60 * 1000))
-const rowClass = 'flex min-h-12 items-center justify-between gap-3 rounded-card bg-background px-3 focus-within:ring-1 focus-within:ring-brand'
 
 export interface RequestPaymentSheetProps {
   target: RelationSheetTarget | null
@@ -22,7 +25,7 @@ export interface RequestPaymentSheetProps {
   onClose: () => void
 }
 
-/** F9 (design 16): ask a friend to pay me an amount, with an optional memo. */
+/** F9 (design 16): the receive screen's amount entry in a sheet; mint and memo open a second sheet on top. */
 export function RequestPaymentSheet({ target, mints, onSent, onClose }: RequestPaymentSheetProps) {
   const { t } = useTranslation()
   return (
@@ -38,8 +41,12 @@ function Body({ target, mints, title, onSent, onClose }: Omit<RequestPaymentShee
   const [amount, setAmount] = useState('')
   const [memo, setMemo] = useState('')
   const [mintUrl, setMintUrl] = useState(mints[0] ?? '')
+  const [mintOpen, setMintOpen] = useState(false)
+  const [memoOpen, setMemoOpen] = useState(false)
   const [error, setError] = useState('')
-  const { getDisplayName } = useMintMetadata(mints)
+  // Bumped on reset: AmountEntry keeps its own fiat draft, a plain setAmount('') would leave it stale.
+  const [entryKey, setEntryKey] = useState(0)
+  const { getDisplayName, getIconUrl } = useMintMetadata(mints)
   const sats = Number(amount)
   const ready = Number.isSafeInteger(sats) && sats > 0 && !!mintUrl
 
@@ -54,64 +61,63 @@ function Body({ target, mints, title, onSent, onClose }: Omit<RequestPaymentShee
   return (
     <>
       <ContactSheetHeader id="request-payment-title" title={title} onClose={onClose} />
-      <div className="px-5 pb-6 space-y-3">
-        <label className={rowClass}>
-          <span className="text-caption text-foreground-muted">{t('contacts.request.amount')}</span>
-          <span className="flex items-center gap-1 text-subtitle font-semibold text-foreground">
-            ₿
-            <input
-              type="text"
-              inputMode="numeric"
-              autoFocus
-              value={amount}
-              onChange={(e) => { setAmount(e.target.value.replace(/\D/g, '').slice(0, 9)); setError('') }}
-              placeholder="0"
-              aria-label={t('contacts.request.amount')}
-              className="w-32 bg-transparent text-right focus:outline-none placeholder:text-foreground-muted"
-            />
-          </span>
-        </label>
-        <label className={rowClass}>
-          <span className="text-caption text-foreground-muted">{t('contacts.request.memo')}</span>
-          <input
-            type="text"
-            value={memo}
-            maxLength={PAYMENT_REQUEST_LIMITS.description}
-            onChange={(e) => setMemo(e.target.value)}
-            placeholder={t('contacts.request.memoPlaceholder')}
-            aria-label={t('contacts.request.memo')}
-            className="min-w-0 flex-1 bg-transparent text-right text-body text-foreground focus:outline-none placeholder:text-foreground-muted"
-          />
-        </label>
-        {mints.length > 1 ? (
-          <div role="radiogroup" aria-label={t('contacts.request.mint')} className="flex flex-wrap gap-2">
-            {mints.map((url) => (
-              <button
-                key={url}
-                type="button"
-                role="radio"
-                aria-checked={url === mintUrl}
-                onClick={() => setMintUrl(url)}
-                className="flex h-11 items-center"
+      <AmountEntry
+        key={entryKey}
+        value={amount}
+        onChange={(next) => { setAmount(next.slice(0, 9)); setError('') }}
+        emptyPrompt={t('receive.amount.prompt')}
+        heroClassName="min-h-[150px]"
+        topSlot={
+          <button
+            type="button"
+            onClick={() => { hapticTap(); setMintOpen(true) }}
+            className="mx-auto flex items-center justify-center gap-2 pt-1 pb-1"
+          >
+            <MintIcon iconUrl={getIconUrl(mintUrl) ?? undefined} imgSize="w-6 h-6" className="w-6 h-6" circle />
+            <span className="text-body font-medium text-foreground truncate max-w-[220px]">{mintUrl ? getDisplayName(mintUrl) : ''}</span>
+            <ChevronDown className="w-4 h-4 text-foreground-muted shrink-0" strokeWidth={2} />
+          </button>
+        }
+        middleSlot={
+          <button
+            type="button"
+            onClick={() => { hapticTap(); setMemoOpen(true) }}
+            className="mx-auto mb-4 flex min-h-[44px] items-center gap-1.5 px-4 text-subtitle font-medium text-foreground-muted active:text-foreground"
+          >
+            <SquarePen className="h-4 w-4" />
+            {memo || t('receive.amount.addMemo')}
+          </button>
+        }
+        bottomSlot={
+          <div className="px-6 pb-app">
+            {error && <p role="alert" className="pb-2 text-center text-caption text-accent-danger">{error}</p>}
+            <p className="pb-3 text-center text-caption text-foreground-muted">{t('contacts.request.note', { days: DAYS, name: target.name })}</p>
+            <div className="flex gap-3">
+              <Button
+                variant="secondary"
+                size="xl"
+                disabled={busy}
+                onClick={() => { hapticTap(); setAmount(''); setEntryKey((k) => k + 1) }}
+                className="flex-none px-6"
               >
-                <span className={`flex h-8 items-center rounded-full px-3 text-caption font-medium ${url === mintUrl ? 'bg-foreground text-background' : 'bg-foreground/[0.06] text-foreground-muted'}`}>
-                  {getDisplayName(url)}
-                </span>
-              </button>
-            ))}
+                {t('common.reset')}
+              </Button>
+              <Button variant="brand" size="xl" loading={busy} disabled={!ready} onClick={() => void submit()} className="flex-1">
+                {t('contacts.request.submit')}
+              </Button>
+            </div>
           </div>
-        ) : (
-          mintUrl && <p className="text-caption text-foreground-muted">{t('contacts.request.mintLine', { mint: getDisplayName(mintUrl) })}</p>
-        )}
-        {error && <p role="alert" className="text-caption text-accent-danger">{error}</p>}
-        <p className="text-caption text-foreground-muted">{t('contacts.request.note', { days: DAYS, name: target.name })}</p>
-        <div className="flex gap-2">
-          <Button variant="secondary" size="lg" disabled={busy} onClick={onClose} className={`flex-1 ${tintButton}`}>{t('common.cancel')}</Button>
-          <Button variant="brand" size="lg" loading={busy} disabled={!ready} onClick={() => void submit()} className="flex-1">
-            {t('contacts.request.submit')}
-          </Button>
-        </div>
-      </div>
+        }
+      />
+      <MintSelectBottomSheet
+        isOpen={mintOpen}
+        onClose={() => setMintOpen(false)}
+        onSelect={(url) => { setMintUrl(url); setMintOpen(false) }}
+        selectedMintUrl={mintUrl}
+        mintUrls={mints}
+        allowEmpty
+      />
+      <MemoSheet isOpen={memoOpen} memo={memo} onSave={setMemo} onClose={() => setMemoOpen(false)} />
     </>
   )
 }

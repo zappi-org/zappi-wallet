@@ -52,6 +52,8 @@ export interface AmountEntryProps {
   middleSlot?: ReactNode
   /** Below the keypad — CTA / reset row. */
   bottomSlot?: ReactNode
+  /** Extra classes for the hero area — a sheet gives it a fixed height so the amount doesn't move the keypad. */
+  heroClassName?: string
 }
 
 // Font auto-scale by displayed glyph count (Cash App shrinks as it grows).
@@ -105,6 +107,7 @@ export function AmountEntry({
   topSlot,
   middleSlot,
   bottomSlot,
+  heroClassName = '',
 }: AmountEntryProps) {
   const { t } = useTranslation()
   const reduceMotion = useReducedMotion()
@@ -195,7 +198,7 @@ export function AmountEntry({
       {topSlot}
 
       {/* Hero — flex-1 so the keypad pins to the bottom while the amount grows. */}
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6">
+      <div className={`flex flex-1 flex-col items-center justify-center gap-2 px-6 ${heroClassName}`}>
         <motion.div
           animate={insufficientBalance && !reduceMotion ? { x: [0, -8, 8, -6, 6, 0] } : { x: 0 }}
           transition={{ duration: 0.4, ease: 'easeOut' }}
