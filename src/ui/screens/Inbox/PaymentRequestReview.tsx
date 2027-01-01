@@ -32,8 +32,9 @@ export interface PaymentRequestReviewProps {
  * (Lightning into the requested mint), so only an empty wallet blocks.
  */
 export function PaymentRequestReview({ request, onPay, onClose, onRemoved }: PaymentRequestReviewProps) {
+  // Opened over the inbox sheet (z-70), so its backdrop has to sit above that sheet to dim it.
   return (
-    <BottomSheet isOpen={!!request} onClose={onClose} ariaLabelledBy="payment-request-title" portal closeWhenCovered>
+    <BottomSheet isOpen={!!request} onClose={onClose} ariaLabelledBy="payment-request-title" portal closeWhenCovered backdropZClass="z-[80]" sheetZClass="z-[90]">
       {request && <Body key={request.id} request={request} onPay={onPay} onClose={onClose} onRemoved={onRemoved} />}
     </BottomSheet>
   )
