@@ -22,6 +22,11 @@ export const DEFAULT_RELAYS = [
 export const ZS_DOMAIN = ''
 
 /**
+ * Relays that keep people's relay lists (10002, 10050) so a stranger can be found when our relays do not overlap.
+ */
+export const DISCOVERY_RELAYS = ['wss://purplepag.es'] as const
+
+/**
  * Nostr event kinds
  */
 export const NOSTR_KINDS = {

@@ -15,6 +15,7 @@ import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repos
 import type { LnurlGateway } from '@/core/ports/driven/lnurl-gateway.port'
 import type { AddressResolverUseCase, PaymentCapabilities, DirectTokenInfo } from '@/core/ports/driving/address-resolver.usecase'
 import { npubDecode, nprofileDecode } from '@/core/domain/nostr-address'
+import { findInboxRelays } from './inbox-relay-finder'
 import { parseNutZapInfo } from '@/core/domain/nutzap'
 
 // Re-export for backward compatibility
@@ -25,7 +26,7 @@ export type { PaymentCapabilities, DirectTokenInfo }
 export class AddressResolverService implements AddressResolverUseCase {
   constructor(
     private readonly nip05: Nip05Resolver,
-    private readonly nostr: Pick<NostrGateway, 'queryEvents'>,
+    private readonly nostr: Pick<NostrGateway, 'queryEvents' | 'queryEventsFrom'>,
     private readonly lnurl: Pick<LnurlGateway, 'resolvePay'>,
     /** Cards friends gave me; only a friend has one. */
     private readonly friendCards?: Pick<FriendCardRepository, 'get'>,
@@ -119,15 +120,9 @@ export class AddressResolverService implements AddressResolverUseCase {
     return { mints, p2pkPubkey: info?.p2pkPubkey, dmRelays }
   }
 
+  // Looking up, not sending: only my relays and the discovery relays, never a place the address itself names.
   private async fetchDmRelays(pubkey: string): Promise<string[] | undefined> {
-    const events = await this.nostr.queryEvents([
-      { kinds: [10050], authors: [pubkey], limit: 1 },
-    ])
-    const event = events[0]
-    if (!event) return undefined
-    const relays = event.tags
-      .filter((tag) => tag[0] === 'relay' && tag[1])
-      .map((tag) => tag[1])
+    const relays = await findInboxRelays(this.nostr, pubkey)
     return relays.length > 0 ? relays : undefined
   }
 

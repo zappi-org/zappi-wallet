@@ -23,6 +23,7 @@ import type { Relation, RelationState } from '@/core/domain/relation'
 import type { UnwrappedMessage } from '@/core/ports/driven/nostr-gateway.port'
 import type { ProcessedRecord } from '@/core/types'
 import { RelationService } from '@/core/services/relation.service'
+import { findInboxRelays } from '@/core/services/inbox-relay-finder'
 
 const ALICE = 'a'.repeat(64)
 const BOB = 'b'.repeat(64)
@@ -65,13 +66,17 @@ class Device {
     }
     const gateway = {
       queryEvents: async () => (relay.noLists ? [] : [{ created_at: 1, tags: [['relay', `wss://${pubkey.slice(0, 4)}.example`]] }]),
+      queryEventsFrom: async () => [],
       sendGiftWrap: async (p: { recipientPubkey: string; content: string; kind?: number }) => {
         relay.post(p.recipientPubkey, { content: p.content, sender: pubkey, kind: p.kind ?? NOSTR_KINDS.PRIVATE_DM })
         return {}
       },
     }
-    const messenger = new NostrRelationMessenger(gateway as never, cards, () =>
-      buildContactCard({ mints: [mint], relays: [`wss://${pubkey.slice(0, 4)}.example`] }, relay.clock),
+    const messenger = new NostrRelationMessenger(
+      gateway as never,
+      cards,
+      () => buildContactCard({ mints: [mint], relays: [`wss://${pubkey.slice(0, 4)}.example`] }, relay.clock),
+      (pk) => findInboxRelays(gateway as never, pk),
     )
     this.service = new RelationService(repo, messenger, { now: () => relay.clock, cards })
     this.requestService = new FriendPaymentRequestService(

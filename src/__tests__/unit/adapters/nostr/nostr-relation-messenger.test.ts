@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { NostrRelationMessenger } from '@/adapters/nostr/nostr-relation-messenger'
 import { NOSTR_KINDS } from '@/core/constants'
+import { findInboxRelays } from '@/core/services/inbox-relay-finder'
 import { CARD_LIMITS, parseContactCard, type ContactCard, type StoredFriendCard } from '@/core/domain/contact-card'
 
 const PEER = 'b'.repeat(64)
@@ -13,9 +14,10 @@ function setup(over: { card?: StoredFriendCard | null; lists?: unknown[] } = {})
   const gateway = {
     sendGiftWrap: vi.fn().mockResolvedValue({}),
     queryEvents: vi.fn().mockResolvedValue(over.lists ?? dmList('wss://dm.example')),
+    queryEventsFrom: vi.fn().mockResolvedValue([]),
   }
   const cards = { get: vi.fn().mockResolvedValue(over.card ?? null) }
-  return { gateway, cards, messenger: new NostrRelationMessenger(gateway as never, cards, () => myCard, () => NOW) }
+  return { gateway, cards, messenger: new NostrRelationMessenger(gateway as never, cards, () => myCard, (pk) => findInboxRelays(gateway as never, pk), () => NOW) }
 }
 
 describe('NostrRelationMessenger', () => {

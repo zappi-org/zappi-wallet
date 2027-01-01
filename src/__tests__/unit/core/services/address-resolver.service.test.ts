@@ -45,7 +45,7 @@ function makeK10050(pubkey: string): NostrEvent {
 }
 
 function mockEventsByKind(
-  nostr: Pick<NostrGateway, 'queryEvents'>,
+  nostr: Pick<NostrGateway, 'queryEvents' | 'queryEventsFrom'>,
   eventsByKind: Record<number, NostrEvent[]>,
 ) {
   vi.mocked(nostr.queryEvents).mockImplementation(async (filters) => {
@@ -60,8 +60,9 @@ function createMocks() {
   const nip05: Nip05Resolver = {
     resolve: vi.fn().mockResolvedValue(null),
   }
-  const nostr: Pick<NostrGateway, 'queryEvents'> = {
+  const nostr: Pick<NostrGateway, 'queryEvents' | 'queryEventsFrom'> = {
     queryEvents: vi.fn().mockResolvedValue([]),
+    queryEventsFrom: vi.fn().mockResolvedValue([]),
   }
   const lnurl: Pick<LnurlGateway, 'resolvePay'> = {
     resolvePay: vi.fn().mockRejectedValue(new Error('not found')),
@@ -74,7 +75,7 @@ function createMocks() {
 describe('AddressResolverService', () => {
   let service: AddressResolverService
   let nip05: Nip05Resolver
-  let nostr: Pick<NostrGateway, 'queryEvents'>
+  let nostr: Pick<NostrGateway, 'queryEvents' | 'queryEventsFrom'>
   let lnurl: Pick<LnurlGateway, 'resolvePay'>
 
   beforeEach(() => {
@@ -261,6 +262,13 @@ describe('AddressResolverService', () => {
       expect(result.relays).toEqual(['wss://relay.test', 'wss://relay2.test'])
       expect(result.capabilities.directToken).toBeDefined()
       expect(result.capabilities.directToken?.dmRelays).toEqual(['wss://dm1.test', 'wss://dm2.test'])
+    })
+
+    it('never connects to the relays the nprofile names, since looking an address up is not sending to it', async () => {
+      await service.resolve(NPROFILE)
+
+      expect(nostr.queryEventsFrom).toHaveBeenCalledTimes(1)
+      expect(nostr.queryEventsFrom).toHaveBeenCalledWith(['wss://purplepag.es'], expect.anything(), expect.anything())
     })
   })
 

@@ -16,6 +16,8 @@ export interface NostrGateway {
   /** Publishes an event somebody else already signed to these relays only, leaving the relays this gateway keeps untouched. Throws when none took it. */
   publishSignedTo(event: NostrEvent, relays: string[]): Promise<void>
   queryEvents(filters: NostrFilter[]): Promise<NostrEvent[]>
+  /** Asks these relays only, once, leaving the relays this gateway keeps untouched; gives up on a relay after `timeoutMs`. */
+  queryEventsFrom(relays: string[], filters: NostrFilter[], timeoutMs: number): Promise<NostrEvent[]>
 
   subscribe(
     filters: NostrFilter[],

@@ -11,7 +11,7 @@ import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repos
 
 export function createAddressResolver(
   nip05: Nip05Resolver,
-  nostr: Pick<NostrGateway, 'queryEvents'>,
+  nostr: Pick<NostrGateway, 'queryEvents' | 'queryEventsFrom'>,
   lnurl: Pick<LnurlGateway, 'resolvePay'>,
   friendCards?: Pick<FriendCardRepository, 'get'>,
 ): AddressResolverUseCase {
