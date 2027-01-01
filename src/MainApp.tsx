@@ -133,7 +133,6 @@ export default function MainApp() {
   const settings = useAppStore((state) => state.settings)
   const nostrPubkey = useAppStore((state) => state.nostrPubkey)
   const nostrPrivkey = useAppStore((state) => state.nostrPrivkey)
-  const pendingIncomingReviews = useAppStore((state) => state.pendingIncomingReviews)
   const moreBadgeCount = useAppStore(selectMoreBadgeCount)
 
   const setLocked = useAppStore((state) => state.setLocked)
@@ -209,7 +208,6 @@ export default function MainApp() {
 
   const [validatedScanData, setValidatedScanData] = useState<ValidatedData | null>(null)
   const [activeIncomingReview, setActiveIncomingReview] = useState<PendingIncomingReview | null>(null)
-  const [dismissedReviewIds, setDismissedReviewIds] = useState<ReadonlySet<string>>(() => new Set())
   const [inboxOpen, setInboxOpen] = useState(false)
   // Mounted from the first open on, so it keeps its closing animation and costs nothing before then.
   const [inboxMounted, setInboxMounted] = useState(false)
@@ -516,18 +514,6 @@ export default function MainApp() {
     initPromiseRef.current.finally(() => setInitializing(false))
     // setTransactions is a passthrough of useTransactions' useState setter — stable identity
   }, [preUnlock, setFailedIncomingsCount, setInitializing, setSettings, setTransactions])
-
-  useEffect(() => {
-    // A held token is the user's to take later, and one whose sheet was closed stays down until
-    // the app is opened again: neither opens the sheet.
-    const nextReview = pendingIncomingReviews.find(
-      (review) => !review.held && !dismissedReviewIds.has(review.externalId),
-    )
-    if (activeIncomingReview || !nextReview) return
-
-    // The review opens as a sheet over whatever screen the user is on.
-    setActiveIncomingReview(nextReview)
-  }, [activeIncomingReview, pendingIncomingReviews, dismissedReviewIds])
 
   // Anchor check and state reconstruction — runs once when the app is unlocked
   // and has nostr keys.
@@ -1065,6 +1051,11 @@ export default function MainApp() {
     home: () => (
       <HomeScreen
         onOpenInbox={openInbox}
+        onOpenRequest={setActiveRequest}
+        onOpenToken={(review) => {
+          // Opened on purpose from the chip; closing it lands on home. A token never opens by itself.
+          setActiveIncomingReview(review)
+        }}
         onProfile={() => {
           setPreviousScreen('home')
           setCurrentScreen('my-address')
@@ -1523,12 +1514,7 @@ export default function MainApp() {
         isOpen={inboxOpen}
         onClose={() => setInboxOpen(false)}
         onOpenToken={(review) => {
-          // Opened on purpose: a token kept or put away earlier comes up now.
-          setDismissedReviewIds((prev) => {
-            const next = new Set(prev)
-            next.delete(review.externalId)
-            return next
-          })
+          // Opened on purpose: a token never opens by itself.
           returnToInbox.current = true
           setInboxOpen(false)
           setActiveIncomingReview(review)
@@ -1576,10 +1562,7 @@ export default function MainApp() {
         onResolve={handleResolveIncomingReview}
         onDelete={handleRejectIncomingReview}
         onDone={clearIncomingReviewState}
-        onDismiss={(review) => {
-          setDismissedReviewIds((prev) => new Set(prev).add(review.externalId))
-          clearIncomingReviewState()
-        }}
+        onDismiss={clearIncomingReviewState}
       />
       )}
 

@@ -1250,6 +1250,15 @@ export default {
     dotNote: '未確認のお知らせがあります',
     acceptedNotSaved: '承認しましたが、連絡先を保存できませんでした。手動で追加してください。',
     chipRequests: '依頼',
+    chip: {
+      request: '{{name}}さんが{{amount}}を依頼',
+      friend: '{{name}}さんからの友達リクエスト',
+      unnamed: '名前のない友達',
+      all: '{{count}}件すべてを見る',
+      token: '{{who}} · {{amount}}が届きました',
+      tokens: '{{who}} · トークン{{count}}件',
+      senderUnknown: '送り主不明',
+    },
     request: {
       left: '残り{{time}}',
       paid: '支払い済み',

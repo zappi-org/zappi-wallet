@@ -1248,6 +1248,15 @@ export default {
     dotNote: 'there is something you have not seen',
     acceptedNotSaved: 'Accepted, but the contact was not saved. You can add them by hand.',
     chipRequests: 'Requests',
+    chip: {
+      request: '{{name}} requests {{amount}}',
+      friend: 'Friend request from {{name}}',
+      unnamed: 'A friend',
+      all: 'View all {{count}}',
+      token: '{{who}} · {{amount}} arrived',
+      tokens: '{{who}} · {{count}} tokens',
+      senderUnknown: 'Unknown sender',
+    },
     request: {
       left: '{{time}} left',
       paid: 'Paid',

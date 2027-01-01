@@ -1252,6 +1252,15 @@ export default {
     dotNote: 'ada yang belum Anda lihat',
     acceptedNotSaved: 'Sudah diterima, tetapi kontak belum tersimpan. Anda bisa menambahkannya sendiri.',
     chipRequests: 'Permintaan',
+    chip: {
+      request: '{{name}} meminta {{amount}}',
+      friend: 'Permintaan teman dari {{name}}',
+      unnamed: 'Teman tanpa nama',
+      all: 'Lihat semua {{count}}',
+      token: '{{who}} · {{amount}} masuk',
+      tokens: '{{who}} · {{count}} token',
+      senderUnknown: 'Pengirim tidak dikenal',
+    },
     request: {
       left: 'Sisa {{time}}',
       paid: 'Dibayar',

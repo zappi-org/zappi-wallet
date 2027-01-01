@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Ban, Check, Hourglass, TriangleAlert, Undo2, X } from 'lucide-react'
@@ -22,7 +22,7 @@ import { cn } from '@/ui/lib/utils'
 
 // Frosted glass with a lit top edge and a soft, layered drop shadow, so the chip reads as raised
 // and the opened card as raised further.
-const PILL_SHADOW =
+export const PILL_SHADOW =
   '0 6px 16px -4px rgba(17,24,39,0.18), 0 1px 3px rgba(17,24,39,0.10), inset 0 1px 0 rgba(255,255,255,0.75), inset 0 -1px 0 rgba(17,24,39,0.05)'
 const CARD_SHADOW =
   '0 28px 56px -14px rgba(17,24,39,0.32), 0 10px 20px -10px rgba(17,24,39,0.18), 0 1px 3px rgba(17,24,39,0.10), inset 0 1px 0 rgba(255,255,255,0.85), inset 0 -1px 0 rgba(17,24,39,0.05)'
@@ -35,6 +35,8 @@ export interface SwapOutStatusPillProps {
   onOpen: (payout: SwapOutView) => void
   /** The user has seen a finished payout's outcome: the chip will not come back for it. */
   onAcknowledge?: (payout: SwapOutView) => void
+  /** The inbox zone at the chip's right end (divider included by the caller); shown while the chip is closed. */
+  tail?: ReactNode
 }
 
 /**
@@ -42,7 +44,7 @@ export interface SwapOutStatusPillProps {
  * user confirms it. Tapping it morphs the chip into a card
  * that floats over the screen (nothing underneath moves); the card's button opens the full progress.
  */
-export function SwapOutStatusPill({ payout, onOpen, onAcknowledge }: SwapOutStatusPillProps) {
+export function SwapOutStatusPill({ payout, onOpen, onAcknowledge, tail }: SwapOutStatusPillProps) {
   const { t, i18n } = useTranslation()
   const formatSats = useFormatSats()
   const reduce = useReducedMotion()
@@ -101,8 +103,9 @@ export function SwapOutStatusPill({ payout, onOpen, onAcknowledge }: SwapOutStat
   return (
     <div className="relative">
       {/* Keeps the header's layout: the live chip below floats, so this copy holds its space. */}
-      <div aria-hidden="true" className="invisible">
+      <div aria-hidden="true" className="invisible flex items-center">
         {chip}
+        {tail}
       </div>
 
       <AnimatePresence>
@@ -250,18 +253,22 @@ export function SwapOutStatusPill({ payout, onOpen, onAcknowledge }: SwapOutStat
             )}
           </motion.div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            aria-expanded={false}
-            aria-haspopup="dialog"
-            data-testid="swap-out-pill"
-            data-urgent={urgent}
-            data-result={result ?? undefined}
-            className="block cursor-pointer"
-          >
-            {chip}
-          </button>
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              aria-expanded={false}
+              aria-haspopup="dialog"
+              data-testid="swap-out-pill"
+              data-urgent={urgent}
+              data-result={result ?? undefined}
+              // The chip is 36px tall; its tap target is 44px.
+              className="relative block cursor-pointer before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']"
+            >
+              {chip}
+            </button>
+            {tail}
+          </div>
         )}
       </motion.div>
     </div>
