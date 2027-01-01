@@ -11,7 +11,9 @@ const on = vi.fn((_type: string, _fn: () => void) => off)
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ pendingIncomingReviews: state.reviews, swapOuts: state.swaps }) }))
 vi.mock('@/store/selectors', () => ({ selectSwapOuts: (s: { swapOuts: unknown }) => s.swapOuts }))
 // One registry for every render, as in the app: a new object each time would re-run the effects.
-const registry = { relation: { list: incoming }, eventBus: { on }, incomingReviewQueue: { listClosed } }
+const pendingRequests = vi.fn()
+const endedRequests = vi.fn()
+const registry = { relation: { list: incoming }, eventBus: { on }, incomingReviewQueue: { listClosed }, friendPaymentRequest: { listPending: pendingRequests, listEnded: endedRequests } }
 vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => registry }))
 
 import { useInbox } from '@/ui/hooks/use-inbox'
@@ -26,6 +28,7 @@ const review = (id: string, queuedAt: number, held = false): PendingIncomingRevi
 })
 const relation = (pubkey: string, receivedAt: number) => ({ pubkey, state: 'incoming', version: 1, changeId: 'c', closedAt: 0, source: 'local', receivedAt })
 const answeredRel = (pubkey: string, outcome: string, at: number, state = outcome === 'accepted' ? 'friend' : 'none') => ({ pubkey, state, version: 1, changeId: 'c', closedAt: 0, source: 'local', answered: { outcome, at } })
+const payReq = (id: string, over: Record<string, unknown> = {}) => ({ id, requestId: id, from: 'bob', creq: 'c', amount: 5, unit: 'sat', mints: [], sentAt: 1, receivedAt: 10, expiresAt: Date.now() + 3600_000, status: 'pending', ...over })
 const swap = (id: string, stage: string, createdAt: number) => ({ id, stage, createdAt })
 
 describe('useInbox', () => {
@@ -35,6 +38,8 @@ describe('useInbox', () => {
     state.swaps = []
     incoming.mockResolvedValue([])
     listClosed.mockResolvedValue([])
+    pendingRequests.mockResolvedValue([])
+    endedRequests.mockResolvedValue([])
   })
 
   it('puts waiting things in progress, newest first, and finished swaps in history', async () => {
@@ -106,7 +111,8 @@ describe('useInbox', () => {
     await waitFor(() => expect(result.current.active.map((i) => i.id)).toEqual(['f:alice']))
 
     unmount()
-    expect(off).toHaveBeenCalledTimes(1)
+    // the relations and the requests are each unsubscribed
+    expect(off).toHaveBeenCalledTimes(2)
   })
 
   it('an older read that settles late does not overwrite a newer one', async () => {
@@ -145,5 +151,51 @@ describe('useInbox', () => {
     await waitFor(() => expect(result.current.history.map((i) => i.id)).toEqual(['c:new']))
     await act(async () => { late([closedRow('old')]) })
     expect(result.current.history.map((i) => i.id)).toEqual(['c:new'])
+  })
+
+  it('a friend\'s request waits in progress and asks for an answer', async () => {
+    pendingRequests.mockResolvedValue([payReq('bob:r1')])
+    const { result } = renderHook(() => useInbox(false))
+    await waitFor(() => expect(result.current.active.map((i) => i.id)).toEqual(['q:bob:r1']))
+    expect(result.current.needsAttention).toBe(true)
+    expect(result.current.active[0]).toMatchObject({ kind: 'request' })
+  })
+
+  it('a request whose time has run out is not waiting', async () => {
+    pendingRequests.mockResolvedValue([payReq('bob:old', { expiresAt: Date.now() - 1 }), payReq('bob:new')])
+    const { result } = renderHook(() => useInbox(false))
+    await waitFor(() => expect(result.current.active.map((i) => i.id)).toEqual(['q:bob:new']))
+  })
+
+  it('reads the requests again when one arrives, and when the sheet opens', async () => {
+    const { rerender } = renderHook(({ open }) => useInbox(open), { initialProps: { open: false } })
+    await waitFor(() => expect(pendingRequests).toHaveBeenCalledTimes(1))
+    const call = on.mock.calls.find(([type]) => type === 'payment-request:received')!
+    pendingRequests.mockResolvedValue([payReq('bob:r2')])
+    call[1]()
+    await waitFor(() => expect(pendingRequests).toHaveBeenCalledTimes(2))
+    rerender({ open: true })
+    await waitFor(() => expect(pendingRequests).toHaveBeenCalledTimes(3))
+  })
+
+  it('ended requests go to history only once the sheet is open, and do not ask for an answer', async () => {
+    endedRequests.mockResolvedValue([payReq('bob:p', { status: 'paid' })])
+    const closedSheet = renderHook(() => useInbox(false))
+    await waitFor(() => expect(pendingRequests).toHaveBeenCalled())
+    expect(endedRequests).not.toHaveBeenCalled()
+    expect(closedSheet.result.current.history).toEqual([])
+
+    const open = renderHook(() => useInbox(true))
+    await waitFor(() => expect(open.result.current.history.map((i) => i.id)).toEqual(['x:bob:p']))
+    expect(open.result.current.needsAttention).toBe(false)
+  })
+
+  it('a registry that knows no requests shows none', async () => {
+    const saved = registry.friendPaymentRequest
+    ;(registry as { friendPaymentRequest?: unknown }).friendPaymentRequest = undefined
+    const { result } = renderHook(() => useInbox(true))
+    await waitFor(() => expect(incoming).toHaveBeenCalled())
+    expect(result.current.active).toEqual([])
+    registry.friendPaymentRequest = saved
   })
 })

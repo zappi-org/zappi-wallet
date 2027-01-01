@@ -14,7 +14,7 @@ const addToast = vi.fn()
 let orphans: { pubkey: string }[] = []
 let inbox: Inbox = { active: [], history: [], needsAttention: false }
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: Record<string, string>) => (o ? `${key}:${Object.values(o).join(',')}` : key) }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: Record<string, string>) => (o ? `${key}:${Object.values(o).join(',')}` : key), i18n: { language: 'en' } }) }))
 vi.mock('@/ui/components/common/BottomSheet', () => ({
   BottomSheet: ({ isOpen, children, ariaLabelledBy }: { isOpen: boolean; children: ReactNode; ariaLabelledBy?: string }) =>
     isOpen ? <div role="dialog" aria-labelledby={ariaLabelledBy}>{children}</div> : null,
@@ -26,6 +26,7 @@ vi.mock('@/ui/hooks/use-inbox', () => ({ useInbox: () => inbox }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({
   useServiceRegistry: () => ({ relation: { act }, crypto: { encodeNpub: (hex: string) => `npub1${hex}abcdefghijklmnopqrstuvwxyz` } }),
 }))
+vi.mock('@/utils/relative-time', () => ({ agoLabel: () => 'ago', durationLabel: () => '23 hours' }))
 vi.mock('@/ui/hooks/use-mint-metadata', () => ({ useMintMetadata: () => ({ getDisplayName: (u: string) => u }) }))
 vi.mock('@/utils/format', () => ({ useFormatSats: () => (n: number) => `₿ ${n}` }))
 vi.mock('@/ui/utils/swap-out-labels', () => ({ swapOutStageLabel: (stage: string) => `stage-${stage}` }))
@@ -43,10 +44,11 @@ const review = (id: string, held = false): PendingIncomingReview => ({
 const token = (id: string, held = false): InboxItem => ({ kind: 'token', id: `t:${id}`, at: 3, review: review(id, held) })
 const friend: InboxItem = { kind: 'friend', id: 'f:alice', at: 2, relation: { pubkey: 'alice', state: 'incoming', version: 1, changeId: 'c', closedAt: 0, source: 'local' } }
 const swap = { kind: 'swap', id: 's:1', at: 1, swap: { id: '1', stage: 'paying', sendAmount: 700 } } as unknown as InboxItem
+const req = (over: Record<string, unknown> = {}) => ({ id: 'bob:r1', requestId: 'r1', from: 'bob', creq: 'creqA', amount: 2000, unit: 'sat', mints: ['https://m'], description: '점심값', sentAt: 1, receivedAt: 2, expiresAt: 9, status: 'pending', ...over }) as never
 const closed: InboxItem = { kind: 'closed-token', id: 'c:x', at: 0, closed: { externalId: 'x', mintUrl: 'https://mint.one', amount: { value: 8n, unit: 'sat' }, queuedAt: 0, closedAt: 9, outcome: 'received' } }
 
 function setup() {
-  const props = { isOpen: true, onClose: vi.fn(), onOpenToken: vi.fn(), onOpenSwap: vi.fn() }
+  const props = { isOpen: true, onClose: vi.fn(), onOpenToken: vi.fn(), onOpenSwap: vi.fn(), onOpenRequest: vi.fn() }
   render(<InboxSheet {...props} />)
   return props
 }
@@ -102,11 +104,11 @@ describe('InboxSheet', () => {
   it('names a request sender by contact name, or as unnamed with a short id', () => {
     inbox = { active: [friend], history: [], needsAttention: true }
     contactList = []
-    const { unmount } = render(<InboxSheet isOpen onClose={vi.fn()} onOpenToken={vi.fn()} onOpenSwap={vi.fn()} />)
+    const { unmount } = render(<InboxSheet isOpen onClose={vi.fn()} onOpenToken={vi.fn()} onOpenSwap={vi.fn()} onOpenRequest={vi.fn()} />)
     expect(screen.getByText('contacts.unnamed · alic…wxyz')).toBeTruthy()
     unmount()
     contactList = [{ name: 'Alice', addresses: [{ value: 'npub1aliceabcdefghijklmnopqrstuvwxyz' }] }]
-    render(<InboxSheet isOpen onClose={vi.fn()} onOpenToken={vi.fn()} onOpenSwap={vi.fn()} />)
+    render(<InboxSheet isOpen onClose={vi.fn()} onOpenToken={vi.fn()} onOpenSwap={vi.fn()} onOpenRequest={vi.fn()} />)
     expect(screen.getByText('Alice')).toBeTruthy()
     contactList = []
   })
@@ -220,6 +222,50 @@ describe('InboxSheet', () => {
     setup()
     const id = screen.getByRole('dialog').getAttribute('aria-labelledby')
     expect(document.getElementById(id!)?.textContent).toBe('inbox.title')
+  })
+
+  it('a friend\'s request shows who, the memo, the amount and the time left, and opens on tap', async () => {
+    const request = req()
+    inbox = { active: [{ kind: 'request', id: 'q:bob:r1', at: 2, request, leftMs: 5 }], history: [], needsAttention: true }
+    const p = setup()
+    expect(screen.getByText('₿ 2000')).toBeTruthy()
+    expect(screen.getByText('점심값 · ago')).toBeTruthy()
+    expect(screen.getByText('inbox.request.left:23 hours')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: /₿ 2000/ }))
+    expect(p.onOpenRequest).toHaveBeenCalledWith(request)
+  })
+
+  it('names the friend from the address book, with the first letter as the avatar', () => {
+    contactList = [{ name: 'Bobby', addresses: [{ value: 'npub1bobabcdefghijklmnopqrstuvwxyz' }] }]
+    inbox = { active: [{ kind: 'request', id: 'q:bob:r1', at: 2, request: req(), leftMs: 5 }], history: [], needsAttention: true }
+    setup()
+    expect(screen.getByText('Bobby')).toBeTruthy()
+    expect(screen.getByText('B')).toBeTruthy()
+  })
+
+  it('the requests chip narrows the list to requests, waiting and ended', async () => {
+    inbox = {
+      active: [{ kind: 'request', id: 'q:a', at: 2, request: req(), leftMs: 5 }, friend],
+      history: [
+        { kind: 'closed-request', id: 'x:a', at: 1, request: req({ id: 'bob:r2', status: 'paid' }) },
+        { kind: 'closed-request', id: 'x:b', at: 0, request: req({ id: 'bob:r3', status: 'declined' }) },
+        { kind: 'closed-request', id: 'x:c', at: 0, request: req({ id: 'bob:r4', status: 'expired' }) },
+      ],
+      needsAttention: true,
+    }
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'inbox.chipRequests' }))
+    expect(screen.queryByText('inbox.friendRow')).toBeNull()
+    expect(screen.getByText('inbox.request.paid')).toBeTruthy()
+    expect(screen.getByText('inbox.request.declined')).toBeTruthy()
+    expect(screen.getByText('inbox.request.expired')).toBeTruthy()
+    expect(screen.getByText('inbox.request.left:23 hours')).toBeTruthy()
+  })
+
+  it('an ended request cannot be opened', () => {
+    inbox = { active: [], history: [{ kind: 'closed-request', id: 'x:a', at: 1, request: req({ status: 'paid' }) }], needsAttention: false }
+    setup()
+    expect(screen.queryByRole('button', { name: /₿ 2000/ })).toBeNull()
   })
 
   it('says so when there is nothing', () => {

@@ -9,15 +9,19 @@ import { ContactSheetHeader } from '@/ui/screens/Contacts/ContactSheetHeader'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
 import { useInbox, type InboxItem } from '@/ui/hooks/use-inbox'
+import { usePersonName } from '@/ui/hooks/use-person-name'
+import { agoLabel, durationLabel } from '@/utils/relative-time'
 import { useFormatSats } from '@/utils/format'
 import { actionOutcome, shortNpub } from '@/utils/contact-relation'
 import { swapOutStageLabel } from '@/ui/utils/swap-out-labels'
 import { toNumber } from '@/core/domain/amount'
 import type { PendingIncomingReview } from '@/core/types'
+import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 
-type Chip = 'all' | 'friend' | 'swap' | 'token'
+type Chip = 'all' | 'request' | 'friend' | 'swap' | 'token'
 const CHIPS: { id: Chip; key: string }[] = [
   { id: 'all', key: 'inbox.chipAll' },
+  { id: 'request', key: 'inbox.chipRequests' },
   { id: 'friend', key: 'inbox.chipFriends' },
   { id: 'swap', key: 'inbox.chipSwaps' },
   { id: 'token', key: 'inbox.chipTokens' },
@@ -25,6 +29,7 @@ const CHIPS: { id: Chip; key: string }[] = [
 const inChip = (item: InboxItem, chip: Chip) =>
   chip === 'all' ||
   (chip === 'friend' && (item.kind === 'friend' || item.kind === 'closed-friend')) ||
+  (chip === 'request' && (item.kind === 'request' || item.kind === 'closed-request')) ||
   (chip === 'swap' && item.kind === 'swap') ||
   (chip === 'token' && (item.kind === 'token' || item.kind === 'closed-token'))
 
@@ -35,20 +40,19 @@ export interface InboxSheetProps {
   onOpenToken: (review: PendingIncomingReview) => void
   /** A swap was tapped. */
   onOpenSwap: () => void
+  /** A friend's request to pay was tapped: it opens in the request sheet. */
+  onOpenRequest: (request: IncomingPaymentRequest) => void
 }
 
-export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSheetProps) {
-  const { t } = useTranslation()
+export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap, onOpenRequest }: InboxSheetProps) {
+  const { t, i18n } = useTranslation()
   const { relation, crypto } = useServiceRegistry()
   const formatSats = useFormatSats()
   const { active, history } = useInbox(isOpen)
   const addToast = useAppStore((s) => s.addToast)
   const { contacts, isReady: contactsLoaded, createContact, findByAddress } = useContacts()
   const rels = useRelations(contacts)
-  const whoIs = (pubkey: string) => {
-    const npub = crypto.encodeNpub(pubkey)
-    return contacts.find((c) => c.addresses?.some((a) => a.value === npub))?.name ?? `${t('contacts.unnamed')} · ${shortNpub(npub)}`
-  }
+  const { known, whoIs } = usePersonName()
   const [chip, setChip] = useState<Chip>('all')
   // Requests being answered: a second tap on the same row does nothing until the first settles.
   const answering = useRef(new Set<string>())
@@ -149,6 +153,35 @@ export function InboxSheet({ isOpen, onClose, onOpenToken, onOpenSwap }: InboxSh
             <Button size="sm" variant="primary" className="h-11" disabled={locked} onClick={() => void answer('accept')}>{t('inbox.accept')}</Button>
           </span>
         </div>
+      )
+    }
+    if (item.kind === 'request' || item.kind === 'closed-request') {
+      const { request } = item
+      const name = known(request.from)
+      const sub = [request.description, agoLabel(Date.now() - request.sentAt, i18n.language)].filter(Boolean).join(' · ')
+      const body = (
+        <>
+          <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-body font-semibold text-foreground">
+            {(name ?? '?').trim().charAt(0).toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-body font-medium text-foreground">{whoIs(request.from)}</span>
+            <span className="block truncate text-caption text-foreground-muted">{sub}</span>
+          </span>
+          <span className="shrink-0 text-right">
+            <span className="block text-body font-medium text-foreground">{formatSats(request.amount)}</span>
+            <span className="block text-caption text-foreground-muted">
+              {item.kind === 'request'
+                ? t('inbox.request.left', { time: durationLabel(item.leftMs, i18n.language) })
+                : t(`inbox.request.${request.status === 'paid' ? 'paid' : request.status === 'declined' ? 'declined' : 'expired'}`)}
+            </span>
+          </span>
+        </>
+      )
+      return item.kind === 'request' ? (
+        <button key={item.id} type="button" onClick={() => onOpenRequest(request)} className="flex min-h-11 w-full items-center gap-3 py-3 text-left">{body}</button>
+      ) : (
+        <div key={item.id} className="flex items-center gap-3 py-3">{body}</div>
       )
     }
     const { swap } = item
