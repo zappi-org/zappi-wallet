@@ -149,7 +149,7 @@ export function assembleCoreServices(deps: {
         {
           processedStore,
           receiveRequest,
-          removeIncomingReview: (id) => incomingReviewQueue.remove(id),
+          removeIncomingReview: (id) => incomingReviewQueue.close(id, "received"),
           nostrGateway,
           posDevices: useAppStore.getState().settings.posDevices,
         },
@@ -162,7 +162,8 @@ export function assembleCoreServices(deps: {
         result: "skipped",
         error: reason,
       });
-      await incomingReviewQueue.remove(review.externalId);
+      // The token is spent or invalid, so it is closed as deleted: the only closed outcome besides received.
+      await incomingReviewQueue.close(review.externalId, "deleted");
     },
   });
 

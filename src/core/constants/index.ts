@@ -145,7 +145,16 @@ export const DATABASE = {
   // v29: contacts carry version + changeId; a deleted contact stays as a mark (for backup merge)
   // v30: added friendCards table (the latest contact card each friend sent)
   // v31: added friendPaymentRequests table (payment requests friends sent me)
-  VERSION: 31,
+  // v32: added incomingReviewHistory table (a received or deleted review stays as a record, token removed)
+  VERSION: 32,
+} as const
+
+/**
+ * Tokens waiting for the user's say
+ */
+export const INCOMING_REVIEW = {
+  /** Most tokens left waiting; past it the oldest waiting ones are deleted. A held token is not counted. */
+  WAITING_LIMIT: 500,
 } as const
 
 /**

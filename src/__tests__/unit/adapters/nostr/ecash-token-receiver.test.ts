@@ -62,7 +62,9 @@ describe('EcashTokenReceiver', () => {
       enqueue: vi.fn().mockResolvedValue(undefined),
       listAll: vi.fn().mockResolvedValue([]),
       listByMint: vi.fn().mockResolvedValue([]),
-      remove: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn(),
+      hold: vi.fn(),
+      listClosed: vi.fn().mockResolvedValue([]),
     }
 
     mockTokenCodec = {

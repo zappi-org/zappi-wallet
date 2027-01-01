@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { DexieIncomingReviewQueue } from '@/adapters/storage/dexie/dexie-incoming-review-queue.store'
 import { getDatabase, resetDatabase } from '@/adapters/storage/dexie/schema'
 import type { PendingIncomingReview } from '@/core/types'
+import { INCOMING_REVIEW } from '@/core/constants'
 
 function makeReview(overrides: Partial<PendingIncomingReview> = {}): PendingIncomingReview {
   return {
@@ -35,15 +36,18 @@ describe('DexieIncomingReviewQueue', () => {
   let queue: DexieIncomingReviewQueue
   let onEnqueued: (review: PendingIncomingReview) => void
   let onRemoved: (externalId: string) => void
+  let onHeld: (externalId: string) => void
 
   beforeEach(async () => {
     await resetDatabase()
     onEnqueued = vi.fn()
     onRemoved = vi.fn()
-    queue = new DexieIncomingReviewQueue({ onEnqueued, onRemoved })
+    onHeld = vi.fn()
+    queue = new DexieIncomingReviewQueue({ onEnqueued, onRemoved, onHeld })
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     await resetDatabase()
   })
 
@@ -118,14 +122,14 @@ describe('DexieIncomingReviewQueue', () => {
     expect(pathMatched).toEqual([])
   })
 
-  it('remove deletes the row and notifies; removing a missing id is a no-op', async () => {
+  it('close deletes the row and notifies; closing a missing id is a no-op', async () => {
     await queue.enqueue(makeReview())
 
-    await queue.remove('event-1')
+    await queue.close('event-1', 'deleted')
     expect(await queue.listAll()).toHaveLength(0)
     expect(onRemoved).toHaveBeenCalledWith('event-1')
 
-    await expect(queue.remove('missing')).resolves.toBeUndefined()
+    await expect(queue.close('missing', 'deleted')).resolves.toBeUndefined()
   })
 
   it('optional fields survive a round-trip as undefined', async () => {
@@ -145,5 +149,96 @@ describe('DexieIncomingReviewQueue', () => {
     expect(loaded.txId).toBeUndefined()
     expect(loaded.token.memo).toBeUndefined()
     expect(loaded.source).toBe('recovery')
+    expect(loaded.held).toBeUndefined()
+  })
+
+  describe('closing', () => {
+    it('removes the review and leaves a record without the token', async () => {
+      await queue.enqueue(makeReview({ externalId: 'to-close' }))
+      vi.spyOn(Date, 'now').mockReturnValue(5_000)
+
+      await queue.close('to-close', 'received')
+
+      expect(await queue.listAll()).toEqual([])
+      const [closed] = await queue.listClosed()
+      expect(closed).toEqual({
+        externalId: 'to-close',
+        mintUrl: 'https://mint.test',
+        amount: { value: 21n, unit: 'sat' },
+        memo: 'hi',
+        senderPubkey: 'pk-sender',
+        queuedAt: 1_000,
+        closedAt: 5_000,
+        outcome: 'received',
+      })
+      // No token in what stays: nothing in history can be redeemed.
+      expect(JSON.stringify(await getDatabase().incomingReviewHistory.toArray())).not.toContain('cashuA')
+      expect(onRemoved).toHaveBeenCalledWith('to-close')
+    })
+
+    it('closing one that is not there changes nothing and tells nobody', async () => {
+      await queue.close('missing', 'deleted')
+
+      expect(await queue.listClosed()).toEqual([])
+      expect(onRemoved).not.toHaveBeenCalled()
+    })
+
+    it('lists the newest first and keeps what each outcome was', async () => {
+      await queue.enqueue(makeReview({ externalId: 'a' }))
+      await queue.enqueue(makeReview({ externalId: 'b' }))
+      vi.spyOn(Date, 'now').mockReturnValueOnce(10).mockReturnValueOnce(20)
+      await queue.close('a', 'received')
+      await queue.close('b', 'deleted')
+
+      expect((await queue.listClosed()).map((c) => [c.externalId, c.outcome])).toEqual([['b', 'deleted'], ['a', 'received']])
+    })
+  })
+
+  describe('holding', () => {
+    it('marks the review held and keeps it queued', async () => {
+      await queue.enqueue(makeReview({ externalId: 'keep' }))
+
+      await queue.hold('keep')
+
+      expect((await queue.listAll()).map((r) => [r.externalId, r.held])).toEqual([['keep', true]])
+      expect(onHeld).toHaveBeenCalledWith('keep')
+    })
+
+    it('holding one that is not there changes nothing and tells nobody', async () => {
+      await queue.hold('missing')
+
+      expect(await queue.listAll()).toEqual([])
+      expect(onHeld).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the waiting limit', () => {
+    const fill = async (n: number, held = false) => {
+      for (let i = 0; i < n; i++) {
+        await queue.enqueue(makeReview({ externalId: `${held ? 'h' : 'w'}${i}`, queuedAt: 100 + i, held: held || undefined }))
+      }
+    }
+
+    it('past the limit the oldest waiting tokens are closed as deleted', async () => {
+      await fill(INCOMING_REVIEW.WAITING_LIMIT)
+      await queue.enqueue(makeReview({ externalId: 'newest', queuedAt: 9_999 }))
+
+      const left = await queue.listAll()
+      expect(left).toHaveLength(INCOMING_REVIEW.WAITING_LIMIT)
+      expect(left.map((r) => r.externalId)).not.toContain('w0')
+      expect(left.map((r) => r.externalId)).toContain('newest')
+      const [dropped] = await queue.listClosed()
+      expect([dropped.externalId, dropped.outcome]).toEqual(['w0', 'deleted'])
+      expect(onRemoved).toHaveBeenCalledWith('w0')
+    }, 60_000)
+
+    it('a held token is not counted and is never let go', async () => {
+      await fill(3, true)
+      await fill(INCOMING_REVIEW.WAITING_LIMIT)
+
+      const left = await queue.listAll()
+      expect(left).toHaveLength(INCOMING_REVIEW.WAITING_LIMIT + 3)
+      expect(await queue.listClosed()).toEqual([])
+    }, 60_000)
   })
 })

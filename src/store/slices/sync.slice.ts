@@ -46,6 +46,7 @@ export interface SyncSliceState {
   setFailedIncomingsCount: (count: number) => void
   enqueueIncomingReview: (review: PendingIncomingReview) => void
   removeIncomingReview: (externalId: string) => void
+  holdIncomingReview: (externalId: string) => void
   setLastEventTimestamp: (timestamp: number) => void
   triggerTxRefresh: () => void
   setLastReceivedPayment: (requestId: string | null, amount: number, eventId?: string | null) => void
@@ -109,6 +110,13 @@ export const createSyncSlice: StateCreator<SyncSliceState> = (set) => ({
   removeIncomingReview: (externalId) =>
     set((state) => ({
       pendingIncomingReviews: state.pendingIncomingReviews.filter((item) => item.externalId !== externalId),
+    })),
+
+  holdIncomingReview: (externalId) =>
+    set((state) => ({
+      pendingIncomingReviews: state.pendingIncomingReviews.map((item) =>
+        item.externalId === externalId ? { ...item, held: true } : item,
+      ),
     })),
 
   setLastEventTimestamp: (lastEventTimestamp) => set({ lastEventTimestamp }),

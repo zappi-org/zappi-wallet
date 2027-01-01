@@ -270,6 +270,21 @@ export interface IncomingReviewRecord {
   senderPubkey?: string
   txId?: string
   source: 'gift-wrap' | 'recovery'
+  /** Not indexed, so adding it needs no schema version. */
+  held?: boolean
+}
+
+/** A closed review: what is left once the token is gone. */
+export interface IncomingReviewHistoryRecord {
+  externalId: string
+  mintUrl: string
+  amountValue: string
+  amountUnit: string
+  memo?: string
+  senderPubkey?: string
+  queuedAt: number
+  closedAt: number
+  outcome: 'received' | 'deleted'
 }
 
 export class ZappiDatabase extends Dexie {
@@ -296,6 +311,7 @@ export class ZappiDatabase extends Dexie {
   netCounters!: Table<NetCounterRecord, string>
   giftwrapCursors!: Table<GiftwrapCursorRecord, string>
   incomingReviews!: Table<IncomingReviewRecord, string>
+  incomingReviewHistory!: Table<IncomingReviewHistoryRecord, string>
   paymentAliasProcessedQuotes!: Table<PaymentAliasProcessedQuote, string>
   paymentAliasPendingQuotes!: Table<PaymentAliasPendingQuote, string>
   lightningReceiptCursors!: Table<LightningReceiptCursor, string>
@@ -380,6 +396,9 @@ export class ZappiDatabase extends Dexie {
 
       // v22: durable queue for review of tokens from untrusted mints (source for drainReviewQueue)
       incomingReviews: 'externalId, mintUrl, queuedAt',
+
+      // v32: what is left of a review once it is received or deleted (no token)
+      incomingReviewHistory: 'externalId, closedAt',
 
       // v24: npubcash payment alias processed quotes (dedup)
       paymentAliasProcessedQuotes: 'quoteId, processedAt',
