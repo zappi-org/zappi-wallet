@@ -212,4 +212,15 @@ describe('FriendPaymentRequestService', () => {
       expect(repo.rows.get(`${FRIEND}:r1`)?.status).toBe('paid')
     })
   })
+
+  it('lists ended requests for the history: paid, declined, expired and lapsed pending ones, not waiting ones', async () => {
+    for (const id of ['paid', 'declined', 'lapsed', 'waiting']) await service.receive(FRIEND, id, NOW - 1000)
+    await service.markPaid(`${FRIEND}:paid`)
+    await service.decline(`${FRIEND}:declined`)
+    repo.rows.set(`${FRIEND}:lapsed`, { ...repo.rows.get(`${FRIEND}:lapsed`)!, expiresAt: NOW - 1 })
+
+    const ended = await service.listEnded()
+
+    expect(ended.map((r) => [r.requestId, r.status]).sort()).toEqual([['declined', 'declined'], ['lapsed', 'expired'], ['paid', 'paid']])
+  })
 })

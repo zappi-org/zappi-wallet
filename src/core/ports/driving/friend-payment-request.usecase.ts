@@ -8,6 +8,11 @@ export interface FriendPaymentRequestUseCase {
   receive(from: string, content: unknown, sentAt: number): Promise<Result<IncomingPaymentRequest, ReceivePaymentRequestError>>
   /** Requests waiting for me to pay or decline, newest first. A lapsed one is left out even before expireStale ends it. */
   listPending(): Promise<IncomingPaymentRequest[]>
+  /**
+   * Requests that are over, newest first: paid, declined, expired, and pending ones whose time ran out
+   * (shown as expired before expireStale ends them). For the inbox history.
+   */
+  listEnded(): Promise<IncomingPaymentRequest[]>
   get(id: string): Promise<IncomingPaymentRequest | null>
   /** I paid it. Returns false when it was not pending. */
   markPaid(id: string): Promise<boolean>

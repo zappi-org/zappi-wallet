@@ -18,6 +18,9 @@ import type {
   ReceivePaymentRequestError,
 } from '@/core/ports/driving/friend-payment-request.usecase'
 
+/** The inbox history shows this many of the newest ended requests. */
+const ENDED_LIMIT = 50
+
 export interface FriendPaymentRequestServiceOptions {
   now?: () => number
   eventBus?: Pick<EventBus, 'emit'>
@@ -74,6 +77,17 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
   async listPending(): Promise<IncomingPaymentRequest[]> {
     const now = this.now()
     return (await this.repo.listByStatus('pending')).filter((r) => r.expiresAt > now)
+  }
+
+  async listEnded(): Promise<IncomingPaymentRequest[]> {
+    const now = this.now()
+    const [pending, paid, declined, expired] = await Promise.all(
+      (['pending', 'paid', 'declined', 'expired'] as const).map((status) => this.repo.listByStatus(status)),
+    )
+    const lapsed = pending.filter((r) => r.expiresAt <= now).map((r): IncomingPaymentRequest => ({ ...r, status: 'expired' }))
+    return [...lapsed, ...paid, ...declined, ...expired]
+      .sort((a, b) => b.receivedAt - a.receivedAt)
+      .slice(0, ENDED_LIMIT)
   }
 
   get(id: string): Promise<IncomingPaymentRequest | null> {
