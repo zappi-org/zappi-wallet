@@ -22,7 +22,7 @@ import { ContactAddressIcon } from '@/ui/components/payment/RecipientEndpointIco
 import { useRelations } from '@/ui/hooks/use-relations'
 import { RecentActionBar } from './RecentActionBar'
 import { useRecentAction } from '@/ui/hooks/use-recent-action'
-import { RequestPaymentSheet } from './RequestPaymentSheet'
+import { RequestPaymentScreen } from './RequestPaymentScreen'
 import { FriendRequestSheet, IncomingRequestSheet, UnblockSheet, type RelationSheetTarget } from './RelationSheets'
 import { actionOutcome, contactPubkey, relationView, shortNpub, type ActionOutcome } from '@/utils/contact-relation'
 import { defaultRoute, groupRoutes, preselectedRoute, type SendRoute } from '@/utils/send-routes'
@@ -629,7 +629,7 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
       <SendRouteSheet target={routeChoice?.sheet ?? null} onNext={(id, remember) => void chooseRoute(id, remember)} onClose={() => setRouteChoice(null)} />
       <SavedOfferSheet target={savedOffer} busy={relationBusy} onSend={() => void sendSavedOffer()} onClose={() => setSavedOffer(null)} />
 
-      <RequestPaymentSheet
+      <RequestPaymentScreen
         target={requestTarget}
         mints={settings.mints}
         onSent={(name) => { setRequestTarget(null); showRecent(t('contacts.request.sent', { name })) }}

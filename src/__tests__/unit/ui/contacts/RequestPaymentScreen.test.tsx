@@ -1,49 +1,53 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 
 const request = vi.fn()
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key}:${Object.values(o).join(',')}` : key) }) }))
-vi.mock('@/ui/components/common/BottomSheet', () => ({
-  BottomSheet: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) => (isOpen ? <div role="dialog">{children}</div> : null),
-}))
 vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => ({ friendPaymentRequester: { request } }) }))
 vi.mock('@/ui/hooks/use-mint-metadata', () => ({ useMintMetadata: () => ({ getDisplayName: (u: string) => `name:${u}`, getIconUrl: () => undefined }) }))
-vi.mock('@/ui/components/common/MintIcon', () => ({ MintIcon: () => null }))
-// The keypad, the mint list and the memo editor have their own tests: here they are stand-ins.
-vi.mock('@/ui/components/payment/AmountEntry', () => ({
-  AmountEntry: ({ value, onChange, topSlot, middleSlot, bottomSlot }: { value: string; onChange: (v: string) => void; topSlot: ReactNode; middleSlot: ReactNode; bottomSlot: ReactNode }) => (
-    <div>
-      {topSlot}
-      <input aria-label="amount" value={value} onChange={(e) => onChange(e.target.value)} />
-      {middleSlot}
-      {bottomSlot}
-    </div>
-  ),
+// The keypad, the memo editor and the mint list have their own tests: here they are stand-ins.
+vi.mock('@/ui/screens/Receive/steps/ReceiveAmountStep', () => ({
+  ReceiveAmountStep: (p: {
+    title: string; confirmLabel: string; mintDisplayName: string; isLoading: boolean; notice: ReactNode
+    onEditMint: () => void; onConfirm: (d: { amount: number; memo: string }) => void; onBack: () => void
+  }) => {
+    const [amount, setAmount] = useState('')
+    const [memo, setMemo] = useState('')
+    return (
+      <div>
+        <h1>{p.title}</h1>
+        <button onClick={p.onBack}>back</button>
+        <button onClick={p.onEditMint}>{p.mintDisplayName}</button>
+        <input aria-label="amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <input aria-label="memo" value={memo} onChange={(e) => setMemo(e.target.value)} />
+        {p.notice}
+        <button onClick={() => { setAmount(''); setMemo('') }}>reset</button>
+        <button disabled={!(Number(amount) > 0)} onClick={() => p.onConfirm({ amount: Number(amount), memo })}>{p.confirmLabel}</button>
+      </div>
+    )
+  },
 }))
 vi.mock('@/ui/components/payment/MintSelectBottomSheet', () => ({
   MintSelectBottomSheet: ({ isOpen, mintUrls, onSelect }: { isOpen: boolean; mintUrls: string[]; onSelect: (u: string) => void }) =>
     isOpen ? <div>{mintUrls.map((u) => <button key={u} onClick={() => onSelect(u)}>pick:{u}</button>)}</div> : null,
 }))
-vi.mock('@/ui/screens/Send/MemoSheet', () => ({
-  MemoSheet: ({ isOpen, onSave }: { isOpen: boolean; onSave: (m: string) => void }) =>
-    isOpen ? <button onClick={() => onSave('  점심값 ')}>save-memo</button> : null,
-}))
 
-import { RequestPaymentSheet } from '@/ui/screens/Contacts/RequestPaymentSheet'
+import { RequestPaymentScreen } from '@/ui/screens/Contacts/RequestPaymentScreen'
 
 const target = { pubkey: 'bob-pk', name: 'Bob', npub: 'npub1bob' }
 
 function setup(mints = ['https://m1']) {
   const props = { target, mints, onSent: vi.fn(), onClose: vi.fn() }
-  render(<RequestPaymentSheet {...props} />)
+  render(<RequestPaymentScreen {...props} />)
   return props
 }
 const amount = (text: string) => userEvent.type(screen.getByRole('textbox', { name: 'amount' }), text)
 const submit = () => userEvent.click(screen.getByRole('button', { name: 'contacts.request.submit' }))
 
-describe('RequestPaymentSheet', () => {
+describe('RequestPaymentScreen', () => {
   beforeEach(() => {
     request.mockReset()
     request.mockResolvedValue({ ok: true, value: { requestId: 'r' } })
@@ -59,8 +63,7 @@ describe('RequestPaymentSheet', () => {
   it('sends the amount, the memo and the default mint to the friend, then says it is sent', async () => {
     const p = setup()
     await amount('5000')
-    await userEvent.click(screen.getByRole('button', { name: 'receive.amount.addMemo' }))
-    await userEvent.click(screen.getByRole('button', { name: 'save-memo' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'memo' }), '  점심값 ')
     await submit()
     expect(request).toHaveBeenCalledWith('bob-pk', { amount: 5000, mintUrl: 'https://m1', description: '점심값' })
     expect(p.onSent).toHaveBeenCalledWith('Bob')
@@ -108,7 +111,19 @@ describe('RequestPaymentSheet', () => {
   it('reset clears the amount', async () => {
     setup()
     await amount('10')
-    await userEvent.click(screen.getByRole('button', { name: 'common.reset' }))
+    await userEvent.click(screen.getByRole('button', { name: 'reset' }))
     expect((screen.getByRole('textbox', { name: 'amount' }) as HTMLInputElement).value).toBe('')
+  })
+
+  it('is a full screen titled with the friend, and back closes it', async () => {
+    const p = setup()
+    expect(screen.getByRole('heading').textContent).toBe('contacts.request.title:Bob')
+    await userEvent.click(screen.getByRole('button', { name: 'back' }))
+    expect(p.onClose).toHaveBeenCalled()
+  })
+
+  it('renders nothing without a target', () => {
+    render(<RequestPaymentScreen target={null} mints={['https://m1']} onSent={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByRole('heading')).toBeNull()
   })
 })
