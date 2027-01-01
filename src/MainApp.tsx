@@ -209,6 +209,8 @@ export default function MainApp() {
   const [inboxOpen, setInboxOpen] = useState(false)
   // Mounted from the first open on, so it keeps its closing animation and costs nothing before then.
   const [inboxMounted, setInboxMounted] = useState(false)
+  // Set when a token sheet is opened from the inbox, so closing it lands back there.
+  const returnToInbox = useRef(false)
   const openInbox = useCallback(() => {
     setInboxMounted(true)
     setInboxOpen(true)
@@ -728,7 +730,11 @@ export default function MainApp() {
   const clearIncomingReviewState = useCallback(() => {
     setActiveIncomingReview(null)
     setValidatedScanData(null)
-  }, [])
+    if (returnToInbox.current) {
+      returnToInbox.current = false
+      openInbox()
+    }
+  }, [openInbox])
 
   // Reset UI after a confirmed rejection — MainApp owns the review/scan params
   // and nav state (injected into the hook as a callback).
@@ -1515,6 +1521,7 @@ export default function MainApp() {
             next.delete(review.externalId)
             return next
           })
+          returnToInbox.current = true
           setInboxOpen(false)
           setActiveIncomingReview(review)
         }}
