@@ -1525,11 +1525,6 @@ export default {
     request: {
       button: 'Minta bayar',
       title: 'Minta bayar ke {{name}}',
-      amount: 'Jumlah',
-      memo: 'Catatan',
-      memoPlaceholder: 'Opsional',
-      mint: 'Mint penerima',
-      mintLine: 'Terima di {{mint}}',
       note: 'Jika {{name}} tidak melihatnya dalam {{days}} hari, permintaan kedaluwarsa.',
       submit: 'Kirim permintaan',
       noMint: 'Belum ada mint untuk menerima. Tambahkan mint dulu',

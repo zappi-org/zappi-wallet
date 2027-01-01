@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Ban, Check, Pencil, UserCheck, UserMinus, X } from 'lucide-react'
 import { OverflowMenu, RoundButton } from '@/ui/components/common/OverflowMenu'
+import { menuIcon } from '@/ui/components/common/menu-icon'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 
-/** The 14px line icon of every round button and menu item. */
-const icon = { className: 'h-3.5 w-3.5', strokeWidth: 1.5, absoluteStrokeWidth: true } as const
 
 /** The ⋯ menu of a friend: edit name, end the friendship, block. */
 function FriendMenu({ onEditName, onUnfriend, onBlock }: { onEditName: () => void; onUnfriend: () => void; onBlock: () => void }) {
@@ -15,9 +14,9 @@ function FriendMenu({ onEditName, onUnfriend, onBlock }: { onEditName: () => voi
       label={t('contacts.relation.moreActions')}
       items={[
         // Editing the name moves focus into the input, so the menu does not hand it back to ⋯.
-        { label: t('contacts.relation.editName'), icon: <Pencil {...icon} />, onSelect: onEditName, movesFocus: true },
-        { label: t('contacts.relation.unfriend'), icon: <UserMinus {...icon} />, onSelect: onUnfriend },
-        { label: t('contacts.relation.block'), icon: <Ban {...icon} />, onSelect: onBlock },
+        { label: t('contacts.relation.editName'), icon: <Pencil {...menuIcon} />, onSelect: onEditName, movesFocus: true },
+        { label: t('contacts.relation.unfriend'), icon: <UserMinus {...menuIcon} />, onSelect: onUnfriend },
+        { label: t('contacts.relation.block'), icon: <Ban {...menuIcon} />, onSelect: onBlock },
       ]}
     />
   )
@@ -120,10 +119,10 @@ export function ContactNameRow({ name, onNameChange, maxLength, startEditing, fr
           {editing ? (
             <motion.div key="edit" exit={{ opacity: 0, transition: { duration: 0.1 } }} className="col-start-1 row-start-1 flex">
               <motion.div initial={{ opacity: 0, x: slide }} animate={appear(0)}>
-                <RoundButton label={t('common.cancel')} onClick={cancel}><X {...icon} /></RoundButton>
+                <RoundButton label={t('common.cancel')} onClick={cancel}><X {...menuIcon} /></RoundButton>
               </motion.div>
               <motion.div initial={{ opacity: 0, x: slide }} animate={appear(0.03)}>
-                <RoundButton label={t('contacts.relation.nameConfirm')} onClick={confirm} disabled={!name.trim()} tone="brand"><Check {...icon} /></RoundButton>
+                <RoundButton label={t('contacts.relation.nameConfirm')} onClick={confirm} disabled={!name.trim()} tone="brand"><Check {...menuIcon} /></RoundButton>
               </motion.div>
             </motion.div>
           ) : (
@@ -131,7 +130,7 @@ export function ContactNameRow({ name, onNameChange, maxLength, startEditing, fr
               {friendMenu ? (
                 <FriendMenu onEditName={begin} onUnfriend={friendMenu.onUnfriend} onBlock={friendMenu.onBlock} />
               ) : (
-                <RoundButton label={t('contacts.relation.editName')} onClick={begin}><Pencil {...icon} /></RoundButton>
+                <RoundButton label={t('contacts.relation.editName')} onClick={begin}><Pencil {...menuIcon} /></RoundButton>
               )}
             </motion.div>
           )}

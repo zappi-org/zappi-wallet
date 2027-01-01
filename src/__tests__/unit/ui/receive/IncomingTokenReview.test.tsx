@@ -17,7 +17,9 @@ const registry = {
 }
 
 let names: Record<string, string> = {}
-vi.mock('@/ui/hooks/use-person-name', () => ({ usePersonName: () => ({ known: (pk: string) => names[pk], whoIs: (pk: string) => pk }) }))
+vi.mock('@/ui/hooks/use-person-name', () => ({
+  usePersonName: () => ({ known: (pk: string) => names[pk], named: (pk?: string) => { const s = pk ? names[pk] : undefined; return s && !s.startsWith('npub1') ? s : undefined }, whoIs: (pk: string) => pk }),
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: typeof state) => unknown) => sel(state) }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => registry }))
@@ -138,7 +140,7 @@ describe('IncomingTokenReview', () => {
 
     expect(registry.relation.act).toHaveBeenCalledWith('sender-pk', 'block')
     expect(p.onDelete).toHaveBeenCalledTimes(1)
-    expect(p.onDelete).toHaveBeenCalledWith(p.review, { quiet: true })
+    expect(p.onDelete).toHaveBeenCalledWith(p.review)
   })
 
   it('block with the box ticked also deletes that sender\'s other tokens, and only theirs', async () => {
@@ -181,7 +183,7 @@ describe('IncomingTokenReview', () => {
     await click('incomingToken.block')
 
     expect(registry.relation.act).not.toHaveBeenCalled()
-    expect(p.onDelete).toHaveBeenCalledWith(p.review, { quiet: true })
+    expect(p.onDelete).toHaveBeenCalledWith(p.review)
     expect(p.onDone).toHaveBeenCalledTimes(1)
   })
 
@@ -218,13 +220,12 @@ describe('IncomingTokenReview', () => {
           onReceiveToken={vi.fn()}
           onAddTrustedMint={vi.fn()}
           onResolve={vi.fn()}
-          onDelete={async (r, opts) => {
+          onDelete={async (r) => {
             // Real storage takes a moment, and the screen renders in between.
             await new Promise((resolve) => setTimeout(resolve, 5))
             gone.push(r.externalId)
             state.pendingIncomingReviews = state.pendingIncomingReviews.filter((x) => x.externalId !== r.externalId)
             setQueue(state.pendingIncomingReviews)
-            if (!opts?.quiet) setActive(null)
           }}
           onDone={() => setActive(null)}
           onDismiss={vi.fn()}

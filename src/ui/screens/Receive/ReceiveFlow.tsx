@@ -20,7 +20,6 @@ import type { ValidatedCashuToken, ValidatedData } from '@/core/domain/input-typ
 import type { BaseError } from '@/core/errors/base'
 import { UnknownError } from '@/core/errors/base'
 import { TokenSpentError } from '@/core/errors/cashu'
-import type { PendingIncomingReview } from '@/core/types'
 
 import { useAppStore } from '@/store'
 import { useNetwork } from '@/ui/hooks/use-network'
@@ -112,9 +111,6 @@ export interface ReceiveFlowProps {
   onCheckSelfToken?: (token: string) => Promise<{ txId: string; amount: number } | null>
   onReclaimOwnToken?: (txId: string) => Promise<{ amount: number }>
   onRouteValidated?: (data: ValidatedData) => void
-  incomingReview?: PendingIncomingReview | null
-  onResolveIncomingReview?: (params: { transactionId?: string }) => Promise<void>
-  onRejectIncomingReview?: () => Promise<void>
   // entry
   launch?: ReceiveLaunch | null
   initialAmount?: number
@@ -135,9 +131,6 @@ export function ReceiveFlow({
   onCheckSelfToken,
   onReclaimOwnToken,
   onRouteValidated,
-  incomingReview = null,
-  onResolveIncomingReview,
-  onRejectIncomingReview,
   launch,
   initialAmount,
   initialMintUrl,
@@ -164,10 +157,9 @@ export function ReceiveFlow({
   const setLastReceivedPayment = useAppStore((s) => s.setLastReceivedPayment)
 
   const [state, setState] = useState<ReceiveFlowState>(() => {
-    // A queued review and a routed/scanned token are the same thing to this
-    // flow: a token that is already parsed. Both skip the sheet and open on
-    // their confirm step — only a bare `redeemOpen` needs the sheet.
-    const review = incomingReview?.token ?? launch?.redeemToken ?? null
+    // A routed/scanned token is already parsed: it skips the sheet and opens on
+    // its confirm step — only a bare `redeemOpen` needs the sheet.
+    const review = launch?.redeemToken ?? null
     const initialStep: ReceiveStep = review
       ? (isTrusted(review.mintUrl) ? 'redeem-confirm-trusted' : 'redeem-confirm-untrusted')
       : launch?.redeemOpen
@@ -210,10 +202,10 @@ export function ReceiveFlow({
   // backgrounds the redeem host step and reopens when backing out of a confirm
   // step; the mint sheet is opened from the amount step.
   // Only the empty entry opens it at mount. A token that arrived already parsed
-  // (review or router) goes straight to its confirm step — opening the sheet
+  // (router) goes straight to its confirm step — opening the sheet
   // just to re-parse it flashed the camera for a third of a second.
   const [redeemSheetOpen, setRedeemSheetOpen] = useState(
-    () => !incomingReview?.token && !launch?.redeemToken && !!launch?.redeemOpen,
+    () => !launch?.redeemToken && !!launch?.redeemOpen,
   )
   const [mintSheetOpen, setMintSheetOpen] = useState(false)
 
@@ -228,35 +220,6 @@ export function ReceiveFlow({
     aliveRef.current = true
     return () => { aliveRef.current = false }
   }, [])
-  // Set while a manual redeem is finalizing. The render-phase review adjustment
-  // below must not swap state mid-flight, or the receipt could describe the
-  // wrong token; the deferred review stays unconsumed and surfaces afterward.
-  const redeemBusyRef = useRef(false)
-
-  // A review can arrive while the flow is already mounted (MainApp's navigate
-  // to 'receive' is then a no-op) and the initializer above ran long ago.
-  // Render-phase adjustment (an effect would cascade renders): a genuinely new
-  // review — identity changed from the one already consumed — closes the
-  // overlays and jumps to its confirm step. An in-progress receipt (received)
-  // is never hijacked; the review surfaces on re-entry.
-  const [consumedReviewId, setConsumedReviewId] = useState<string | null>(incomingReview?.externalId ?? null)
-  if (
-    incomingReview &&
-    incomingReview.externalId !== consumedReviewId &&
-    !redeemBusyRef.current &&
-    state.step !== 'received'
-  ) {
-    setConsumedReviewId(incomingReview.externalId)
-    setRedeemSheetOpen(false)
-    setMintSheetOpen(false)
-    setState((prev) => ({
-      ...prev,
-      step: isTrusted(incomingReview.token.mintUrl) ? 'redeem-confirm-trusted' : 'redeem-confirm-untrusted',
-      redeemToken: incomingReview.token,
-      redeemEntry: 'direct',
-    }))
-  }
-
   const { supportsHttp } = useMintNut18Support(state.selectedMintUrl)
 
   const mintUrls = useMemo(() => (state.selectedMintUrl ? [state.selectedMintUrl] : []), [state.selectedMintUrl])
@@ -466,13 +429,8 @@ export function ReceiveFlow({
 
   // ============= Redeem path =============
 
-  /** Finalize a redeem → resolve any incoming review, then stamp the receipt. */
-  const finalizeRedeem = useCallback(async (result: TokenReceiveOutcome, token: ValidatedCashuToken) => {
-    // Only resolve the review whose token this actually is: a manual redeem in
-    // flight when a different review arrives must not resolve the wrong one.
-    if (onResolveIncomingReview && incomingReview?.token.token === token.token) {
-      await onResolveIncomingReview({ transactionId: result.transactionId })
-    }
+  /** Finalize a redeem: stamp the receipt. */
+  const finalizeRedeem = useCallback((result: TokenReceiveOutcome, token: ValidatedCashuToken) => {
     setState((prev) => ({
       ...prev,
       step: 'received',
@@ -481,7 +439,7 @@ export function ReceiveFlow({
       receivedFee: result.fee ?? 0,
       receivedAt: Date.now(),
     }))
-  }, [onResolveIncomingReview, incomingReview])
+  }, [])
 
   const handleRedeemValidated = useCallback(async (token: ValidatedCashuToken) => {
     // Self-owned token (re-registering a pending send) → reclaim instead of
@@ -530,7 +488,6 @@ export function ReceiveFlow({
   const handleRedeemReceive = useCallback(async () => {
     const token = state.redeemToken
     if (!token) return
-    redeemBusyRef.current = true
     usage.resume()
     try {
       const result = await onReceiveToken(token.token)
@@ -538,19 +495,16 @@ export function ReceiveFlow({
         if (result.error instanceof TokenSpentError) throw result.error
         throw result.error ?? new UnknownError('redeem_failed')
       }
-      await finalizeRedeem(result, token)
+      finalizeRedeem(result, token)
     } catch (error) {
       usage.fail(error)
       throw error
-    } finally {
-      redeemBusyRef.current = false
     }
   }, [state.redeemToken, onReceiveToken, finalizeRedeem, usage])
 
   const handleRedeemAddAndReceive = useCallback(async () => {
     const token = state.redeemToken
     if (!token) return
-    redeemBusyRef.current = true
     usage.resume()
     try {
       const added = await onAddTrustedMint(token.mintUrl)
@@ -560,54 +514,30 @@ export function ReceiveFlow({
         if (result.error instanceof TokenSpentError) throw result.error
         throw result.error ?? new UnknownError('redeem_failed')
       }
-      await finalizeRedeem(result, token)
+      finalizeRedeem(result, token)
     } catch (error) {
       usage.fail(error)
       throw error
-    } finally {
-      redeemBusyRef.current = false
     }
   }, [state.redeemToken, onAddTrustedMint, onReceiveToken, finalizeRedeem, usage])
 
-  // Reject the queued review (shared by confirm-step back and reject). The
-  // confirm clears locally first: MainApp's post-reject navigation can leave
-  // this activity buried in the stack, and a later reveal must show a sane
-  // amount step, never the rejected token's confirm. A FAILED reject rolls the
-  // consumed marker back so the still-pending review re-surfaces via the
-  // render-phase adjustment instead of silently vanishing.
-  const rejectIncomingReview = useCallback(() => {
-    if (!incomingReview || !onRejectIncomingReview) return false
-    const externalId = incomingReview.externalId
-    setState((prev) => ({ ...prev, step: 'amount', redeemToken: null }))
-    onRejectIncomingReview().catch((error: unknown) => {
-      console.error('[ReceiveFlow] Reject failed:', error)
-      addToast({ type: 'error', message: translateError(error, t), duration: 3000 })
-      setConsumedReviewId((prev) => (prev === externalId ? null : prev))
-    })
-    return true
-  }, [incomingReview, onRejectIncomingReview, addToast, t])
-
-  // Confirm-step back: in incoming-review mode the user cannot return (the queue
-  // chose this token), so back becomes reject. Otherwise it retraces the way in
-  // — re-hosting the sheet only for the user who arrived through it. A token
+  // Confirm-step back: it retraces the way in — re-hosting the sheet only for the user who arrived through it. A token
   // routed in from send/scan has no sheet behind it, and conjuring one (camera
   // and all) out of a back tap is a screen the user never asked for.
   const handleConfirmBack = useCallback(() => {
-    if (rejectIncomingReview()) return
     if (state.redeemEntry === 'direct') {
       onBack()
       return
     }
     setState((prev) => ({ ...prev, step: 'redeem' }))
     setRedeemSheetOpen(true)
-  }, [rejectIncomingReview, state.redeemEntry, onBack])
+  }, [state.redeemEntry, onBack])
 
-  // Reject: mark the queued review rejected, or (direct-receive) drop the token.
+  // Reject: drop the token.
   // With the landing gone there is nowhere to return to, so exit the flow.
   const handleConfirmReject = useCallback(() => {
-    if (rejectIncomingReview()) return
     onBack()
-  }, [rejectIncomingReview, onBack])
+  }, [onBack])
 
   // ============= Shared overlay handlers =============
 

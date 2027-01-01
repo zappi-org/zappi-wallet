@@ -4,6 +4,7 @@ import { Trash2 } from 'lucide-react'
 import { BottomSheet } from '@/ui/components/common/BottomSheet'
 import { Button } from '@/ui/components/common/Button'
 import { OverflowMenu } from '@/ui/components/common/OverflowMenu'
+import { menuIcon } from '@/ui/components/common/menu-icon'
 import { useServiceRegistry } from '@/ui/hooks/use-service-registry'
 import { useMintMetadata } from '@/ui/hooks/use-mint-metadata'
 import { usePersonName } from '@/ui/hooks/use-person-name'
@@ -48,7 +49,7 @@ function Body({ request, onPay, onClose, onRemoved, busy, setBusy }: { request: 
   const addToast = useAppStore((s) => s.addToast)
   const formatSats = useFormatSats()
   const formatFiat = useFormatFiat()
-  const { known } = usePersonName()
+  const { named } = usePersonName()
   const { getDisplayName } = useMintMetadata(request.mints)
   // The whole wallet's spendable balance; until it has been read it is not 0, so nothing is judged yet.
   const { totalBalance: have, isLoadingBalance } = useWallet()
@@ -56,9 +57,7 @@ function Body({ request, onPay, onClose, onRemoved, busy, setBusy }: { request: 
   const [openedAt] = useState(() => Date.now())
   const expired = request.expiresAt <= openedAt
 
-  // A contact saved from a bare key is named after that key: it says nothing, so it counts as unnamed.
-  const saved = known(request.from)
-  const name = saved && !saved.startsWith('npub1') ? saved : undefined
+  const name = named(request.from)
   const missing = isLoadingBalance ? 0 : Math.max(0, request.amount - have)
   const fiat = formatFiat(request.amount)
   const mint = request.mints[0]
@@ -94,7 +93,7 @@ function Body({ request, onPay, onClose, onRemoved, busy, setBusy }: { request: 
         </div>
         <OverflowMenu
           label={t('contacts.relation.moreActions')}
-          items={busy ? [] : [{ label: t('inbox.request.delete'), icon: <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} absoluteStrokeWidth />, onSelect: () => void remove(), danger: true }]}
+          items={busy ? [] : [{ label: t('inbox.request.delete'), icon: <Trash2 {...menuIcon} />, onSelect: () => void remove(), danger: true }]}
         />
       </div>
 

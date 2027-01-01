@@ -37,10 +37,6 @@ export interface UseReceiveHandlersDeps {
   refreshAll: () => Promise<void>
   /** Injected composition/incoming-review.resolveIncomingReview */
   resolveReview: ResolveIncomingReviewFn
-  /** UI reset after a confirmed rejection (clear review/scan params + return to
-   *  the previous screen). Injected as a callback since screen params and nav
-   *  state are owned by MainApp. */
-  onRejected: () => void
 }
 
 export interface ReceiveHandlers {
@@ -57,8 +53,7 @@ export interface ReceiveHandlers {
     review: PendingIncomingReview
     transactionId?: string
   }) => Promise<void>
-  /** `quiet` leaves the open review sheet alone: a caller deleting several tokens clears it once at the end. */
-  handleRejectIncomingReview: (review: PendingIncomingReview, opts?: { quiet?: boolean }) => Promise<void>
+  handleRejectIncomingReview: (review: PendingIncomingReview) => Promise<void>
   handlePaymentReceived: (receivedAmount: number, type: 'lightning' | 'ecash') => Promise<void>
 }
 
@@ -71,7 +66,7 @@ export interface ReceiveHandlers {
  * window is never created.
  */
 export function useReceiveHandlers(deps: UseReceiveHandlersDeps): ReceiveHandlers {
-  const { serviceRegistry, refreshAll, resolveReview, onRejected } = deps
+  const { serviceRegistry, refreshAll, resolveReview } = deps
 
   const settings = useAppStore((state) => state.settings)
   const removeIncomingReview = useAppStore((state) => state.removeIncomingReview)
@@ -163,7 +158,7 @@ export function useReceiveHandlers(deps: UseReceiveHandlersDeps): ReceiveHandler
     }
   }, [serviceRegistry, resolveReview, settings.posDevices])
 
-  const handleRejectIncomingReview = useCallback(async (review: PendingIncomingReview, opts?: { quiet?: boolean }) => {
+  const handleRejectIncomingReview = useCallback(async (review: PendingIncomingReview) => {
     if (serviceRegistry) {
       await serviceRegistry.processedStore.save({
         externalId: review.externalId,
@@ -177,8 +172,7 @@ export function useReceiveHandlers(deps: UseReceiveHandlersDeps): ReceiveHandler
       removeIncomingReview(review.externalId)
     }
 
-    if (!opts?.quiet) onRejected()
-  }, [serviceRegistry, removeIncomingReview, onRejected])
+  }, [serviceRegistry, removeIncomingReview])
 
   // Lightning toast is handled globally by bridge.ts (mint-quote:redeemed)
   const handlePaymentReceived = useCallback(async (

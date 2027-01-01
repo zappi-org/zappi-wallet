@@ -73,12 +73,6 @@ describe('useContacts reacts to contacts:changed', () => {
     expect(off).toHaveBeenCalledTimes(1)
   })
 
-  it('does not throw when on() returns a Promise', async () => {
-    const list = vi.fn().mockResolvedValue([])
-    const { result } = renderHook(() => useContacts(), { wrapper: wrap({ contact: { list }, eventBus: bus(() => Promise.resolve()) }) })
-    await waitFor(() => expect(result.current.isReady).toBe(true))
-  })
-
   it('subscribes to nothing without a registry', async () => {
     const { result } = renderHook(() => useContacts())
     await waitFor(() => expect(result.current.isReady).toBe(true))

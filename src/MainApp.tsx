@@ -754,18 +754,11 @@ export default function MainApp() {
 
   const clearIncomingReviewState = useCallback(() => {
     setActiveIncomingReview(null)
-    setValidatedScanData(null)
     if (returnToInbox.current) {
       returnToInbox.current = false
       openInbox()
     }
   }, [openInbox])
-
-  // Reset UI after a confirmed rejection — MainApp owns the review/scan params
-  // and nav state (injected into the hook as a callback).
-  const handleIncomingReviewRejected = useCallback(() => {
-    clearIncomingReviewState()
-  }, [clearIncomingReviewState])
 
   // Receive handlers (invoice / token redeem / request fulfillment / review
   // approve·reject / receive broadcast). resolveIncomingReview is a composition
@@ -781,7 +774,6 @@ export default function MainApp() {
     serviceRegistry,
     refreshAll,
     resolveReview: resolveIncomingReview,
-    onRejected: handleIncomingReviewRejected,
   })
 
   // Cross-mint swap handlers (swap/redeem fee estimate, redeem→swap receive, inter-mint swap)

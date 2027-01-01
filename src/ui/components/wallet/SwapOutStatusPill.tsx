@@ -24,7 +24,7 @@ import { cn } from '@/ui/lib/utils'
 // and the opened card as raised further.
 export const PILL_SHADOW =
   '0 6px 16px -4px rgba(17,24,39,0.18), 0 1px 3px rgba(17,24,39,0.10), inset 0 1px 0 rgba(255,255,255,0.75), inset 0 -1px 0 rgba(17,24,39,0.05)'
-const CARD_SHADOW =
+export const CARD_SHADOW =
   '0 28px 56px -14px rgba(17,24,39,0.32), 0 10px 20px -10px rgba(17,24,39,0.18), 0 1px 3px rgba(17,24,39,0.10), inset 0 1px 0 rgba(255,255,255,0.85), inset 0 -1px 0 rgba(17,24,39,0.05)'
 
 const CARD_WIDTH = 'min(340px, calc(100vw - 40px))'

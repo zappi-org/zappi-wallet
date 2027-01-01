@@ -1525,11 +1525,6 @@ export default {
     request: {
       button: 'Request',
       title: 'Request from {{name}}',
-      amount: 'Amount',
-      memo: 'Memo',
-      memoPlaceholder: 'Optional',
-      mint: 'Mint to receive at',
-      mintLine: 'Receive at {{mint}}',
       note: 'If {{name}} does not look within {{days}} days, the request expires.',
       submit: 'Send request',
       noMint: 'No mint to receive on. Add a mint first',

@@ -51,7 +51,7 @@ export function useInbox(isOpen: boolean): Inbox {
   useEffect(() => {
     const load = () => {
       const seq = ++relationsSeq.current
-      void relation.list().then((list) => { if (seq === relationsSeq.current) setAll(list ?? []) }, () => {})
+      void relation.list().then((list) => { if (seq === relationsSeq.current) setAll(list) }, () => {})
     }
     load()
     return eventBus.on('relations:changed', load)
@@ -61,33 +61,31 @@ export function useInbox(isOpen: boolean): Inbox {
   useEffect(() => {
     const load = () => {
       const seq = ++requestsSeq.current
-      // A registry that knows no requests (a stub) shows none.
-      void (friendPaymentRequest?.listPending?.() ?? Promise.resolve([])).then(
+      void friendPaymentRequest.listPending().then(
         (list) => {
           const readAt = Date.now()
-          if (seq === requestsSeq.current) setRequests({ list: (list ?? []).filter((r) => r.expiresAt > readAt), readAt })
+          if (seq === requestsSeq.current) setRequests({ list: list.filter((r) => r.expiresAt > readAt), readAt })
         },
         () => {},
       )
     }
     load()
     // One that ended (paid, declined, expired) leaves the list at once, on every screen that shows the dot.
-    const offs = (['payment-request:received', 'payment-request:changed'] as const).map((type): unknown => eventBus.on(type, load))
-    return () => { for (const off of offs) if (typeof off === 'function') (off as () => void)() }
+    const offs = (['payment-request:received', 'payment-request:changed'] as const).map((type) => eventBus.on(type, load))
+    return () => { for (const off of offs) off() }
   }, [friendPaymentRequest, eventBus, isOpen])
 
   useEffect(() => {
     if (!isOpen) return
     const load = () => {
       const seq = ++endedSeq.current
-      void (friendPaymentRequest?.listEnded?.() ?? Promise.resolve([])).then(
-        (list) => { if (seq === endedSeq.current) setEndedRequests(list ?? []) },
+      void friendPaymentRequest.listEnded().then(
+        (list) => { if (seq === endedSeq.current) setEndedRequests(list) },
         () => {},
       )
     }
     load()
-    const off: unknown = eventBus.on('payment-request:changed', load)
-    return typeof off === 'function' ? (off as () => void) : undefined
+    return eventBus.on('payment-request:changed', load)
   }, [isOpen, friendPaymentRequest, eventBus])
 
   // The finished tokens only matter once the sheet is open, and they are read again each time it opens

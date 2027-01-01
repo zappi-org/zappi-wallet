@@ -17,7 +17,7 @@ vi.mock('@/ui/components/common/BottomSheet', () => ({
 }))
 vi.mock('@/store', () => ({ useAppStore: (sel: (s: unknown) => unknown) => sel({ swapOutInFlightByMint: {}, addToast }) }))
 vi.mock('@/ui/hooks/use-service-registry', () => ({ useServiceRegistry: () => ({ crypto: { encodeNpub: (pk: string) => `npub1${pk}abcdefghij` }, friendPaymentRequest: { decline } }) }))
-vi.mock('@/ui/hooks/use-person-name', () => ({ usePersonName: () => ({ known: () => known, whoIs: () => 'x' }) }))
+vi.mock('@/ui/hooks/use-person-name', () => ({ usePersonName: () => ({ known: () => known, named: () => (known && !known.startsWith('npub1') ? known : undefined), whoIs: () => 'x' }) }))
 vi.mock('@/ui/hooks/use-mint-metadata', () => ({ useMintMetadata: () => ({ getDisplayName: (u: string) => `mint:${u}` }) }))
 vi.mock('@/ui/hooks/use-wallet', () => ({ useWallet: () => ({ totalBalance: Object.values(balanceByMint).reduce((a, b) => a + b, 0), isLoadingBalance: loadingBalance }) }))
 vi.mock('@/utils/format', () => ({ useFormatSats: () => (n: number) => `₿ ${n}`, useFormatFiat: () => (n: number) => `≈ ${n / 1000}` }))

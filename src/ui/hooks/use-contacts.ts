@@ -78,9 +78,7 @@ export function useContacts() {
   // Another screen's instance (the inbox sheet) may add a contact: the core announces every change.
   const eventBus = registry?.eventBus
   useEffect(() => {
-    const off: unknown = eventBus?.on('contacts:changed', () => void loadContacts().catch(() => {}))
-    // Some test stubs return a Promise instead of an unsubscribe function.
-    return typeof off === 'function' ? (off as () => void) : undefined
+    return eventBus?.on('contacts:changed', () => void loadContacts().catch(() => {}))
   }, [eventBus, loadContacts])
 
   const createContact = useCallback(async (data: { name: string; addresses: string[] }) => {

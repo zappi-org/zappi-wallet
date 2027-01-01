@@ -52,7 +52,7 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
   const formatSats = useFormatSats()
   const reduce = useReducedMotion()
   const { active } = useInbox(false)
-  const { known } = usePersonName()
+  const { named } = usePersonName()
   const { crypto, eventBus } = useServiceRegistry()
   const mints = useAppStore((st) => st.settings.mints)
   const [card, setCard] = useState<Card | null>(null)
@@ -115,16 +115,9 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
   const lead = showDone ? 'done' : request ? 'request' : cardOpen ? (friend ? 'friend' : tokenGroup ? 'token' : null) : swap ? 'swap' : friend ? 'friend' : tokenGroup ? 'token' : null
   const total = requests.length + friends.length + tokens.length + (swap ? 1 : 0)
 
-  // A contact saved from a bare key is named after that key: it says nothing, so it counts as unnamed.
-  const nameOf = (pubkey?: string) => {
-    const saved = pubkey ? known(pubkey) : undefined
-    return saved && !saved.startsWith('npub1') ? saved : t('inbox.chip.unnamed')
-  }
+  const nameOf = (pubkey?: string) => named(pubkey) ?? t('inbox.chip.unnamed')
   // Someone not in the address book (or saved only as their bare key) is "sender unknown".
-  const senderOf = (pubkey?: string) => {
-    const saved = pubkey ? known(pubkey) : undefined
-    return saved && !saved.startsWith('npub1') ? saved : t('inbox.chip.senderUnknown')
-  }
+  const senderOf = (pubkey?: string) => named(pubkey) ?? t('inbox.chip.senderUnknown')
 
   const phrase =
     lead === 'done' && done ? t('inbox.chip.done', { name: nameOf(done.sender), amount: formatSats(done.amount) })
@@ -232,7 +225,6 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
       </div>
       {cardRequest && (
         <HomeChipCard
-          open
           icon={<ArrowDownLeft className="h-5 w-5" />}
           title={phrase}
           subtitle={[cardRequest.request.description, t('inbox.request.left', { time: durationLabel(cardRequest.request.expiresAt - now, i18n.language) })].filter(Boolean).join(' · ')}
@@ -251,7 +243,6 @@ export function HomeInboxChip({ swap, onOpenInbox, onOpenRequest, onPayRequest, 
       )}
       {review && (
         <HomeChipCard
-          open
           icon={<ArrowDownLeft className="h-5 w-5" />}
           title={phrase}
           subtitle={[senderNpub, review.token.memo].filter(Boolean).join(' · ') || undefined}
@@ -283,7 +274,6 @@ function FriendCard({ pubkey, title, onClose }: { pubkey: string; title: string;
   const isLocked = locked(pubkey)
   return (
     <HomeChipCard
-      open
       icon={<UserPlus className="h-5 w-5" />}
       title={title}
       primaryLabel={t('inbox.accept')}
@@ -291,7 +281,6 @@ function FriendCard({ pubkey, title, onClose }: { pubkey: string; title: string;
       secondaryLabel={t('inbox.decline')}
       onSecondary={act('decline')}
       busy={isLocked}
-      onDetails={() => {}}
       onClose={onClose}
     />
   )

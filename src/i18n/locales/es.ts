@@ -1525,11 +1525,6 @@ export default {
     request: {
       button: 'Pedir pago',
       title: 'Pedir pago a {{name}}',
-      amount: 'Importe',
-      memo: 'Nota',
-      memoPlaceholder: 'Opcional',
-      mint: 'Mint para recibir',
-      mintLine: 'Recibir en {{mint}}',
       note: 'Si {{name}} no lo ve en {{days}} días, la solicitud caduca.',
       submit: 'Enviar solicitud',
       noMint: 'No hay un mint donde recibir. Añade uno primero',

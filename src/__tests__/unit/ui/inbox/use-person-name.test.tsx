@@ -19,4 +19,14 @@ describe('usePersonName', () => {
     contacts = [{ name: 'Other', addresses: [{ value: nip19.npubEncode('b'.repeat(64)) }] }]
     expect(renderHook(() => usePersonName()).result.current.known(PK)).toBeUndefined()
   })
+
+  it('named is the address book name, except a name that is only the key', () => {
+    contacts = [{ name: 'Alice', addresses: [{ value: nip19.npubEncode(PK) }] }]
+    const { named } = renderHook(() => usePersonName()).result.current
+    expect(named(PK)).toBe('Alice')
+    expect(named(undefined)).toBeUndefined()
+    expect(named('c'.repeat(64))).toBeUndefined()
+    contacts = [{ name: 'npub1abcdef', addresses: [{ value: nip19.npubEncode(PK) }] }]
+    expect(renderHook(() => usePersonName()).result.current.named(PK)).toBeUndefined()
+  })
 })

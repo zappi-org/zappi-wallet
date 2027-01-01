@@ -20,9 +20,17 @@ export function usePersonName() {
     },
     [crypto, contacts],
   )
+  /** The address book's name for them; a contact saved from a bare key is named after that key, which says nothing, so it is no name. */
+  const named = useCallback(
+    (pubkey?: string) => {
+      const saved = pubkey ? known(pubkey) : undefined
+      return saved && !saved.startsWith('npub1') ? saved : undefined
+    },
+    [known],
+  )
   const whoIs = useCallback(
     (pubkey: string) => known(pubkey) ?? `${t('contacts.unnamed')} · ${shortNpub(crypto.encodeNpub(pubkey))}`,
     [known, crypto, t],
   )
-  return { known, whoIs }
+  return { known, named, whoIs }
 }

@@ -1523,11 +1523,6 @@ export default {
     request: {
       button: '受け取り依頼',
       title: '{{name}}さんに受け取りを依頼',
-      amount: '金額',
-      memo: 'メモ',
-      memoPlaceholder: '任意',
-      mint: '受け取るミント',
-      mintLine: '受け取るミント: {{mint}}',
       note: '{{days}}日以内に{{name}}さんが確認しないと、依頼は期限切れになります。',
       submit: '依頼を送る',
       noMint: '受け取るミントがありません。先にミントを追加してください',

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { forwardRef, type ReactNode } from 'react'
 import type { InboxItem } from '@/ui/hooks/use-inbox'
 
 let items: InboxItem[] = []
@@ -12,14 +12,19 @@ vi.mock('motion/react', () => ({
   AnimatePresence: ({ children }: { children: ReactNode }) => <>{children}</>,
   useReducedMotion: () => false,
   motion: {
-    div: ({ children, className, role, onClick, ...rest }: { children: ReactNode; className?: string; role?: string; onClick?: () => void; 'aria-label'?: string; 'data-testid'?: string }) => (
-      <div className={className} role={role} onClick={onClick} aria-label={rest['aria-label']} data-testid={rest['data-testid']}>{children}</div>
+    div: forwardRef<HTMLDivElement, { children: ReactNode; className?: string; role?: string; onClick?: () => void; 'aria-label'?: string; 'data-testid'?: string }>(
+      ({ children, className, role, onClick, ...rest }, ref) => (
+        <div ref={ref} className={className} role={role} onClick={onClick} aria-label={rest['aria-label']} data-testid={rest['data-testid']}>{children}</div>
+      ),
     ),
   },
 }))
 vi.mock('@/ui/hooks/use-inbox', () => ({ useInbox: () => ({ active: items, history: [], needsAttention }) }))
 vi.mock('@/ui/hooks/use-person-name', () => ({
-  usePersonName: () => ({ known: (pk: string) => ({ alice: 'Alice', stranger: 'npub1abc' } as Record<string, string>)[pk], whoIs: (pk: string) => pk }),
+  usePersonName: () => {
+    const known = (pk?: string) => (pk ? ({ alice: 'Alice', stranger: 'npub1abc' } as Record<string, string>)[pk] : undefined)
+    return { known, named: (pk?: string) => { const n = known(pk); return n && !n.startsWith('npub1') ? n : undefined }, whoIs: (pk: string) => pk }
+  },
 }))
 let settled: ((e: unknown) => void) | undefined
 const answer = vi.fn((..._a: unknown[]) => Promise.resolve(true))
@@ -34,6 +39,7 @@ vi.mock('@/ui/hooks/use-answer-friend-request', () => ({ useAnswerFriendRequest:
 vi.mock('@/utils/format', () => ({ useFormatSats: () => (n: number) => `₿${n}` }))
 vi.mock('@/ui/components/wallet/SwapOutStatusPill', () => ({
   PILL_SHADOW: 'none',
+  CARD_SHADOW: 'none',
   SwapOutStatusPill: ({ tail }: { tail: ReactNode }) => <div><button type="button">swap-chip</button>{tail}</div>,
 }))
 
@@ -308,6 +314,16 @@ describe('HomeInboxChip', () => {
       setup()
       open(/inbox.chip.request/)
       expect((screen.getByRole('button', { name: 'inbox.request.pay' }) as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('a friend card has no do-nothing button for its text, but focus still lands on it', () => {
+      items = [friend()]
+      setup()
+      open(/inbox.chip.friend/)
+      const title = document.activeElement as HTMLElement
+      expect(title.tagName).toBe('DIV')
+      expect(title.textContent).toContain('inbox.chip.friend')
+      expect(within(screen.getByRole('dialog')).getAllByRole('button').map((b) => b.textContent)).toEqual(['inbox.accept', 'inbox.decline'])
     })
 
     it('a friend answer that fails keeps the card open; one that works closes it', async () => {
