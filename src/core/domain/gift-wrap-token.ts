@@ -13,6 +13,8 @@ export type GiftWrapTokenCandidate =
       token: string
       txId: string
       requestId?: string
+      /** The request id the message itself carries. `requestId` may be one stamped on from the open request. */
+      senderRequestId?: string
       memo?: string
       metadata?: Record<string, unknown>
       mintUrl?: string
@@ -25,6 +27,7 @@ export type GiftWrapTokenCandidate =
       proofs: CashuProof[]
       txId: string
       requestId?: string
+      senderRequestId?: string
       memo?: string
       metadata?: Record<string, unknown>
     }
@@ -45,6 +48,13 @@ interface CashuJsonToken {
   memo?: string
   metadata?: Record<string, unknown>
 }
+
+/** A request id the sender wrote: a short string, nothing else is looked up. */
+function writtenRequestId(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_REQUEST_ID_LENGTH ? value : undefined
+}
+
+const MAX_REQUEST_ID_LENGTH = 64
 
 export function parseGiftWrapTokenContent(
   content: string,
@@ -85,8 +95,9 @@ export function parseGiftWrapTokenContent(
     return {
       kind: 'encoded-token',
       token: msg.token,
-      txId: msg.request_id || `nut18-${eventId.slice(0, 12)}`,
-      requestId: msg.request_id,
+      txId: writtenRequestId(msg.request_id) ?? `nut18-${eventId.slice(0, 12)}`,
+      requestId: writtenRequestId(msg.request_id),
+      senderRequestId: writtenRequestId(msg.request_id),
       memo: msg.memo,
     }
   }
@@ -100,8 +111,9 @@ export function parseGiftWrapTokenContent(
       mint,
       unit: msg.unit,
       proofs: msg.proofs,
-      txId: msg.txId || msg.id || `v4json-${eventId.slice(0, 12)}`,
-      requestId: msg.id,
+      txId: writtenRequestId(msg.txId) ?? writtenRequestId(msg.id) ?? `v4json-${eventId.slice(0, 12)}`,
+      requestId: writtenRequestId(msg.id),
+      senderRequestId: writtenRequestId(msg.id),
       memo: msg.memo,
       metadata: msg.metadata,
     }

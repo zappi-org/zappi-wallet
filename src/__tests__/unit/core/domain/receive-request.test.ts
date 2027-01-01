@@ -3,12 +3,14 @@ import { sat } from '@/core/domain/amount'
 import {
   cancelReceiveRequest,
   completeReceiveRequest,
+  coversRequest,
   createReceiveMethod,
   createReceiveRequest,
   expireMethod,
   expireMethodsByTime,
   fulfillByMethod,
   fulfillmentFromLegacyStatus,
+  isOpenForEcash,
   normalizeReceivePaymentMethodType,
   receiveAdditionalMethod,
 } from '@/core/domain/receive-request'
@@ -113,5 +115,48 @@ describe('ReceiveRequest lifecycle', () => {
 
   it('maps legacy completed status to fulfilled', () => {
     expect(fulfillmentFromLegacyStatus('completed')).toBe('fulfilled')
+  })
+})
+
+describe('isOpenForEcash', () => {
+  it('is true for the request id while it is unpaid, unexpired and its ecash method is active', () => {
+    expect(isOpenForEcash(makeRequest(), 'ecash-1', 5_000)).toBe(true)
+  })
+
+  it('is false for an id that belongs to another method or to nothing', () => {
+    expect(isOpenForEcash(makeRequest(), 'quote-1', 5_000)).toBe(false)
+    expect(isOpenForEcash(makeRequest(), 'nobody', 5_000)).toBe(false)
+  })
+
+  it('is false once the request or its ecash method has expired', () => {
+    expect(isOpenForEcash(makeRequest(), 'ecash-1', 10_000)).toBe(false)
+    expect(isOpenForEcash(expireMethod(makeRequest(), 'ecash', 5_000), 'ecash-1', 5_000)).toBe(false)
+  })
+
+  it('is false when only the ecash method has run out of time while the request is still open', () => {
+    const request = makeRequest()
+    const shortMethod = {
+      ...request,
+      paymentMethods: request.paymentMethods.map((m) => (m.type === 'ecash' ? { ...m, expiresAt: 5_000 } : m)),
+    }
+    expect(isOpenForEcash(shortMethod, 'ecash-1', 4_000)).toBe(true)
+    expect(isOpenForEcash(shortMethod, 'ecash-1', 6_000)).toBe(false)
+  })
+
+  it('is false once the request was paid or cancelled', () => {
+    expect(isOpenForEcash(completeReceiveRequest(makeRequest(), 'ecash', 5_000), 'ecash-1', 5_000)).toBe(false)
+    expect(isOpenForEcash(cancelReceiveRequest(makeRequest()), 'ecash-1', 5_000)).toBe(false)
+  })
+})
+
+describe('coversRequest', () => {
+  it('is true for the amount asked or more, in the same unit', () => {
+    expect(coversRequest(makeRequest(), sat(1000))).toBe(true)
+    expect(coversRequest(makeRequest(), sat(1500))).toBe(true)
+  })
+
+  it('is false for less, or for another unit', () => {
+    expect(coversRequest(makeRequest(), sat(999))).toBe(false)
+    expect(coversRequest(makeRequest(), { value: 5000n, unit: 'usd' } as never)).toBe(false)
   })
 })

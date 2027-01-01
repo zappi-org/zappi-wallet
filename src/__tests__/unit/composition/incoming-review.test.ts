@@ -96,6 +96,23 @@ describe('resolveIncomingReview', () => {
     expect(removeIncomingReview).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['pays less than a request still open', { id: 'receive-1', fulfillmentStatus: 'pending', amount: 101 }, false],
+    ['pays what a request still open asked', { id: 'receive-1', fulfillmentStatus: 'pending', amount: 100 }, true],
+    ['pays less than a request already fulfilled', { id: 'receive-1', fulfillmentStatus: 'fulfilled', amount: 101 }, true],
+  ])('a token that %s settles it only when it covers it', async (_label, request, completes) => {
+    const receiveRequest = { findByRequestId: vi.fn().mockResolvedValue(request), complete: vi.fn().mockResolvedValue(undefined) }
+    const processedStore = { save: vi.fn().mockResolvedValue(undefined) }
+    const removeIncomingReview = vi.fn()
+
+    await resolveIncomingReview({ receiveRequest, processedStore, removeIncomingReview }, { review: createReview() })
+
+    expect(receiveRequest.complete).toHaveBeenCalledTimes(completes ? 1 : 0)
+    // The token is taken either way.
+    expect(processedStore.save).toHaveBeenCalled()
+    expect(removeIncomingReview).toHaveBeenCalledWith('event-1')
+  })
+
   it('records additional ecash settlement even when the linked request was already fulfilled', async () => {
     const receiveRequest = {
       findByRequestId: vi.fn().mockResolvedValue({ id: 'receive-1', fulfillmentStatus: 'fulfilled' }),

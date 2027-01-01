@@ -1,6 +1,7 @@
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import type { ProcessedStore } from '@/core/ports/driven/processed-store.port'
 import type { ReceiveRequestUseCase } from '@/core/ports/driving/receive-request.usecase'
+import { toNumber } from '@/core/domain/amount'
 import type { PendingIncomingReview } from '@/core/types'
 import type { POSDevice } from '@/core/types/wallet'
 
@@ -42,7 +43,9 @@ async function completeLinkedReceiveRequest(
   }
 
   const request = await receiveRequest.findByRequestId(review.requestId)
-  if (request) {
+  // Taking the token is the user's say; it still does not settle a request it pays less than (as for a token taken on its own).
+  const underpays = request?.fulfillmentStatus === 'pending' && toNumber(review.token.amount) < request.amount
+  if (request && !underpays) {
     await receiveRequest.complete(request.id, 'ecash')
   }
 }

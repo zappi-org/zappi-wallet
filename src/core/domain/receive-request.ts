@@ -179,6 +179,22 @@ export function isPending(req: ReceiveRequest): boolean {
   return req.fulfillmentStatus === 'pending'
 }
 
+/** A payment pays a request when it is in the same unit and at least what was asked. */
+export function coversRequest(req: ReceiveRequest, paid: Amount): boolean {
+  return paid.unit === req.amount.unit && paid.value >= req.amount.value
+}
+
+/** True while a payment by ecash with this request id can still be taken for the request: not paid, not cancelled, not expired. */
+export function isOpenForEcash(req: ReceiveRequest, ref: string, now: number): boolean {
+  return (
+    req.fulfillmentStatus === 'pending' &&
+    req.expiresAt > now &&
+    req.paymentMethods.some(
+      (method) => method.type === 'ecash' && method.ref === ref && method.status === 'active' && method.expiresAt > now,
+    )
+  )
+}
+
 export function isExpired(req: ReceiveRequest, now: number): boolean {
   return req.fulfillmentStatus === 'pending' && req.expiresAt <= now
 }

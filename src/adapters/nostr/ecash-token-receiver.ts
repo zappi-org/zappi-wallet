@@ -20,6 +20,8 @@ import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-qu
 import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import { createPendingTransfer } from '@/core/domain/pending-transfer'
 import { toNumber } from '@/core/domain/amount'
+import { coversRequest, isOpenForEcash } from '@/core/domain/receive-request'
+import type { ReceiveRequestRepository } from '@/core/ports/driven/receive-request.repository.port'
 import type { Relation } from '@/core/domain/relation'
 import { classifySender, decideIncomingToken } from '@/core/domain/incoming-token-decision'
 import { incrementNetCounter } from '@/adapters/telemetry/net-counters'
@@ -41,11 +43,17 @@ export class EcashTokenReceiver {
     private readonly getPendingRequestId: () => string | null,
     /** The relation I hold with a sender; null when there is none. */
     private readonly getSenderRelation: (pubkey: string) => Promise<Pick<Relation, 'state'> | null>,
+    /** The requests I made, to tell a payment of one of them from a token nobody asked for. */
+    private readonly receiveRequests: Pick<ReceiveRequestRepository, 'findByPaymentRef'>,
   ) {}
 
   // Two relays can deliver the same event concurrently — the async dedup
   // checks below all race, so a same-event message must wait its turn out.
   private readonly inflightEventIds = new Set<string>()
+
+  // The event that took each request's payment on its own, so a second payment of the same request waits for
+  // my say. Held in memory only: after a restart, a payment arriving before the first one settles may also be taken.
+  private readonly claimedRequests = new Map<string, string>()
 
   /** True when the message is an ecash token (any supported format). The router uses this to pick us. */
   matches(msg: UnwrappedMessage): boolean {
@@ -128,10 +136,14 @@ export class EcashTokenReceiver {
 
     const trusted = await this.trustedMintProvider.hasTrustedMint(info.mint)
     // A failed read throws before anything is marked, so a replay decides again.
-    const decision = decideIncomingToken({
-      sender: classifySender(await this.getSenderRelation(msg.sender)),
-      mintTrusted: trusted,
-    })
+    const sender = classifySender(await this.getSenderRelation(msg.sender))
+    const openRequestId = await this.openRequestPaidBy(parsed.senderRequestId, info.amount)
+    // No await from here to the claim: two payments of one request cannot both pass.
+    const claimedByAnother = openRequestId !== null && this.claimedRequests.get(openRequestId) !== undefined
+      && this.claimedRequests.get(openRequestId) !== msg.eventId
+    const paysOpenRequest = openRequestId !== null && !claimedByAnother
+    const decision = decideIncomingToken({ sender, mintTrusted: trusted, paysOpenRequest })
+    if (decision === 'receive' && paysOpenRequest) this.claimedRequests.set(openRequestId, msg.eventId)
     if (decision === 'ignore') {
       // A blocked sender's token is not kept; marked so a replay does not decide again.
       await markProcessed('skipped')
@@ -197,10 +209,26 @@ export class EcashTokenReceiver {
     })
   }
 
+  /**
+   * The id the message carries when it is one of my requests that is still open and this token pays it in
+   * full; null otherwise. Only an id the sender wrote counts: one the app stamps on a bare token because a
+   * request is on screen says nothing about who sent it. A failed read throws before anything is marked,
+   * so a replay decides again.
+   */
+  private async openRequestPaidBy(
+    requestId: string | undefined,
+    paid: import('@/core/domain/amount').Amount,
+  ): Promise<string | null> {
+    if (!requestId) return null
+    const request = await this.receiveRequests.findByPaymentRef(requestId)
+    return request && isOpenForEcash(request, requestId, Date.now()) && coversRequest(request, paid) ? requestId : null
+  }
+
   private materializeCandidate(candidate: GiftWrapTokenCandidate): {
     token: string
     txId: string
     requestId?: string
+    senderRequestId?: string
     memo?: string
   } | null {
     if (candidate.kind === 'encoded-token') {
@@ -208,6 +236,7 @@ export class EcashTokenReceiver {
         token: candidate.token,
         txId: candidate.txId,
         requestId: candidate.requestId,
+        senderRequestId: candidate.senderRequestId,
         memo: candidate.memo,
       }
     }
@@ -222,6 +251,7 @@ export class EcashTokenReceiver {
         }),
         txId: candidate.txId,
         requestId: candidate.requestId,
+        senderRequestId: candidate.senderRequestId,
         memo: candidate.memo,
       }
     } catch (err) {

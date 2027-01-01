@@ -20,6 +20,7 @@ import type { IncomingReviewQueue } from '@/core/ports/driven/incoming-review-qu
 import type { TokenCodec } from '@/core/ports/driven/token-codec.port'
 import type { RecoveryStore } from '@/core/ports/driven/recovery-store.port'
 import { sat } from '@/core/domain/amount'
+import { createReceiveRequest, type ReceiveRequest } from '@/core/domain/receive-request'
 
 describe('EcashTokenReceiver', () => {
   let store: InMemoryPendingTransferStore
@@ -35,9 +36,13 @@ describe('EcashTokenReceiver', () => {
   let mockTokenCodec: TokenCodec
   // Who sends: a friend unless a test says otherwise.
   let senderRelation: { state: 'none' | 'outgoing' | 'incoming' | 'friend' | 'blocked' } | null
+  // My requests by their ecash request id; an id not here is not mine.
+  let myRequests: Map<string, ReceiveRequest>
+  const requestRepo = { findByPaymentRef: async (ref: string) => myRequests.get(ref) ?? null }
 
   beforeEach(() => {
     senderRelation = { state: 'friend' }
+    myRequests = new Map()
     store = new InMemoryPendingTransferStore()
     eventBus = createEventBus()
     giftWrapHandler = null
@@ -113,6 +118,7 @@ describe('EcashTokenReceiver', () => {
       () => null,
       // Answers only for the sender the messages come from, so a lookup of any other key shows up.
       async (pk) => (pk === 'sender-pubkey' ? senderRelation : null),
+      requestRepo,
     )
     incoming = createIncomingSubscription({
       gateway: mockGateway,
@@ -191,6 +197,7 @@ describe('EcashTokenReceiver', () => {
       mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
       () => 'req-open',
       async () => senderRelation,
+      requestRepo,
     )
     const raw = (eventId: string): UnwrappedMessage => ({ eventId, content: 'cashuAeyJt...', sender: 'sender-pubkey', kind: 14, createdAt: 0 })
 
@@ -239,18 +246,207 @@ describe('EcashTokenReceiver', () => {
       expect(mockReviewQueue.enqueue).toHaveBeenCalled()
     })
 
-    it('a stranger waits for my say even while I have a request open: the open request id proves nothing', async () => {
-      senderRelation = null
-      const withOpenRequest = new EcashTokenReceiver(
-        store, eventBus, mockProcessedStore, mockRecoveryStore,
-        mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
-        () => 'req-open',
-        async () => senderRelation,
-      )
-      await withOpenRequest.handleMessage(msg('unasked-token'), { source: 'live' })
+    describe('a payment of a request I have open', () => {
+      const open = (id: string, over: Partial<ReceiveRequest> = {}): ReceiveRequest => ({
+        ...createReceiveRequest({
+          id: `req-${id}`,
+          amount: sat(10),
+          accountId: 'https://mint.test',
+          paymentMethods: [{ type: 'ecash', status: 'active', ref: id, encoded: 'creq', expiresAt: Date.now() + 60_000 }],
+          createdAt: Date.now(),
+          expiresAt: Date.now() + 60_000,
+        }),
+        ...over,
+      })
+      // What a payer who read my request sends: the token, with the request id in the message itself.
+      const payment = (eventId: string, requestId: string): UnwrappedMessage => ({
+        eventId,
+        content: JSON.stringify({ type: 'cashu_token', token: 'cashuAeyJt...', request_id: requestId }),
+        sender: 'sender-pubkey',
+        kind: 14,
+        createdAt: 0,
+      })
 
-      expect(await store.listByTxId('unasked-token')).toHaveLength(0)
-      expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'unasked-token', requestId: 'req-open' }))
+      it('a stranger who names my open request is taken on its own', async () => {
+        senderRelation = null
+        myRequests.set('wallet-open', open('wallet-open'))
+        await receiver.handleMessage(payment('pays-open', 'wallet-open'), { source: 'live' })
+
+        expect(await store.listByTxId('pays-open')).toHaveLength(1)
+        expect(mockReviewQueue.enqueue).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        ['an id that is not mine', () => {}],
+        ['a request already paid', () => myRequests.set('wallet-open', open('wallet-open', { fulfillmentStatus: 'fulfilled' }))],
+        ['a request that has expired', () => myRequests.set('wallet-open', open('wallet-open', { expiresAt: Date.now() - 1 }))],
+        ['a request I cancelled', () => myRequests.set('wallet-open', open('wallet-open', { fulfillmentStatus: 'cancelled' }))],
+      ])('%s waits for my say', async (_label, arrange) => {
+        senderRelation = null
+        arrange()
+        await receiver.handleMessage(payment('pays-closed', 'wallet-open'), { source: 'live' })
+
+        expect(await store.listByTxId('pays-closed')).toHaveLength(0)
+        expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'pays-closed' }))
+      })
+
+      it('a bare token sent while my request is on screen waits: the id stamped on it came from the app, not the sender', async () => {
+        senderRelation = null
+        myRequests.set('req-open', open('req-open'))
+        const withOpenRequest = new EcashTokenReceiver(
+          store, eventBus, mockProcessedStore, mockRecoveryStore,
+          mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
+          () => 'req-open',
+          async () => senderRelation,
+          requestRepo,
+        )
+        await withOpenRequest.handleMessage(msg('unasked-token'), { source: 'live' })
+
+        expect(await store.listByTxId('unasked-token')).toHaveLength(0)
+        expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'unasked-token', requestId: 'req-open' }))
+      })
+
+      it('a payment of less than was asked waits, so a 1 sat token cannot settle a 100 sat request', async () => {
+        senderRelation = null
+        myRequests.set('wallet-open', open('wallet-open', { amount: sat(100) }))
+        await receiver.handleMessage(payment('pays-short', 'wallet-open'), { source: 'live' })
+
+        expect(await store.listByTxId('pays-short')).toHaveLength(0)
+        expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'pays-short' }))
+      })
+
+      it('a payment of more than was asked is taken', async () => {
+        senderRelation = null
+        myRequests.set('wallet-open', open('wallet-open', { amount: sat(5) }))
+        await receiver.handleMessage(payment('pays-more', 'wallet-open'), { source: 'live' })
+
+        expect(await store.listByTxId('pays-more')).toHaveLength(1)
+      })
+
+      it('a second payment of the same request waits, even if both arrive together', async () => {
+        senderRelation = null
+        myRequests.set('wallet-open', open('wallet-open'))
+        await Promise.all([
+          receiver.handleMessage(payment('first-pay', 'wallet-open'), { source: 'live' }),
+          receiver.handleMessage(payment('second-pay', 'wallet-open'), { source: 'live' }),
+        ])
+
+        const taken = (await store.listByTxId('first-pay')).length + (await store.listByTxId('second-pay')).length
+        expect(taken).toBe(1)
+        expect(mockReviewQueue.enqueue).toHaveBeenCalledTimes(1)
+      })
+
+      it('the same payment tried again after a failed write is not turned away by its own claim', async () => {
+        senderRelation = null
+        myRequests.set('wallet-open', open('wallet-open'))
+        vi.mocked(mockProcessedStore.save).mockRejectedValueOnce(new Error('disk'))
+        await expect(receiver.handleMessage(payment('same-pay', 'wallet-open'), { source: 'live' })).rejects.toThrow('disk')
+        expect(await store.listByTxId('same-pay')).toHaveLength(0)
+
+        await receiver.handleMessage(payment('same-pay', 'wallet-open'), { source: 'recovery' })
+
+        expect(await store.listByTxId('same-pay')).toHaveLength(1)
+        expect(mockReviewQueue.enqueue).not.toHaveBeenCalled()
+      })
+
+      it('a payment naming the id of a bolt11 quote waits: only my ecash request counts', async () => {
+        senderRelation = null
+        myRequests.set('quote-1', {
+          ...open('wallet-open'),
+          paymentMethods: [{ type: 'bolt11', status: 'active', ref: 'quote-1', encoded: 'lnbc', expiresAt: Date.now() + 60_000 }],
+        })
+        await receiver.handleMessage(payment('pays-quote', 'quote-1'), { source: 'live' })
+
+        expect(await store.listByTxId('pays-quote')).toHaveLength(0)
+        expect(mockReviewQueue.enqueue).toHaveBeenCalled()
+      })
+
+      it('a payment naming an ecash method that has expired waits, though the request is still open', async () => {
+        senderRelation = null
+        const request = open('wallet-open')
+        myRequests.set('wallet-open', {
+          ...request,
+          paymentMethods: request.paymentMethods.map((m) => ({ ...m, status: 'expired' as const })),
+        })
+        await receiver.handleMessage(payment('pays-expired-method', 'wallet-open'), { source: 'live' })
+
+        expect(await store.listByTxId('pays-expired-method')).toHaveLength(0)
+        expect(mockReviewQueue.enqueue).toHaveBeenCalled()
+      })
+
+      it('a request id that is not a string never reaches the lookup, and the token waits', async () => {
+        senderRelation = null
+        const lookups = vi.fn(async () => null)
+        const guarded = new EcashTokenReceiver(
+          store, eventBus, mockProcessedStore, mockRecoveryStore,
+          mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
+          () => null,
+          async () => senderRelation,
+          { findByPaymentRef: lookups },
+        )
+        const odd: UnwrappedMessage = {
+          eventId: 'odd-id',
+          content: JSON.stringify({ type: 'cashu_token', token: 'cashuAeyJt...', request_id: true }),
+          sender: 'sender-pubkey',
+          kind: 14,
+          createdAt: 0,
+        }
+        await guarded.handleMessage(odd, { source: 'live' })
+
+        expect(lookups).not.toHaveBeenCalled()
+        expect(mockReviewQueue.enqueue).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'odd-id' }))
+      })
+
+      it('a payment in the Cashu JSON format that names my open request is taken as well', async () => {
+        senderRelation = null
+        myRequests.set('wallet-open', open('wallet-open'))
+        const json: UnwrappedMessage = {
+          eventId: 'json-pay',
+          content: JSON.stringify({ id: 'wallet-open', mint: 'https://mint.test', unit: 'sat', proofs: [{ amount: 10, id: 'k', secret: 's', C: 'c' }] }),
+          sender: 'sender-pubkey',
+          kind: 14,
+          createdAt: 0,
+        }
+        await receiver.handleMessage(json, { source: 'live' })
+
+        expect(await store.listByTxId('json-pay')).toHaveLength(1)
+        expect(mockReviewQueue.enqueue).not.toHaveBeenCalled()
+      })
+
+      it('a mint I have not trusted still waits, even for my own request', async () => {
+        senderRelation = null
+        myRequests.set('wallet-open', open('wallet-open'))
+        vi.mocked(mockTrustedMintProvider.hasTrustedMint).mockResolvedValue(false)
+        await receiver.handleMessage(payment('pays-new-mint', 'wallet-open'), { source: 'live' })
+
+        expect(await store.listByTxId('pays-new-mint')).toHaveLength(0)
+        expect(mockReviewQueue.enqueue).toHaveBeenCalled()
+      })
+
+      it('a blocked sender is dropped even when the token pays my open request', async () => {
+        senderRelation = { state: 'blocked' }
+        myRequests.set('wallet-open', open('wallet-open'))
+        await receiver.handleMessage(payment('blocked-pays', 'wallet-open'), { source: 'live' })
+
+        expect(await store.listByTxId('blocked-pays')).toHaveLength(0)
+        expect(mockReviewQueue.enqueue).not.toHaveBeenCalled()
+        expect(mockProcessedStore.save).toHaveBeenCalledWith(expect.objectContaining({ externalId: 'blocked-pays', result: 'skipped' }))
+      })
+
+      it('a failed read of my requests marks nothing, so a replay decides again', async () => {
+        senderRelation = null
+        const failing = new EcashTokenReceiver(
+          store, eventBus, mockProcessedStore, mockRecoveryStore,
+          mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
+          () => null,
+          async () => senderRelation,
+          { findByPaymentRef: async () => { throw new Error('db') } },
+        )
+        await expect(failing.handleMessage(payment('read-fails', 'wallet-open'), { source: 'live' })).rejects.toThrow('db')
+
+        expect(mockProcessedStore.save).not.toHaveBeenCalled()
+        expect(mockReviewQueue.enqueue).not.toHaveBeenCalled()
+      })
     })
 
     it('a failed lookup of the relation marks nothing, so a replay decides again', async () => {
@@ -259,6 +455,7 @@ describe('EcashTokenReceiver', () => {
         mockTrustedMintProvider, mockReviewQueue, mockTokenCodec,
         () => null,
         async () => { throw new Error('db') },
+        requestRepo,
       )
       await expect(failing.handleMessage(msg('lookup-fails'), { source: 'live' })).rejects.toThrow('db')
 
