@@ -111,8 +111,8 @@ describe('useInbox', () => {
     await waitFor(() => expect(result.current.active.map((i) => i.id)).toEqual(['f:alice']))
 
     unmount()
-    // the relations and the requests are each unsubscribed
-    expect(off).toHaveBeenCalledTimes(2)
+    // the relations, and the requests that arrive and that end, are each unsubscribed
+    expect(off).toHaveBeenCalledTimes(3)
   })
 
   it('an older read that settles late does not overwrite a newer one', async () => {
@@ -176,6 +176,15 @@ describe('useInbox', () => {
     await waitFor(() => expect(pendingRequests).toHaveBeenCalledTimes(2))
     rerender({ open: true })
     await waitFor(() => expect(pendingRequests).toHaveBeenCalledTimes(3))
+  })
+
+  it('drops a request from the dot as soon as it ends, with the sheet closed', async () => {
+    pendingRequests.mockResolvedValue([payReq('bob:r1')])
+    const { result } = renderHook(() => useInbox(false))
+    await waitFor(() => expect(result.current.needsAttention).toBe(true))
+    pendingRequests.mockResolvedValue([])
+    on.mock.calls.filter(([type]) => type === 'payment-request:changed').forEach(([, fn]) => fn())
+    await waitFor(() => expect(result.current.needsAttention).toBe(false))
   })
 
   it('ended requests go to history only once the sheet is open, and do not ask for an answer', async () => {

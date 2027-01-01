@@ -30,6 +30,7 @@ export type DomainEvent =
   | RelationsChangedEvent
   | FriendEndedEvent
   | PaymentRequestReceivedEvent
+  | PaymentRequestChangedEvent
 
 export interface PaymentCompletedEvent {
   type: 'payment:completed'
@@ -239,6 +240,12 @@ export interface RelationsChangedEvent {
 export interface FriendEndedEvent {
   type: 'relation:friend-ended'
   payload: { pubkey: string }
+}
+
+/** A friend's request to pay ended (paid, declined or expired), so the inbox and its dot read it again. */
+export interface PaymentRequestChangedEvent {
+  type: 'payment-request:changed'
+  payload: { id: string }
 }
 
 /** A friend asked me to pay. */

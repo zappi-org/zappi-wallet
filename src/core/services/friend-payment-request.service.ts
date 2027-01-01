@@ -95,7 +95,7 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
   }
 
   markPaid(id: string): Promise<boolean> {
-    return this.repo.settle(id, 'paid')
+    return this.settle(id, 'paid')
   }
 
   markPaidByPayment(recipient: string, requestId: string): Promise<boolean> {
@@ -104,7 +104,13 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
   }
 
   decline(id: string): Promise<boolean> {
-    return this.repo.settle(id, 'declined')
+    return this.settle(id, 'declined')
+  }
+
+  private async settle(id: string, status: 'paid' | 'declined' | 'expired'): Promise<boolean> {
+    const done = await this.repo.settle(id, status)
+    if (done) this.eventBus?.emit({ type: 'payment-request:changed', payload: { id } })
+    return done
   }
 
   async expireStale(): Promise<number> {
@@ -112,7 +118,7 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
     let ended = 0
     for (const request of await this.repo.listByStatus('pending')) {
       if (request.expiresAt > now) continue
-      if (await this.repo.settle(request.id, 'expired')) ended++
+      if (await this.settle(request.id, 'expired')) ended++
     }
     return ended
   }

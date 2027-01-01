@@ -71,18 +71,24 @@ export function useInbox(isOpen: boolean): Inbox {
       )
     }
     load()
-    const off: unknown = eventBus.on('payment-request:received', load)
-    return typeof off === 'function' ? (off as () => void) : undefined
+    // One that ended (paid, declined, expired) leaves the list at once, on every screen that shows the dot.
+    const offs = (['payment-request:received', 'payment-request:changed'] as const).map((type): unknown => eventBus.on(type, load))
+    return () => { for (const off of offs) if (typeof off === 'function') (off as () => void)() }
   }, [friendPaymentRequest, eventBus, isOpen])
 
   useEffect(() => {
     if (!isOpen) return
-    const seq = ++endedSeq.current
-    void (friendPaymentRequest?.listEnded?.() ?? Promise.resolve([])).then(
-      (list) => { if (seq === endedSeq.current) setEndedRequests(list ?? []) },
-      () => {},
-    )
-  }, [isOpen, friendPaymentRequest])
+    const load = () => {
+      const seq = ++endedSeq.current
+      void (friendPaymentRequest?.listEnded?.() ?? Promise.resolve([])).then(
+        (list) => { if (seq === endedSeq.current) setEndedRequests(list ?? []) },
+        () => {},
+      )
+    }
+    load()
+    const off: unknown = eventBus.on('payment-request:changed', load)
+    return typeof off === 'function' ? (off as () => void) : undefined
+  }, [isOpen, friendPaymentRequest, eventBus])
 
   // The finished tokens only matter once the sheet is open, and they are read again each time it opens
   // and whenever the queue changes (a review leaving it is added to them). Keyed on the ids, not the count:

@@ -137,6 +137,13 @@ describe('FriendPaymentRequestService', () => {
       expect(await service[method](`${FRIEND}:r1`)).toBe(false)
     })
 
+    it.each([['markPaid'], ['decline']] as const)('%s announces the change once, and only when it took', async (method) => {
+      emit.mockClear()
+      await service[method](`${FRIEND}:r1`)
+      await service[method](`${FRIEND}:r1`)
+      expect(emit.mock.calls.filter(([e]) => e.type === 'payment-request:changed')).toEqual([[{ type: 'payment-request:changed', payload: { id: `${FRIEND}:r1` } }]])
+    })
+
     it('cannot pay what was declined, nor decline what was paid', async () => {
       await service.decline(`${FRIEND}:r1`)
       expect(await service.markPaid(`${FRIEND}:r1`)).toBe(false)
