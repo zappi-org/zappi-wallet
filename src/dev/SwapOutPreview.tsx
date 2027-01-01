@@ -6,6 +6,7 @@ import { ADDRESS, createFakeSwapOut, type Scenario } from './swap-out-fake'
 export function SwapOutPreview({ scenario, speedMs }: { scenario: Scenario; speedMs: number }) {
   const services = {
     swapOut: createFakeSwapOut(scenario, speedMs),
+    pushNotifications: { supported: false },
     mintMetadata: {
       getMetadataForMints: async () => new Map(),
       subscribe: () => () => {},

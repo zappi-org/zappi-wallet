@@ -1,6 +1,7 @@
 import { estimatePayout, type PayoutEstimate } from '@/core/domain/swap-out'
 import {
   isBitcoinAddressShape,
+  bitcoinUriParams,
   parseBitcoinPaymentInput,
   type BitcoinPaymentInput,
 } from '@/core/domain/bitcoin-address'
@@ -131,7 +132,7 @@ export function parsePayoutAddressInput(raw: string): BitcoinPaymentInput | null
   const trimmed = raw.trim()
   const queryIndex = trimmed.indexOf('?')
   if (!/^bitcoin:/i.test(trimmed) || queryIndex === -1) return null
-  const params = new URLSearchParams(trimmed.slice(queryIndex + 1))
+  const params = bitcoinUriParams(trimmed.slice(queryIndex + 1))
   if (!params.has('lightning')) return null
   params.delete('lightning')
   const rest = params.toString()
