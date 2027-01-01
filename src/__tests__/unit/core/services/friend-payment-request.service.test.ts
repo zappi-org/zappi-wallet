@@ -137,6 +137,13 @@ describe('FriendPaymentRequestService', () => {
       expect(await service[method](`${FRIEND}:r1`)).toBe(false)
     })
 
+    it.each([['markPaid'], ['decline']] as const)('%s announces the change once, and only when it took', async (method) => {
+      emit.mockClear()
+      await service[method](`${FRIEND}:r1`)
+      await service[method](`${FRIEND}:r1`)
+      expect(emit.mock.calls.filter(([e]) => e.type === 'payment-request:changed')).toEqual([[{ type: 'payment-request:changed', payload: { id: `${FRIEND}:r1` } }]])
+    })
+
     it('cannot pay what was declined, nor decline what was paid', async () => {
       await service.decline(`${FRIEND}:r1`)
       expect(await service.markPaid(`${FRIEND}:r1`)).toBe(false)
@@ -211,5 +218,16 @@ describe('FriendPaymentRequestService', () => {
       expect(await service.expireStale()).toBe(0)
       expect(repo.rows.get(`${FRIEND}:r1`)?.status).toBe('paid')
     })
+  })
+
+  it('lists ended requests for the history: paid, declined, expired and lapsed pending ones, not waiting ones', async () => {
+    for (const id of ['paid', 'declined', 'lapsed', 'waiting']) await service.receive(FRIEND, id, NOW - 1000)
+    await service.markPaid(`${FRIEND}:paid`)
+    await service.decline(`${FRIEND}:declined`)
+    repo.rows.set(`${FRIEND}:lapsed`, { ...repo.rows.get(`${FRIEND}:lapsed`)!, expiresAt: NOW - 1 })
+
+    const ended = await service.listEnded()
+
+    expect(ended.map((r) => [r.requestId, r.status]).sort()).toEqual([['declined', 'declined'], ['lapsed', 'expired'], ['paid', 'paid']])
   })
 })

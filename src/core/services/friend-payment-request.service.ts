@@ -18,6 +18,9 @@ import type {
   ReceivePaymentRequestError,
 } from '@/core/ports/driving/friend-payment-request.usecase'
 
+/** The inbox history shows this many of the newest ended requests. */
+const ENDED_LIMIT = 50
+
 export interface FriendPaymentRequestServiceOptions {
   now?: () => number
   eventBus?: Pick<EventBus, 'emit'>
@@ -76,12 +79,23 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
     return (await this.repo.listByStatus('pending')).filter((r) => r.expiresAt > now)
   }
 
+  async listEnded(): Promise<IncomingPaymentRequest[]> {
+    const now = this.now()
+    const [pending, paid, declined, expired] = await Promise.all(
+      (['pending', 'paid', 'declined', 'expired'] as const).map((status) => this.repo.listByStatus(status)),
+    )
+    const lapsed = pending.filter((r) => r.expiresAt <= now).map((r): IncomingPaymentRequest => ({ ...r, status: 'expired' }))
+    return [...lapsed, ...paid, ...declined, ...expired]
+      .sort((a, b) => b.receivedAt - a.receivedAt)
+      .slice(0, ENDED_LIMIT)
+  }
+
   get(id: string): Promise<IncomingPaymentRequest | null> {
     return this.repo.get(id)
   }
 
   markPaid(id: string): Promise<boolean> {
-    return this.repo.settle(id, 'paid')
+    return this.settle(id, 'paid')
   }
 
   markPaidByPayment(recipient: string, requestId: string): Promise<boolean> {
@@ -90,7 +104,13 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
   }
 
   decline(id: string): Promise<boolean> {
-    return this.repo.settle(id, 'declined')
+    return this.settle(id, 'declined')
+  }
+
+  private async settle(id: string, status: 'paid' | 'declined' | 'expired'): Promise<boolean> {
+    const done = await this.repo.settle(id, status)
+    if (done) this.eventBus?.emit({ type: 'payment-request:changed', payload: { id } })
+    return done
   }
 
   async expireStale(): Promise<number> {
@@ -98,7 +118,7 @@ export class FriendPaymentRequestService implements FriendPaymentRequestUseCase 
     let ended = 0
     for (const request of await this.repo.listByStatus('pending')) {
       if (request.expiresAt > now) continue
-      if (await this.repo.settle(request.id, 'expired')) ended++
+      if (await this.settle(request.id, 'expired')) ended++
     }
     return ended
   }

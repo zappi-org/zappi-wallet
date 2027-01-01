@@ -23,6 +23,8 @@ import { useGlobalTokenClaimToast } from '@/ui/hooks/use-global-token-claim-toas
 import { useMintHandlers } from '@/ui/hooks/use-mint-handlers'
 
 import { useReceiveHandlers } from '@/ui/hooks/use-receive-handlers'
+import { PaymentRequestReview } from '@/ui/screens/Inbox/PaymentRequestReview'
+import type { IncomingPaymentRequest } from '@/core/domain/friend-payment-request'
 import { IncomingTokenReview } from '@/ui/screens/Receive/incoming/IncomingTokenReview'
 import { InboxSheet } from '@/ui/screens/Inbox/InboxSheet'
 import { useSecurityHandlers } from '@/ui/hooks/use-security-handlers'
@@ -211,6 +213,8 @@ export default function MainApp() {
   const [inboxMounted, setInboxMounted] = useState(false)
   // Set when a token sheet is opened from the inbox, so closing it lands back there.
   const returnToInbox = useRef(false)
+  // A friend's request to pay, open in its own sheet (opened from the inbox, so closing it lands back there).
+  const [activeRequest, setActiveRequest] = useState<IncomingPaymentRequest | null>(null)
   const openInbox = useCallback(() => {
     setInboxMounted(true)
     setInboxOpen(true)
@@ -1530,8 +1534,25 @@ export default function MainApp() {
           setInboxOpen(false)
           setCurrentScreen('home')
         }}
+        onOpenRequest={(request) => {
+          setInboxOpen(false)
+          setActiveRequest(request)
+        }}
       />
       )}
+
+      {/* A friend's request to pay: paying it is the ordinary send flow, opened on the request's creq */}
+      <PaymentRequestReview
+        request={activeRequest}
+        onPay={(request) => {
+          setActiveRequest(null)
+          void handleHomeScanResult(request.creq)
+        }}
+        onClose={() => {
+          setActiveRequest(null)
+          openInbox()
+        }}
+      />
 
       {/* A token waiting for the user's say, over whatever screen they are on */}
       {activeIncomingReview && (

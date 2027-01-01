@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from 'react'
 import { InboxButton } from '@/ui/components/common/InboxButton'
-import { Plus, Search, Pencil, ArrowUpRight, Loader2, UserPlus, UserCheck, Ban, X } from 'lucide-react'
+import { Plus, Search, Pencil, ArrowUpRight, ArrowDownLeft, Loader2, UserPlus, UserCheck, Ban, X } from 'lucide-react'
 import { IdentificationIcon } from '@heroicons/react/24/outline'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
@@ -22,6 +22,7 @@ import { ContactAddressIcon } from '@/ui/components/payment/RecipientEndpointIco
 import { useRelations } from '@/ui/hooks/use-relations'
 import { RecentActionBar } from './RecentActionBar'
 import { useRecentAction } from '@/ui/hooks/use-recent-action'
+import { RequestPaymentSheet } from './RequestPaymentSheet'
 import { FriendRequestSheet, IncomingRequestSheet, UnblockSheet, type RelationSheetTarget } from './RelationSheets'
 import { actionOutcome, contactPubkey, relationView, shortNpub, type ActionOutcome } from '@/utils/contact-relation'
 import { defaultRoute, groupRoutes, preselectedRoute, type SendRoute } from '@/utils/send-routes'
@@ -67,6 +68,7 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
   const [incomingTarget, setIncomingTarget] = useState<(RelationSheetTarget & { until: number; isContact: boolean }) | null>(null)
   const [blockedSend, setBlockedSend] = useState<(RelationSheetTarget & { contact: Contact }) | null>(null)
   const [relationBusy, setRelationBusy] = useState(false)
+  const [requestTarget, setRequestTarget] = useState<RelationSheetTarget | null>(null)
   const [pendingSend, setPendingSend] = useState<{ data: ValidatedData; name: string; commonMintUrls?: string[] } | null>(null)
   const [routeChoice, setRouteChoice] = useState<{ contact: Contact; routes: SendRoute[]; sheet: RouteSheetTarget; prepared: Map<string, Prepared> } | null>(null)
 
@@ -128,6 +130,11 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
     // The edit screen sits above the sheet, so it closes first.
     setShowForm(false)
     setFriendTarget({ pubkey, name: contact.name, npub: rels.npubOf(pubkey) })
+  }, [rels])
+
+  const askPayment = useCallback((contact: Contact) => {
+    const pubkey = rels.pubkeyOf(contact)
+    if (pubkey) setRequestTarget({ pubkey, name: contact.name, npub: rels.npubOf(pubkey) })
   }, [rels])
 
   const confirmFriend = useCallback(async () => {
@@ -531,6 +538,15 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
                             )}
                             {t('common.send')}
                           </button>
+                          {view.indicator === 'friend' && (
+                            <button
+                              onClick={() => askPayment(contact)}
+                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-card bg-brand-50 text-foreground text-caption font-semibold active:opacity-80 transition-opacity"
+                            >
+                              <ArrowDownLeft className="w-3.5 h-3.5" strokeWidth={1.5} absoluteStrokeWidth />
+                              {t('contacts.request.button')}
+                            </button>
+                          )}
                           {view.showRequest && (
                             <button
                               onClick={() => askFriend(contact)}
@@ -613,6 +629,12 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
       <SendRouteSheet target={routeChoice?.sheet ?? null} onNext={(id, remember) => void chooseRoute(id, remember)} onClose={() => setRouteChoice(null)} />
       <SavedOfferSheet target={savedOffer} busy={relationBusy} onSend={() => void sendSavedOffer()} onClose={() => setSavedOffer(null)} />
 
+      <RequestPaymentSheet
+        target={requestTarget}
+        mints={settings.mints}
+        onSent={(name) => { setRequestTarget(null); showRecent(t('contacts.request.sent', { name })) }}
+        onClose={() => setRequestTarget(null)}
+      />
       <FriendRequestSheet target={friendTarget} busy={relationBusy} onConfirm={confirmFriend} onClose={() => setFriendTarget(null)} />
       <IncomingRequestSheet
         target={incomingTarget}
