@@ -29,7 +29,7 @@ export function createRelation(deps: {
     deps.nostrGateway,
     friendCards,
     () => buildContactCard({ ...deps.getSettings(), inboxPub: deps.getInboxPub?.(), notifyPub: deps.getNotifyPub?.() }, Date.now()),
-    (pubkey) => findInboxRelays(deps.nostrGateway, pubkey, { theirRelays: true }),
+    (pubkey, hints) => findInboxRelays(deps.nostrGateway, pubkey, { hints, theirRelays: true }),
   )
   const relation = new RelationService(new DexieRelationRepository(), messenger, {
     eventBus: deps.eventBus,

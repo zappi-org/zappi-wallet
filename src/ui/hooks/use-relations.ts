@@ -65,8 +65,8 @@ export function useRelations(contacts: ContactListItem[]) {
   }, [contacts, relations, nip05])
 
   const act = useCallback(
-    async (pubkey: string, action: Exclude<RelationAction, 'expire'>) => {
-      const result = await relation.act(pubkey, action)
+    async (pubkey: string, action: Exclude<RelationAction, 'expire'>, hints?: string[]) => {
+      const result = await relation.act(pubkey, action, hints)
       await refresh()
       return result
     },

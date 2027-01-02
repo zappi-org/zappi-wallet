@@ -22,6 +22,8 @@ export interface RelationUseCase {
   act(
     pubkey: string,
     action: Exclude<RelationAction, 'expire'>,
+    /** Relays the person's address named; used once, to find where to send the request, and not kept. */
+    hints?: string[],
   ): Promise<Result<RelationApplied, InvalidTransition>>
   /** The other party's message arrived. `createdAt` is the message's own time in ms. */
   receive(pubkey: string, message: RelationMessage, createdAt: number): Promise<RelationApplied>

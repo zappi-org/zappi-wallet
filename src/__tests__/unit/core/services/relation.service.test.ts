@@ -58,8 +58,14 @@ describe('RelationService', () => {
     const result = await service.act(key(1), 'request')
 
     expect(result).toMatchObject({ ok: true, value: { delivered: true, relation: { state: 'outgoing' } } })
-    expect(messenger.sendRequest).toHaveBeenCalledWith(key(1))
+    expect(messenger.sendRequest).toHaveBeenCalledWith(key(1), undefined)
     expect((await service.get(key(1)))?.state).toBe('outgoing')
+  })
+
+  it('gives the relays an address named to the request', async () => {
+    await service.act(key(1), 'request', ['wss://hint.example'])
+
+    expect(messenger.sendRequest).toHaveBeenCalledWith(key(1), ['wss://hint.example'])
   })
 
   it('keeps the change when sending fails, and the same action sends it again', async () => {

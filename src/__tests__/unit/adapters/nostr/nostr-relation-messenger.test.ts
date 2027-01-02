@@ -17,7 +17,7 @@ function setup(over: { card?: StoredFriendCard | null; lists?: unknown[] } = {})
     queryEventsFrom: vi.fn().mockResolvedValue([]),
   }
   const cards = { get: vi.fn().mockResolvedValue(over.card ?? null) }
-  return { gateway, cards, messenger: new NostrRelationMessenger(gateway as never, cards, () => myCard, (pk) => findInboxRelays(gateway as never, pk), () => NOW) }
+  return { gateway, cards, messenger: new NostrRelationMessenger(gateway as never, cards, () => myCard, (pk, hints) => findInboxRelays(gateway as never, pk, { hints }), () => NOW) }
 }
 
 describe('NostrRelationMessenger', () => {
@@ -30,6 +30,16 @@ describe('NostrRelationMessenger', () => {
     expect(gateway.sendGiftWrap).toHaveBeenCalledExactlyOnceWith({
       recipientPubkey: PEER, content: '', relays: ['wss://dm.example'], kind: NOSTR_KINDS.FRIEND_REQUEST,
     })
+  })
+
+  it('asks the relays an address named for their list first, when a friend request is the first message', async () => {
+    const { gateway, messenger } = setup()
+    gateway.queryEventsFrom.mockResolvedValueOnce(dmList('wss://their-inbox.example'))
+
+    await messenger.sendRequest(PEER, ['wss://hint.example'])
+
+    expect(gateway.queryEventsFrom).toHaveBeenCalledWith(['wss://hint.example'], expect.anything(), expect.anything())
+    expect(gateway.sendGiftWrap).toHaveBeenCalledWith(expect.objectContaining({ relays: ['wss://their-inbox.example'] }))
   })
 
   it('sends a payment request as 14474 holding the creq as it is', async () => {

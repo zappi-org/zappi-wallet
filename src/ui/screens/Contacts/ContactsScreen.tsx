@@ -56,7 +56,7 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
   const [formAddress, setFormAddress] = useState('')
   // Bumped to start the open form over (an address that is someone else's becomes a contact of its own).
   const [formRestart, setFormRestart] = useState(0)
-  const [scanTarget, setScanTarget] = useState<{ pubkey: string; npub: string } | null>(null)
+  const [scanTarget, setScanTarget] = useState<{ pubkey: string; npub: string; hints: string[] } | null>(null)
   const [savedOffer, setSavedOffer] = useState<{ pubkey: string; name: string } | null>(null)
   const [recent, showRecent] = useRecentAction()
   const [editingContact, setEditingContact] = useState<Contact | null>(null)
@@ -111,9 +111,9 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
   )
 
   /** Runs one relation action; the row and the edit screen follow the refreshed state. */
-  const runAction = useCallback(async (pubkey: string, action: Parameters<typeof rels.act>[1]): Promise<ActionOutcome> => {
+  const runAction = useCallback(async (pubkey: string, action: Parameters<typeof rels.act>[1], hints?: string[]): Promise<ActionOutcome> => {
     try {
-      const outcome = actionOutcome(await rels.act(pubkey, action))
+      const outcome = actionOutcome(await rels.act(pubkey, action, hints))
       if (outcome === 'failed') relationFailed()
       // The change is kept, so the screen shows it; the person is told it did not reach the other side.
       else if (outcome === 'kept') addToast({ type: 'error', message: t('contacts.relation.notDelivered'), duration: 4000 })
@@ -216,7 +216,7 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
     setShowAdd(false)
     const outcome = classifyScan(raw, contacts.map((c) => ({ id: c.id, pubkey: rels.pubkeyOf(c) })))
     if (outcome.kind === 'new') {
-      setScanTarget({ pubkey: outcome.pubkey, npub: rels.npubOf(outcome.pubkey) })
+      setScanTarget({ pubkey: outcome.pubkey, npub: rels.npubOf(outcome.pubkey), hints: outcome.hints })
     } else if (outcome.kind === 'existing') {
       const existing = contacts.find((c) => c.id === outcome.contactId)
       addToast({ type: 'info', message: t('contacts.add.alreadyContact', { name: existing?.name }), duration: 3000 })
@@ -234,7 +234,7 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
       const savedName = name.trim() || shortNpub(scanTarget.npub)
       const saved = await createContact({ name: savedName, addresses: [scanTarget.npub] })
       if (!saved) { relationFailed(); return }
-      if (request && await runAction(scanTarget.pubkey, 'request') === 'sent') {
+      if (request && await runAction(scanTarget.pubkey, 'request', scanTarget.hints) === 'sent') {
         showRecent(t('contacts.relation.sent', { name: savedName }))
       }
     } finally {

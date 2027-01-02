@@ -71,8 +71,9 @@ export class RelationService implements RelationUseCase {
   act(
     pubkey: string,
     action: Exclude<RelationAction, 'expire'>,
+    hints?: string[],
   ): Promise<Result<RelationApplied, InvalidTransition>> {
-    return this.apply(pubkey, { kind: 'local', action })
+    return this.apply(pubkey, { kind: 'local', action }, hints)
   }
 
   async receive(pubkey: string, message: RelationMessage, createdAt: number): Promise<RelationApplied> {
@@ -158,7 +159,7 @@ export class RelationService implements RelationUseCase {
     return (await this.repo.listByState('incoming')).length >= RELATION.INBOX_LIMIT
   }
 
-  private async apply(pubkey: string, input: RelationInput): Promise<Result<RelationApplied, InvalidTransition>> {
+  private async apply(pubkey: string, input: RelationInput, hints?: string[]): Promise<Result<RelationApplied, InvalidTransition>> {
     const ctx = { now: this.now(), changeId: this.newChangeId() }
     let before: Relation | null = null
     const outcome: Result<RelationTransition, InvalidTransition> = await this.repo.update(pubkey, (current) => {
@@ -177,15 +178,15 @@ export class RelationService implements RelationUseCase {
       this.announce()
       if (friendEnded) await this.forgetCard(pubkey)
     }
-    return Ok({ relation, delivered: await this.send(pubkey, effects) })
+    return Ok({ relation, delivered: await this.send(pubkey, effects, hints) })
   }
 
-  private async send(pubkey: string, effects: RelationEffect[]): Promise<boolean> {
+  private async send(pubkey: string, effects: RelationEffect[], hints?: string[]): Promise<boolean> {
     try {
       for (const effect of effects) {
         switch (effect) {
           case 'send-request':
-            await this.messenger.sendRequest(pubkey)
+            await this.messenger.sendRequest(pubkey, hints)
             break
           case 'send-accept':
             await this.messenger.sendAccept(pubkey)
