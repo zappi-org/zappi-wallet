@@ -16,6 +16,19 @@ export class RelayConnectionError extends BaseError {
 }
 
 /**
+ * Nobody knows where to send to: no card, no published inbox list anywhere we looked.
+ * Not the same as every relay refusing, which a retry can fix.
+ */
+export class NoRelaysError extends BaseError {
+  readonly code = 'NO_RELAYS' as const
+  readonly isRetryable = false
+
+  constructor() {
+    super('no relays to send to')
+  }
+}
+
+/**
  * Event publish failed
  */
 export class EventPublishError extends BaseError {

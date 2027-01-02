@@ -24,7 +24,7 @@ import { RecentActionBar } from './RecentActionBar'
 import { useRecentAction } from '@/ui/hooks/use-recent-action'
 import { RequestPaymentScreen } from './RequestPaymentScreen'
 import { FriendRequestSheet, IncomingRequestSheet, UnblockSheet, type RelationSheetTarget } from './RelationSheets'
-import { actionOutcome, contactPubkey, relationView, shortNpub, type ActionOutcome } from '@/utils/contact-relation'
+import { actionOutcome, contactPubkey, notDeliveredKey, relationView, shortNpub, type ActionOutcome } from '@/utils/contact-relation'
 import { defaultRoute, groupRoutes, preselectedRoute, type SendRoute } from '@/utils/send-routes'
 import { classifyScan, offersFriendRequest } from '@/utils/contact-add'
 import { SendRouteSheet, type RouteChoice, type RouteSheetTarget } from './SendRouteSheet'
@@ -113,10 +113,11 @@ export function ContactsScreen({ onSendToContact, onOpenInbox }: ContactsScreenP
   /** Runs one relation action; the row and the edit screen follow the refreshed state. */
   const runAction = useCallback(async (pubkey: string, action: Parameters<typeof rels.act>[1], hints?: string[]): Promise<ActionOutcome> => {
     try {
-      const outcome = actionOutcome(await rels.act(pubkey, action, hints))
+      const result = await rels.act(pubkey, action, hints)
+      const outcome = actionOutcome(result)
       if (outcome === 'failed') relationFailed()
       // The change is kept, so the screen shows it; the person is told it did not reach the other side.
-      else if (outcome === 'kept') addToast({ type: 'error', message: t('contacts.relation.notDelivered'), duration: 4000 })
+      else if (outcome === 'kept') addToast({ type: 'error', message: t(notDeliveredKey(result)), duration: 4000 })
       return outcome
     } catch {
       relationFailed()

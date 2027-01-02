@@ -68,7 +68,7 @@ function setup() {
   })
   const sent: string[] = []
   const refresher = new CardRefresher(
-    { sendCardToFriends: async () => { sent.push(serializeContactCard(buildContactCard({ ...SETTINGS, pushTarget: cache.get() }, Date.now()))); return { sent: 1, failed: 0 } } },
+    { sendCardToFriends: async () => { sent.push(serializeContactCard(buildContactCard({ ...SETTINGS, pushTarget: cache.get() }, Date.now()))); return { sent: 1, missed: [] } } },
     () => ({ ...SETTINGS, pushTarget: cache.get() }),
     (onChange) => cache.subscribe(onChange),
     sentStore(),

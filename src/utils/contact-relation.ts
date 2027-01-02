@@ -101,6 +101,15 @@ export function blockedRows(
 /** What an action did to the person: `sent` went out, `kept` changed the relation but the message did not reach them, `failed` changed nothing. */
 export type ActionOutcome = 'sent' | 'kept' | 'failed'
 
+/** The toast for an action that changed the relation but did not reach the person. */
+export function notDeliveredKey(
+  result: { ok: boolean; value?: { failure?: 'no-relays' } },
+): 'contacts.relation.notFound' | 'contacts.relation.notDelivered' {
+  return result.ok && result.value?.failure === 'no-relays'
+    ? 'contacts.relation.notFound'
+    : 'contacts.relation.notDelivered'
+}
+
 export function actionOutcome(result: { ok: false } | { ok: true; value: { delivered: boolean } }): ActionOutcome {
   if (!result.ok) return 'failed'
   return result.value.delivered ? 'sent' : 'kept'

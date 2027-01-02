@@ -28,7 +28,7 @@ import { CardRefresher } from "./card-refresher";
 import { PushContentSync } from "./push-content-sync";
 import { PushContentStore } from "@/adapters/runtime/push-content-store";
 import { PushTargetCache } from "@/adapters/runtime/push-target-cache";
-import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, RELAY_LIST_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
+import { CARD_MISSED_KEY, CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, RELAY_LIST_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
 import { NostrMintBackupStore } from "@/adapters/nostr/nostr-mint-backup-store.adapter";
 import { MintBackupRefresher } from "./mint-backup-refresher";
 import { RelayListRefresher } from "./relay-list-refresher";
@@ -343,6 +343,8 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       };
     },
     new SentFingerprintStore(CARD_SENT_KEY),
+    undefined,
+    new SentFingerprintStore(CARD_MISSED_KEY),
   );
   const mintBackupRefresher = new MintBackupRefresher(
     new NostrMintBackupStore(nostrGateway, { getSeed: () => deps.bip39Seed }),

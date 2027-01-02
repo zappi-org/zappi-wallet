@@ -21,6 +21,7 @@ import {
 } from '@/core/domain/relation'
 import { Err, Ok, type Result } from '@/core/domain/result'
 import { randomChangeId } from './change-id'
+import { NoRelaysError } from '@/core/errors'
 import type { EventBus } from '@/core/events/event-bus'
 import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 import type { RelationRepository } from '@/core/ports/driven/relation.repository.port'
@@ -125,18 +126,19 @@ export class RelationService implements RelationUseCase {
     return sent
   }
 
-  async sendCardToFriends(): Promise<{ sent: number; failed: number }> {
+  async sendCardToFriends(only?: string[]): Promise<{ sent: number; missed: string[] }> {
     let sent = 0
-    let failed = 0
+    const missed: string[] = []
     for (const friend of await this.repo.listByState('friend')) {
+      if (only && !only.includes(friend.pubkey)) continue
       try {
         await this.messenger.sendCard(friend.pubkey)
         sent++
       } catch {
-        failed++
+        missed.push(friend.pubkey)
       }
     }
-    return { sent, failed }
+    return { sent, missed }
   }
 
   private announce(): void {
@@ -178,10 +180,14 @@ export class RelationService implements RelationUseCase {
       this.announce()
       if (friendEnded) await this.forgetCard(pubkey)
     }
-    return Ok({ relation, delivered: await this.send(pubkey, effects, hints) })
+    return Ok({ relation, ...(await this.send(pubkey, effects, hints)) })
   }
 
-  private async send(pubkey: string, effects: RelationEffect[], hints?: string[]): Promise<boolean> {
+  private async send(
+    pubkey: string,
+    effects: RelationEffect[],
+    hints?: string[],
+  ): Promise<Pick<RelationApplied, 'delivered' | 'failure'>> {
     try {
       for (const effect of effects) {
         switch (effect) {
@@ -201,9 +207,9 @@ export class RelationService implements RelationUseCase {
           }
         }
       }
-      return true
-    } catch {
-      return false
+      return { delivered: true }
+    } catch (error) {
+      return error instanceof NoRelaysError ? { delivered: false, failure: 'no-relays' } : { delivered: false }
     }
   }
 }

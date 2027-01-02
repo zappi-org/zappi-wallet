@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { NostrRelationMessenger } from '@/adapters/nostr/nostr-relation-messenger'
 import { NOSTR_KINDS } from '@/core/constants'
+import { NoRelaysError } from '@/core/errors'
 import { findInboxRelays } from '@/core/services/inbox-relay-finder'
 import { CARD_LIMITS, parseContactCard, type ContactCard, type StoredFriendCard } from '@/core/domain/contact-card'
 
@@ -94,7 +95,7 @@ describe('NostrRelationMessenger', () => {
     async (_name, lists) => {
       const { gateway, messenger } = setup({ lists })
 
-      await expect(messenger.sendRequest(PEER)).rejects.toThrow('no relays')
+      await expect(messenger.sendRequest(PEER)).rejects.toBeInstanceOf(NoRelaysError)
 
       expect(gateway.sendGiftWrap).not.toHaveBeenCalled()
     },
@@ -114,6 +115,13 @@ describe('NostrRelationMessenger', () => {
     await messenger.sendCard(PEER)
 
     expect(gateway.sendGiftWrap.mock.calls.map((c) => c[0].relays)).toEqual([['wss://dead.example'], ['wss://dm.example']])
+  })
+
+  it('keeps the send failure, not "no relays", when their card named relays and no list was found', async () => {
+    const { gateway, messenger } = setup({ card: held(['wss://dead.example']), lists: [] })
+    gateway.sendGiftWrap.mockRejectedValue(new Error('unreachable'))
+
+    await expect(messenger.sendCard(PEER)).rejects.toThrow('unreachable')
   })
 
   it('fails when both the card’s relays and the published list fail', async () => {

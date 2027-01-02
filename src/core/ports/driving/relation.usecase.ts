@@ -11,6 +11,8 @@ export interface RelationApplied {
   relation: Relation
   /** False when a message had to be sent and sending failed. The change itself is kept. */
   delivered: boolean
+  /** Why it did not go out, when the reason is that nobody knows where to send to. */
+  failure?: 'no-relays'
 }
 
 export interface RelationUseCase {
@@ -36,8 +38,8 @@ export interface RelationUseCase {
   requestMissingCards(): Promise<number>
   /**
    * Sends my current card to each friend, for when my mints or relays changed and what they hold
-   * is out of date. A friend who cannot be reached keeps the old card until the next change.
-   * Returns how many were sent and how many could not be.
+   * is out of date. With `only`, just those friends: the ones an earlier try missed.
+   * Returns how many were sent and which friends could not be reached.
    */
-  sendCardToFriends(): Promise<{ sent: number; failed: number }>
+  sendCardToFriends(only?: string[]): Promise<{ sent: number; missed: string[] }>
 }
