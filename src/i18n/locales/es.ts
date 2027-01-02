@@ -1642,6 +1642,7 @@ export default {
       addedContact: '{{name}} se añadió a tu libreta de direcciones',
       failed: 'Algo salió mal. Inténtalo de nuevo.',
       notDelivered: 'Se guardó, pero no llegó a la otra persona. Revisa tu conexión.',
+      notFound: 'Se guardó, pero no encontramos dónde recibe mensajes la otra persona. Quizá aún no haya publicado sus relays.',
     },
   },
 }

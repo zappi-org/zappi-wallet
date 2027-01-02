@@ -42,6 +42,7 @@ export type ErrorCode =
   | 'DECRYPTION_FAILED'
   // Nostr
   | 'RELAY_CONNECTION'
+  | 'NO_RELAYS'
   | 'EVENT_PUBLISH_FAILED'
   | 'EVENT_NOT_FOUND'
   | 'MESSAGE_DECRYPTION_FAILED'

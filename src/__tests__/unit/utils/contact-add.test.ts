@@ -7,9 +7,9 @@ const npub = nip19.npubEncode(HEX)
 
 describe('contact-add', () => {
   it('treats an unknown npub / nprofile as a new person', () => {
-    expect(classifyScan(` nostr:${npub} `, [])).toEqual({ kind: 'new', pubkey: HEX, value: npub })
+    expect(classifyScan(` nostr:${npub} `, [])).toEqual({ kind: 'new', pubkey: HEX, value: npub, hints: [] })
     const nprofile = nip19.nprofileEncode({ pubkey: HEX, relays: ['wss://r.example'] })
-    expect(classifyScan(nprofile, [{ id: 'x' }])).toMatchObject({ kind: 'new', pubkey: HEX })
+    expect(classifyScan(nprofile, [{ id: 'x' }])).toMatchObject({ kind: 'new', pubkey: HEX, hints: ['wss://r.example'] })
   })
 
   it('finds the contact that already holds the key', () => {

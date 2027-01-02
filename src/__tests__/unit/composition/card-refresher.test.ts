@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CARD_REFRESH_DELAY_MS, CardRefresher } from '@/composition/card-refresher'
+import { SETTINGS_SYNC_RETRY_MS } from '@/composition/settings-sync'
 
 const A: { mints: string[]; relays: string[]; inboxPub?: string } = { mints: ['https://a.example', 'https://b.example'], relays: ['wss://r1.example', 'wss://r2.example'] }
 
@@ -9,7 +10,7 @@ function memoryStore(initial: string | null = null) {
 }
 
 type Send = ReturnType<typeof sendMock>
-const sendMock = () => vi.fn<() => Promise<{ sent: number; failed: number }>>().mockResolvedValue({ sent: 2, failed: 0 })
+const sendMock = () => vi.fn<(only?: string[]) => Promise<{ sent: number; missed: string[] }>>().mockResolvedValue({ sent: 2, missed: [] })
 
 function setup(over: { source?: typeof A; stored?: string | null; send?: Send } = {}) {
   let source = over.source ?? A
@@ -218,7 +219,7 @@ describe('CardRefresher', () => {
     })
 
     it('waits for a send that already started when it is stopped', async () => {
-      let finish!: (r: { sent: number; failed: number }) => void
+      let finish!: (r: { sent: number; missed: string[] }) => void
       const send = sendMock().mockReturnValue(new Promise((r) => { finish = r }))
       const { refresher, change } = setup({ send })
       refresher.start()
@@ -229,7 +230,7 @@ describe('CardRefresher', () => {
       const stopping = refresher.stop().then(() => { stopped = true })
       await Promise.resolve()
       expect(stopped).toBe(false)
-      finish({ sent: 1, failed: 0 })
+      finish({ sent: 1, missed: [] })
       await stopping
 
       expect(stopped).toBe(true)
@@ -279,7 +280,7 @@ describe('CardRefresher', () => {
 
   describe('when sending goes wrong', () => {
     it('tries again at the next start when nobody could be reached', async () => {
-      const send = sendMock().mockResolvedValue({ sent: 0, failed: 3 })
+      const send = sendMock().mockResolvedValue({ sent: 0, missed: ['a', 'b', 'c'] })
       const { relation, store, refresher, change } = setup({ send })
       refresher.start()
       const before = store.peek()
@@ -289,7 +290,7 @@ describe('CardRefresher', () => {
       expect(relation.sendCardToFriends).toHaveBeenCalledOnce()
       expect(store.peek()).toBe(before) // not recorded as sent
 
-      send.mockResolvedValue({ sent: 3, failed: 0 })
+      send.mockResolvedValue({ sent: 3, missed: [] })
       await refresher.stop()
       new CardRefresher(relation, () => other, () => vi.fn(), store).start()
       await wait()
@@ -297,20 +298,46 @@ describe('CardRefresher', () => {
       expect(relation.sendCardToFriends).toHaveBeenCalledTimes(2)
     })
 
-    it('counts a send that reached some friends as sent', async () => {
-      const send = sendMock().mockResolvedValue({ sent: 2, failed: 1 })
+    it('sends again to the friends that were missed, and only them, until all have the card', async () => {
+      const send = sendMock().mockResolvedValueOnce({ sent: 1, missed: ['b'] })
       const { store, refresher, change } = setup({ send })
       refresher.start()
       const before = store.peek()
 
       change(other)
       await wait()
+      expect(send).toHaveBeenLastCalledWith(undefined)
+      expect(store.peek()).toBe(before) // not recorded while a friend is missing
 
+      await vi.advanceTimersByTimeAsync(SETTINGS_SYNC_RETRY_MS)
+      expect(send).toHaveBeenLastCalledWith(['b'])
       expect(store.peek()).not.toBe(before)
     })
 
+    it('keeps who was missed over a restart, but sends a changed card to everyone', async () => {
+      const send = sendMock().mockResolvedValue({ sent: 1, missed: ['b'] })
+      const { relation, store, refresher } = setup({ send })
+      const missedStore = memoryStore()
+      const start = (card: typeof A) => new CardRefresher(relation, () => card, () => vi.fn(), store, CARD_REFRESH_DELAY_MS, missedStore)
+      await refresher.stop()
+
+      const first = start(other)
+      first.start()
+      await wait()
+      await first.stop()
+      expect(send).toHaveBeenLastCalledWith(undefined)
+
+      start(other).start() // a restart with the same card
+      await wait()
+      expect(send).toHaveBeenLastCalledWith(['b'])
+
+      start({ mints: ['https://d.example'], relays: ['wss://r1.example'] }).start() // the card changed since
+      await wait()
+      expect(send).toHaveBeenLastCalledWith(undefined)
+    })
+
     it('counts a send as done when there were no friends to send to', async () => {
-      const send = sendMock().mockResolvedValue({ sent: 0, failed: 0 })
+      const send = sendMock().mockResolvedValue({ sent: 0, missed: [] })
       const { store, refresher, change } = setup({ send })
       refresher.start()
       const before = store.peek()

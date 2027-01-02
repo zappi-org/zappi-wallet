@@ -7,7 +7,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store'
-import { actionOutcome, shortNpub } from '@/utils/contact-relation'
+import { actionOutcome, notDeliveredKey, shortNpub } from '@/utils/contact-relation'
 import { useContacts } from './use-contacts'
 import { useRelations } from './use-relations'
 import { useServiceRegistry } from './use-service-registry'
@@ -30,8 +30,11 @@ export function useAnswerFriendRequest() {
       const isNew = rels.orphanIncoming.some((r) => r.pubkey === pubkey)
       try {
         let outcome: ReturnType<typeof actionOutcome>
+        let notDelivered: ReturnType<typeof notDeliveredKey> = 'contacts.relation.notDelivered'
         try {
-          outcome = actionOutcome(await relation.act(pubkey, action))
+          const result = await relation.act(pubkey, action)
+          outcome = actionOutcome(result)
+          notDelivered = notDeliveredKey(result)
         } catch {
           outcome = 'failed'
         }
@@ -40,7 +43,7 @@ export function useAnswerFriendRequest() {
           return false
         }
         // The change is kept; the person is told it did not reach the other side.
-        if (outcome === 'kept') addToast({ type: 'error', message: t('contacts.relation.notDelivered'), duration: 4000 })
+        if (outcome === 'kept') addToast({ type: 'error', message: t(notDelivered), duration: 4000 })
         if (action !== 'accept' || !isNew) return true
         const npub = crypto.encodeNpub(pubkey)
         const name = shortNpub(npub)

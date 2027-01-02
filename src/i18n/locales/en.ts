@@ -1642,6 +1642,7 @@ export default {
       addedContact: 'Added {{name}} to your address book',
       failed: 'Something went wrong. Please try again.',
       notDelivered: 'Saved, but it didn\'t reach them. Check your connection.',
+      notFound: 'Saved, but we couldn\'t find where they receive messages. They may not have published their relays yet.',
     },
   },
 }

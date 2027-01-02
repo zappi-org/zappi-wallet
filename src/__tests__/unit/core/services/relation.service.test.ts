@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import type { DomainEvent } from '@/core/events/domain-events'
 import type { StoredFriendCard } from '@/core/domain/contact-card'
+import { NoRelaysError } from '@/core/errors'
 import { RelationService } from '@/core/services/relation.service'
 import { RELATION } from '@/core/constants'
 import type { Relation, RelationState } from '@/core/domain/relation'
@@ -58,8 +59,16 @@ describe('RelationService', () => {
     const result = await service.act(key(1), 'request')
 
     expect(result).toMatchObject({ ok: true, value: { delivered: true, relation: { state: 'outgoing' } } })
-    expect(messenger.sendRequest).toHaveBeenCalledWith(key(1))
+    expect(messenger.sendRequest).toHaveBeenCalledWith(key(1), undefined)
     expect((await service.get(key(1)))?.state).toBe('outgoing')
+  })
+
+  it('gives the relays an address named to the request, and says so when nobody knows where to send to', async () => {
+    await service.act(key(1), 'request', ['wss://hint.example'])
+    expect(messenger.sendRequest).toHaveBeenCalledWith(key(1), ['wss://hint.example'])
+
+    messenger.sendRequest.mockRejectedValueOnce(new NoRelaysError())
+    expect(await service.act(key(2), 'request')).toMatchObject({ ok: true, value: { delivered: false, failure: 'no-relays' } })
   })
 
   it('keeps the change when sending fails, and the same action sends it again', async () => {
@@ -395,7 +404,7 @@ describe('RelationService.requestMissingCards', () => {
       withState(4, 'outgoing')
       withState(5, 'blocked')
 
-      expect(await service.sendCardToFriends()).toEqual({ sent: 2, failed: 0 })
+      expect(await service.sendCardToFriends()).toEqual({ sent: 2, missed: [] })
 
       expect(messenger.sendCard.mock.calls.map((c) => c[0]).sort()).toEqual([key(1), key(2)].sort())
     })
@@ -406,13 +415,16 @@ describe('RelationService.requestMissingCards', () => {
       withState(3, 'friend')
       messenger.sendCard.mockImplementation(async (p: string) => { if (p === key(2)) throw new Error('no relays') })
 
-      expect(await service.sendCardToFriends()).toEqual({ sent: 2, failed: 1 })
-
+      expect(await service.sendCardToFriends()).toEqual({ sent: 2, missed: [key(2)] })
       expect(messenger.sendCard).toHaveBeenCalledTimes(3)
+
+      messenger.sendCard.mockClear()
+      expect(await service.sendCardToFriends([key(2)])).toEqual({ sent: 0, missed: [key(2)] })
+      expect(messenger.sendCard.mock.calls.map((c) => c[0])).toEqual([key(2)])
     })
 
     it('sends nothing when there are no friends', async () => {
-      expect(await service.sendCardToFriends()).toEqual({ sent: 0, failed: 0 })
+      expect(await service.sendCardToFriends()).toEqual({ sent: 0, missed: [] })
       expect(messenger.sendCard).not.toHaveBeenCalled()
     })
   })

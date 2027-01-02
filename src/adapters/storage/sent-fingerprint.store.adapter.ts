@@ -28,6 +28,8 @@ export class SentFingerprintStore {
 }
 
 export const CARD_SENT_KEY = 'zappi-card-sent'
+/** The friends my current card did not reach, with the card's fingerprint, so a restart sends it to them alone. */
+export const CARD_MISSED_KEY = 'zappi-card-missed'
 export const MINT_BACKUP_SENT_KEY = 'zappi-mint-backup-sent'
 /** What my relay lists last sent held (the set of relays), so a change made while the app was closed is sent next start. */
 export const RELAY_LIST_SENT_KEY = 'zappi-relay-list-sent'

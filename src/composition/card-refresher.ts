@@ -37,6 +37,20 @@ const fingerprint = (source: CardSource): string => {
   return JSON.stringify(parts)
 }
 
+const memory = (): { get(): string | null; set(value: string): void } => {
+  let value: string | null = null
+  return { get: () => value, set: (v) => { value = v } }
+}
+
+function missedFor(store: { get(): string | null }, fp: string): string[] | undefined {
+  try {
+    const kept = JSON.parse(store.get() || 'null') as { fp?: string; friends?: string[] } | null
+    return kept?.fp === fp && Array.isArray(kept.friends) ? kept.friends : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export class CardRefresher extends SettingsSync {
   constructor(
     relation: Pick<RelationUseCase, 'sendCardToFriends'>,
@@ -44,14 +58,19 @@ export class CardRefresher extends SettingsSync {
     listen: (onChange: () => void) => () => void,
     store: { get(): string | null; set(value: string): void },
     delayMs: number = CARD_REFRESH_DELAY_MS,
+    /** The friends the current card did not reach, with its fingerprint: kept so a retry or a restart goes to them alone. */
+    missedStore: { get(): string | null; set(value: string): void } = memory(),
   ) {
     super({
       fingerprint: () => fingerprint(getSource()),
       send: async () => {
-        const { sent, failed } = await relation.sendCardToFriends()
-        // Nobody reached: leave it unrecorded so the next start or change tries again.
-        // shortcut: a friend missed while others were reached keeps the old card until the next change.
-        return sent > 0 || failed === 0
+        const fp = fingerprint(getSource())
+        // Only for the card that was missed: a changed card goes to everyone.
+        const { missed } = await relation.sendCardToFriends(missedFor(missedStore, fp))
+        missedStore.set(missed.length > 0 ? JSON.stringify({ fp, friends: missed }) : '')
+        // Recorded only when every friend has it, so a missed friend is tried again at the next retry or start.
+        // shortcut: a friend who can never be reached is sent the card again at every start, and at every settings change, alone.
+        return missed.length === 0
       },
       listen,
       store,

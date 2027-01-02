@@ -63,7 +63,7 @@ import { PushContentStore } from '@/adapters/runtime/push-content-store'
 import { PushTargetCache } from '@/adapters/runtime/push-target-cache'
 import { LocalInboxEpochStore } from '@/adapters/storage/inbox-epoch.store.adapter'
 import { LocalNotifyKeyStore } from '@/adapters/storage/notify-key.store.adapter'
-import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, NUTZAP_INFO_RETIRED_KEY, RELAY_LIST_SENT_KEY, SentFingerprintStore } from '@/adapters/storage/sent-fingerprint.store.adapter'
+import { CARD_MISSED_KEY, CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, NUTZAP_INFO_RETIRED_KEY, RELAY_LIST_SENT_KEY, SentFingerprintStore } from '@/adapters/storage/sent-fingerprint.store.adapter'
 import { LocalStorageBalanceCache } from '@/adapters/cache/local-storage-balance-cache.adapter'
 import { deleteCocoData } from '@/modules/cashu'
 import { broadcastSync } from '@/utils/cross-tab-sync'
@@ -162,6 +162,7 @@ export async function wipeAccountData(deps: WipeAccountDeps): Promise<void> {
     new LocalStorageBalanceCache().clear()
     // What friends and the mint backup were last sent: a new account must not skip its first send because of it.
     new SentFingerprintStore(CARD_SENT_KEY).clear()
+    new SentFingerprintStore(CARD_MISSED_KEY).clear()
     // The sealed push target is for this account's subscription: a new account must not put it on its own card.
     new PushTargetCache().clear()
     // The notify key and my friends' names kept for the service worker: a new account must not read this one's pushes.

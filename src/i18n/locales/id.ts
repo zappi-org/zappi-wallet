@@ -1642,6 +1642,7 @@ export default {
       addedContact: '{{name}} ditambahkan ke buku alamat',
       failed: 'Terjadi kesalahan. Silakan coba lagi.',
       notDelivered: 'Tersimpan, tetapi tidak sampai ke mereka. Periksa koneksi Anda.',
+      notFound: 'Tersimpan, tetapi kami tidak menemukan tempat mereka menerima pesan. Mereka mungkin belum mengumumkan relay mereka.',
     },
   },
 }
