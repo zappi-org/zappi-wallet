@@ -155,7 +155,7 @@ function readMint(v: unknown): string | null {
   }
 }
 
-function readRelay(v: unknown): string | null {
+export function readRelay(v: unknown): string | null {
   if (typeof v !== 'string') return null
   try {
     const parsed = new URL(v.trim())

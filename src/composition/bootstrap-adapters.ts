@@ -25,6 +25,7 @@ import { DEFAULT_RELAYS } from "@/core/constants";
 import type { NostrGatewayAdapter } from "@/adapters/nostr/nostr-gateway";
 import { NostrPushWaker } from "@/adapters/nostr/nostr-push-waker";
 import { readKkachiConfig } from "@/adapters/runtime/web-push.adapter";
+import { findInboxRelays } from "@/core/services/inbox-relay-finder";
 import type { FriendCardRepository } from "@/core/ports/driven/friend-card.repository.port";
 
 /** Relays to look on when finding what another wallet's recovery phrase left behind. */
@@ -59,6 +60,7 @@ export function assembleEdgeAdapters(deps: {
     friendCards,
     Date.now,
     pushWaker,
+    (pubkey) => findInboxRelays(nostrGateway, pubkey, { theirRelays: true }),
   );
   const externalMnemonicRecovery = createExternalMnemonicRecovery();
   const externalMnemonicMintDiscovery =

@@ -1,3 +1,4 @@
+import { findInboxRelays } from '@/core/services/inbox-relay-finder'
 import { describe, expect, it, vi } from 'vitest'
 import { NostrPaymentTransport } from '@/adapters/nostr/nostr-payment-transport'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
@@ -24,6 +25,7 @@ function makeGateway(
       content: '',
       sig: 'sig',
     }))),
+    queryEventsFrom: vi.fn().mockResolvedValue([]),
     sendGiftWrap: vi.fn().mockResolvedValue({
       id: 'gift-wrap',
       pubkey: RECIPIENT_HEX,
@@ -37,13 +39,22 @@ function makeGateway(
   } as unknown as NostrGateway
 }
 
+/** The transport as composition builds it: the published inbox list is looked up through the finder on this gateway. */
+function newTransport(
+  gateway: NostrGateway,
+  ...rest: [ConstructorParameters<typeof NostrPaymentTransport>[1], ...unknown[]]
+) {
+  const [decode, cards, now, waker] = rest as [never, never, never, never]
+  return new NostrPaymentTransport(gateway, decode, cards, now, waker, (pk) => findInboxRelays(gateway, pk))
+}
+
 describe('NostrPaymentTransport', () => {
   it('uses kind:10050 DM relays', async () => {
     decodeToken.mockClear()
     const gateway = makeGateway([
       { kind: 10050, tags: [['relay', 'wss://dm1.test'], ['relay', 'wss://dm2.test']] },
     ])
-    const transport = new NostrPaymentTransport(gateway, decodeToken)
+    const transport = newTransport(gateway, decodeToken)
 
     const result = await transport.send({
       recipientPubkey: RECIPIENT_HEX,
@@ -64,7 +75,7 @@ describe('NostrPaymentTransport', () => {
   it('returns No relays available when kind:10050 is missing (no local fallback)', async () => {
     decodeToken.mockClear()
     const gateway = makeGateway([])
-    const transport = new NostrPaymentTransport(gateway, decodeToken)
+    const transport = newTransport(gateway, decodeToken)
 
     const result = await transport.send({
       recipientPubkey: RECIPIENT_HEX,
@@ -81,7 +92,7 @@ describe('NostrPaymentTransport', () => {
     const gateway = makeGateway([
       { kind: 10050, tags: [['relay', 'wss://k10050.test']] },
     ])
-    const transport = new NostrPaymentTransport(gateway, decodeToken)
+    const transport = newTransport(gateway, decodeToken)
 
     const nprofile = nip19.nprofileEncode({
       pubkey: RECIPIENT_HEX,
@@ -106,7 +117,7 @@ describe('NostrPaymentTransport', () => {
     const gateway = makeGateway([
       { kind: 10050, tags: [['relay', 'wss://dm.test']] },
     ])
-    const transport = new NostrPaymentTransport(gateway, decodeToken)
+    const transport = newTransport(gateway, decodeToken)
 
     const npub = nip19.npubEncode(RECIPIENT_HEX)
     const result = await transport.send({
@@ -133,7 +144,7 @@ describe('NostrPaymentTransport', () => {
     const sendWith = async (stored: unknown, events: Array<{ kind: number; tags: string[][] }> = [{ kind: 10050, tags: [['relay', 'wss://dm1.test']] }]) => {
       const gateway = makeGateway(events)
       const friendCards = { get: vi.fn().mockResolvedValue(stored) }
-      const result = await new NostrPaymentTransport(gateway, decodeToken, friendCards as never, () => NOW)
+      const result = await newTransport(gateway, decodeToken, friendCards as never, () => NOW)
         .send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuAinvalid-test-token' })
       return { gateway, result }
     }
@@ -194,7 +205,7 @@ describe('NostrPaymentTransport — waking the friend', () => {
     const gateway = makeGateway(relays)
     ;(gateway.sendGiftWrap as ReturnType<typeof vi.fn>).mockImplementation(async () => void order.push('sent'))
     const waker = { wake: vi.fn(async () => void order.push('woke')) }
-    const transport = new NostrPaymentTransport(gateway, decodeWithProofs, undefined, Date.now, waker)
+    const transport = newTransport(gateway, decodeWithProofs, undefined, Date.now, waker)
 
     const result = await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })
 
@@ -206,7 +217,7 @@ describe('NostrPaymentTransport — waking the friend', () => {
   it('wakes the friend by their npub even when paid through an nprofile', async () => {
     const waker = { wake: vi.fn(async () => {}) }
     const nprofile = nip19.nprofileEncode({ pubkey: RECIPIENT_HEX, relays: ['wss://r.test'] })
-    const transport = new NostrPaymentTransport(makeGateway(), decodeWithProofs, undefined, Date.now, waker)
+    const transport = newTransport(makeGateway(), decodeWithProofs, undefined, Date.now, waker)
     await transport.send({ recipientPubkey: nprofile, token: 'cashuA-test' })
     expect(waker.wake).toHaveBeenCalledWith({ recipientPubkey: RECIPIENT_HEX, amountSats: 10 })
   })
@@ -215,7 +226,7 @@ describe('NostrPaymentTransport — waking the friend', () => {
     const gateway = makeGateway(relays)
     ;(gateway.sendGiftWrap as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('relay down'))
     const waker = { wake: vi.fn(async () => {}) }
-    const transport = new NostrPaymentTransport(gateway, decodeWithProofs, undefined, Date.now, waker)
+    const transport = newTransport(gateway, decodeWithProofs, undefined, Date.now, waker)
     const result = await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })
     expect(result.success).toBe(false)
     expect(waker.wake).not.toHaveBeenCalled()
@@ -224,7 +235,7 @@ describe('NostrPaymentTransport — waking the friend', () => {
   it('does not announce a token that is not in sats as if it were', async () => {
     const waker = { wake: vi.fn(async () => {}) }
     const usd = vi.fn().mockResolvedValue({ mint: 'https://mint.test', unit: 'usd', proofs: [{ amount: 500 }] })
-    const transport = new NostrPaymentTransport(makeGateway(relays), usd, undefined, Date.now, waker)
+    const transport = newTransport(makeGateway(relays), usd, undefined, Date.now, waker)
     expect((await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })).success).toBe(true)
     expect(waker.wake).not.toHaveBeenCalled()
   })
@@ -232,7 +243,7 @@ describe('NostrPaymentTransport — waking the friend', () => {
   it('does not wake anyone when the amount is not known (the raw token went out)', async () => {
     const waker = { wake: vi.fn(async () => {}) }
     const failing = vi.fn().mockRejectedValue(new Error('cannot decode'))
-    const transport = new NostrPaymentTransport(makeGateway(relays), failing, undefined, Date.now, waker)
+    const transport = newTransport(makeGateway(relays), failing, undefined, Date.now, waker)
     expect((await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })).success).toBe(true)
     expect(waker.wake).not.toHaveBeenCalled()
   })
@@ -240,7 +251,7 @@ describe('NostrPaymentTransport — waking the friend', () => {
   it('does not make the sender wait for, or fail on, the wake-up', async () => {
     let release!: () => void
     const waker = { wake: vi.fn(() => new Promise<void>((r) => (release = r))) }
-    const transport = new NostrPaymentTransport(makeGateway(relays), decodeWithProofs, undefined, Date.now, waker)
+    const transport = newTransport(makeGateway(relays), decodeWithProofs, undefined, Date.now, waker)
     expect((await transport.send({ recipientPubkey: RECIPIENT_HEX, token: 'cashuA-test' })).success).toBe(true)
     release()
   })

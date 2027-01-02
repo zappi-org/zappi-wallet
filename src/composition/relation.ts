@@ -10,10 +10,11 @@ import type { EventBus } from '@/core/events/event-bus'
 import type { FriendCardRepository } from '@/core/ports/driven/friend-card.repository.port'
 import type { NostrGateway } from '@/core/ports/driven/nostr-gateway.port'
 import type { RelationUseCase } from '@/core/ports/driving/relation.usecase'
+import { findInboxRelays } from '@/core/services/inbox-relay-finder'
 import { RelationService } from '@/core/services/relation.service'
 
 export function createRelation(deps: {
-  nostrGateway: Pick<NostrGateway, 'sendGiftWrap' | 'queryEvents'>
+  nostrGateway: Pick<NostrGateway, 'sendGiftWrap' | 'queryEvents' | 'queryEventsFrom'>
   eventBus: EventBus
   /** The mints and relays I use now; the card I send is made from them each time. */
   getSettings: () => { mints: string[]; relays: string[]; pushTarget?: string }
@@ -24,8 +25,11 @@ export function createRelation(deps: {
   friendCards: FriendCardRepository
 }): { relation: RelationUseCase; messenger: NostrRelationMessenger } {
   const { friendCards } = deps
-  const messenger = new NostrRelationMessenger(deps.nostrGateway, friendCards, () =>
-    buildContactCard({ ...deps.getSettings(), inboxPub: deps.getInboxPub?.(), notifyPub: deps.getNotifyPub?.() }, Date.now()),
+  const messenger = new NostrRelationMessenger(
+    deps.nostrGateway,
+    friendCards,
+    () => buildContactCard({ ...deps.getSettings(), inboxPub: deps.getInboxPub?.(), notifyPub: deps.getNotifyPub?.() }, Date.now()),
+    (pubkey) => findInboxRelays(deps.nostrGateway, pubkey, { theirRelays: true }),
   )
   const relation = new RelationService(new DexieRelationRepository(), messenger, {
     eventBus: deps.eventBus,

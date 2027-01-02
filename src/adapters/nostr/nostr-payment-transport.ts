@@ -37,6 +37,8 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
     private readonly now: () => number = Date.now,
     /** Wakes the friend's device once the token is out. Absent: nobody is woken. */
     private readonly waker?: PushWaker,
+    /** Their published inbox relays, when the card names none. Absent: none are looked for. */
+    private readonly findRelays?: (pubkey: string) => Promise<string[]>,
   ) {}
 
   async send(params: OutgoingPaymentParams): Promise<OutgoingPaymentResult> {
@@ -89,29 +91,13 @@ export class NostrPaymentTransport implements OutgoingPaymentTransport {
    * It is the same order the address resolver judged the recipient by, so a send it let through
    * is not refused here for want of relays.
    * shortcut: no second try on the 10050 list when the card's relays all fail, add it if friends' cards go stale in practice.
+   * The 10050 comes from findRelays.
    */
   private async resolveRelays(recipientHex: string): Promise<string[]> {
     const card = await this.liveCard(recipientHex)
     if (card && card.relays.length > 0) return card.relays
 
-      try {
-        const events = await this.nostrGateway.queryEvents([
-          { kinds: [10050], authors: [recipientHex], limit: 1 },
-        ])
-
-        if (events.length > 0) {
-          const dmRelays = events[0].tags
-            .filter((tag: string[]) => tag[0] === 'relay' && tag[1])
-            .map((tag: string[]) => tag[1])
-
-          if (dmRelays.length > 0) {
-            return dmRelays
-          }
-        }
-      } catch (err) {
-        console.warn('[NostrPaymentTransport] kind:10050 lookup failed:', err)
-      }
-    return []
+    return (await this.findRelays?.(recipientHex)) ?? []
   }
 }
 

@@ -261,6 +261,25 @@ export class NostrGatewayAdapter implements NostrGateway {
     return events
   }
 
+  async queryEventsFrom(relays: string[], filters: NostrFilter[], timeoutMs: number): Promise<NostrEvent[]> {
+    if (relays.length === 0) return []
+    const events = new Map<string, NostrEvent>()
+    for (const filter of filters) {
+      const found = this.controller
+        ? (await this.controller.collectUntilEose({
+            relays,
+            filterFor: () => filter,
+            maxWaitMs: timeoutMs,
+            eoseGuardMs: CURSOR_EOSE_TIMEOUT_MS,
+          })).events
+        : ((await this.pool.querySync(relays, filter as Record<string, unknown>, { maxWait: timeoutMs })) as unknown as NostrEvent[])
+      for (const e of found) events.set(e.id, e)
+    }
+    // The pool keeps every relay it opened: close the ones asked only for this, and leave the ones this gateway holds.
+    if (!this.controller) this.pool.close(relays.filter((r) => !this.connectedRelays.has(r)))
+    return [...events.values()]
+  }
+
   private async queryEventsViaController(filters: NostrFilter[]): Promise<NostrEvent[]> {
     const relays = this.controller!.getConnectedPersistent()
     if (relays.length === 0) return []
