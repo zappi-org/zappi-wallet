@@ -28,9 +28,10 @@ import { CardRefresher } from "./card-refresher";
 import { PushContentSync } from "./push-content-sync";
 import { PushContentStore } from "@/adapters/runtime/push-content-store";
 import { PushTargetCache } from "@/adapters/runtime/push-target-cache";
-import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
+import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, RELAY_LIST_SENT_KEY, SentFingerprintStore } from "@/adapters/storage/sent-fingerprint.store.adapter";
 import { NostrMintBackupStore } from "@/adapters/nostr/nostr-mint-backup-store.adapter";
 import { MintBackupRefresher } from "./mint-backup-refresher";
+import { RelayListRefresher } from "./relay-list-refresher";
 import { createInboxKeys, rotateOnFriendEnded } from "./inbox-keys";
 import { LocalInboxEpochStore } from "@/adapters/storage/inbox-epoch.store.adapter";
 import { LocalNotifyKeyStore } from "@/adapters/storage/notify-key.store.adapter";
@@ -349,6 +350,13 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
     (onChange) => useAppStore.subscribe((s) => s.settings.mints, onChange),
     new SentFingerprintStore(MINT_BACKUP_SENT_KEY),
   );
+  const relayListRefresher = new RelayListRefresher(
+    profile,
+    () => useAppStore.getState().nostrPubkey,
+    () => useAppStore.getState().settings.relays,
+    (onChange) => useAppStore.subscribe((s) => s.settings.relays, onChange),
+    new SentFingerprintStore(RELAY_LIST_SENT_KEY),
+  );
   // What the service worker needs to show a push's text, kept current while content is on and cleared when it is off.
   const pushContentSync = new PushContentSync({
     settings: () => useAppStore.getState().settings,
@@ -369,7 +377,7 @@ export function createBootstrap(deps: BootstrapDeps): BootstrapResult {
       };
     },
   });
-  const settingsSyncs = [cardRefresher, mintBackupRefresher, pushContentSync];
+  const settingsSyncs = [cardRefresher, mintBackupRefresher, relayListRefresher, pushContentSync];
 
   const friendPaymentRequest = createFriendPaymentRequests({ tokenCodec, eventBus });
 

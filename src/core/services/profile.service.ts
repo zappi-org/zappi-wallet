@@ -17,7 +17,7 @@ interface ProfileSettings {
 }
 import type { ProfileUseCase, RecoveredProfile, ZSConfiguration } from '@/core/ports/driving/profile.usecase'
 import type { NutZapInfo } from '@/core/domain/nutzap'
-import { NOSTR_KINDS } from '@/core/constants'
+import { DISCOVERY_RELAYS, NOSTR_KINDS } from '@/core/constants'
 import { parseNutZapInfo } from '@/core/domain/nutzap'
 import {
   buildNutZapInfoDeletionEvent,
@@ -28,7 +28,7 @@ import {
 
 export class ProfileService implements ProfileUseCase {
   constructor(
-    private readonly nostr: Pick<NostrGateway, 'publish' | 'queryEvents' | 'getRelayStatus'>,
+    private readonly nostr: Pick<NostrGateway, 'publish' | 'publishSignedTo' | 'queryEvents' | 'getRelayStatus'>,
     private readonly settings: ProfileSettings,
     private readonly nip05: Nip05Resolver,
   ) {}
@@ -50,13 +50,20 @@ export class ProfileService implements ProfileUseCase {
   }
 
   async publishRelayList(pubkey: string, relays: string[]): Promise<void> {
-    const event = buildRelayListEvent(pubkey, relays)
-    await this.nostr.publish(event)
+    await this.publishList(buildRelayListEvent(pubkey, relays))
   }
 
   async publishDMRelayList(pubkey: string, relays: string[]): Promise<void> {
-    const event = buildDMRelayListEvent(pubkey, relays)
-    await this.nostr.publish(event)
+    await this.publishList(buildDMRelayListEvent(pubkey, relays))
+  }
+
+  /** To my relays, and to the discovery relays so a friend whose relays do not overlap mine can still find the list. */
+  private async publishList(event: Parameters<NostrGateway['publish']>[0]): Promise<void> {
+    const signed = await this.nostr.publish(event)
+    // shortcut: a discovery relay that refuses is only logged, as the list reached my own relays; the next change sends it again.
+    await this.nostr
+      .publishSignedTo(signed, [...DISCOVERY_RELAYS])
+      .catch(() => console.warn('[Profile] the discovery relays did not take the relay list'))
   }
 
   // The mints and p2pkPubkey are no longer published (no 10019); the parameters stay so callers need no change.

@@ -26,7 +26,8 @@ const DEFAULT_SETTINGS: WalletSettings = {
 // ─── Mocks ───
 
 function createMocks() {
-  const nostr: Pick<NostrGateway, 'publish' | 'queryEvents' | 'getRelayStatus'> = {
+  const nostr: Pick<NostrGateway, 'publish' | 'publishSignedTo' | 'queryEvents' | 'getRelayStatus'> = {
+    publishSignedTo: vi.fn().mockResolvedValue(undefined),
     publish: vi.fn().mockResolvedValue({ id: 'e1', pubkey: PUBKEY, created_at: 1000, kind: 0, tags: [], content: '', sig: 'sig' }),
     queryEvents: vi.fn().mockResolvedValue([]),
     getRelayStatus: vi.fn().mockReturnValue([{ url: 'wss://r.test', connected: true }]),
@@ -48,7 +49,7 @@ function createMocks() {
 
 describe('ProfileService', () => {
   let service: ProfileService
-  let nostr: Pick<NostrGateway, 'publish' | 'queryEvents' | 'getRelayStatus'>
+  let nostr: Pick<NostrGateway, 'publish' | 'publishSignedTo' | 'queryEvents' | 'getRelayStatus'>
   let settings: Pick<SettingsRepository, 'getSettings' | 'saveSettings'>
   let nip05: Nip05Resolver
 
@@ -129,6 +130,28 @@ describe('ProfileService', () => {
           tags: [['r', 'wss://r1.test']],
         }),
       )
+    })
+  })
+
+  describe('discovery relays', () => {
+    it('sends both relay lists to the discovery relays too, and nothing else', async () => {
+      await service.publishAll(PUBKEY, [], ['wss://r.test'])
+
+      expect(nostr.publishSignedTo).toHaveBeenCalledTimes(2)
+      for (const [, relays] of vi.mocked(nostr.publishSignedTo).mock.calls) expect(relays).toEqual(['wss://purplepag.es'])
+    })
+
+    it('still succeeds when the discovery relays refuse', async () => {
+      vi.mocked(nostr.publishSignedTo).mockRejectedValue(new Error('refused'))
+
+      await expect(service.publishRelayList(PUBKEY, ['wss://r.test'])).resolves.toBeUndefined()
+    })
+
+    it('fails when my own relays take nothing, so the caller tries again', async () => {
+      vi.mocked(nostr.publish).mockRejectedValue(new Error('Failed to publish to any relay'))
+
+      await expect(service.publishRelayList(PUBKEY, ['wss://r.test'])).rejects.toThrow()
+      expect(nostr.publishSignedTo).not.toHaveBeenCalled()
     })
   })
 
