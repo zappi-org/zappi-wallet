@@ -30,8 +30,8 @@ export interface MintHandlers {
 
 /**
  * Mint/settings handler bundle: save settings (+ profile republish, relay
- * reconnect) and add trusted mint (+ seed restore). republishProfile is
- * encapsulated in the hook since only these two handlers use it.
+ * reconnect) and add trusted mint (+ seed restore). The relay lists are sent by
+ * the RelayListRefresher, not here.
  */
 export function useMintHandlers(deps: UseMintHandlersDeps): MintHandlers {
   const { serviceRegistry, settingsRepo } = deps
@@ -39,19 +39,6 @@ export function useMintHandlers(deps: UseMintHandlersDeps): MintHandlers {
 
   const settings = useAppStore((state) => state.settings)
   const setSettings = useAppStore((state) => state.setSettings)
-  const nostrPubkey = useAppStore((state) => state.nostrPubkey)
-  const p2pkPubkey = useAppStore((state) => state.p2pkPubkey)
-
-  /** Profile republish via bootstrap's profileService */
-  const republishProfile = useCallback(async (mints: string[], relays: string[]) => {
-    if (!serviceRegistry || !nostrPubkey || !p2pkPubkey) return
-    try {
-      await serviceRegistry.profile.publishAll(nostrPubkey, mints, relays, p2pkPubkey)
-      console.log('[Profile] Republished successfully')
-    } catch (e) {
-      console.warn('[Profile] Failed to republish:', e)
-    }
-  }, [serviceRegistry, nostrPubkey, p2pkPubkey])
 
   const handleSaveSettings = useCallback(async (newSettings: Record<string, unknown>): Promise<void> => {
     const mergedSettings = { ...settings, ...newSettings }
@@ -60,24 +47,15 @@ export function useMintHandlers(deps: UseMintHandlersDeps): MintHandlers {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await settingsRepo.saveSettings(mergedSettings as any)
 
-    const newMints = newSettings.mints as string[] | undefined
     const newRelays = newSettings.relays as string[] | undefined
-    // Set-equality compare: skip republishing the 3 profile events
-    // (nutzap-info/relay-list/DM-relay-list) on every relay drag commit that only
-    // reorders — relay events are set-semantic, so reordering isn't a republish
-    // reason. mints keep an ordered compare: the 10019 mint-list order can signal
-    // receive preference, so reordering it is a republish reason.
+    // Set-equality compare: a drag that only reorders the relays is not a change.
     const sameSet = (a: string[], b: string[]) => {
       const sa = new Set(a)
       const sb = new Set(b)
       return sa.size === sb.size && [...sa].every((x) => sb.has(x))
     }
-    const mintsChanged = newMints && JSON.stringify(newMints) !== JSON.stringify(settings.mints)
     const relaysChanged = newRelays && !sameSet(newRelays, settings.relays)
 
-    if ((mintsChanged || relaysChanged) && p2pkPubkey) {
-      republishProfile(newMints || settings.mints, newRelays || settings.relays)
-    }
     // Re-establish the persistent set: a relay settings change must also update
     // the gateway's connection targets. The legacy path relied on the implicit
     // connect of the next fetch, but on the controller path this explicit call is
@@ -89,7 +67,7 @@ export function useMintHandlers(deps: UseMintHandlersDeps): MintHandlers {
         .catch((e) => console.warn('[useMintHandlers] relay reconnect failed:', e))
     }
     broadcastSync('settings_changed')
-  }, [settingsRepo, settings, setSettings, p2pkPubkey, republishProfile, serviceRegistry])
+  }, [settingsRepo, settings, setSettings, serviceRegistry])
 
   // Handle adding a trusted mint (from receive screen)
   const handleAddTrustedMint = useCallback(async (mintUrl: string): Promise<boolean> => {
@@ -136,10 +114,6 @@ export function useMintHandlers(deps: UseMintHandlersDeps): MintHandlers {
         throw trustError
       }
 
-      if (p2pkPubkey) {
-        republishProfile(nextSettings.mints, nextSettings.relays)
-      }
-
       // Seed-based balance restore — ownership decision: a reinstalling/re-adding
       // user can't tell whether this mint held a balance and mistakes it for loss.
       // Fire-and-forget since we're mid receive-modal — balance:changed refreshes
@@ -155,7 +129,7 @@ export function useMintHandlers(deps: UseMintHandlersDeps): MintHandlers {
       console.error('[useMintHandlers] Failed to add trusted mint:', error)
       return false
     }
-  }, [settings, settingsRepo, setSettings, p2pkPubkey, republishProfile, t, serviceRegistry])
+  }, [settings, settingsRepo, setSettings, t, serviceRegistry])
 
   return { handleSaveSettings, handleAddTrustedMint }
 }

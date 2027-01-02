@@ -29,5 +29,7 @@ export class SentFingerprintStore {
 
 export const CARD_SENT_KEY = 'zappi-card-sent'
 export const MINT_BACKUP_SENT_KEY = 'zappi-mint-backup-sent'
+/** What my relay lists last sent held (the set of relays), so a change made while the app was closed is sent next start. */
+export const RELAY_LIST_SENT_KEY = 'zappi-relay-list-sent'
 /** Set once the public mint list (10019) was asked to be deleted. */
 export const NUTZAP_INFO_RETIRED_KEY = 'zappi-nutzap-info-retired'

@@ -63,7 +63,7 @@ import { PushContentStore } from '@/adapters/runtime/push-content-store'
 import { PushTargetCache } from '@/adapters/runtime/push-target-cache'
 import { LocalInboxEpochStore } from '@/adapters/storage/inbox-epoch.store.adapter'
 import { LocalNotifyKeyStore } from '@/adapters/storage/notify-key.store.adapter'
-import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, NUTZAP_INFO_RETIRED_KEY, SentFingerprintStore } from '@/adapters/storage/sent-fingerprint.store.adapter'
+import { CARD_SENT_KEY, MINT_BACKUP_SENT_KEY, NUTZAP_INFO_RETIRED_KEY, RELAY_LIST_SENT_KEY, SentFingerprintStore } from '@/adapters/storage/sent-fingerprint.store.adapter'
 import { LocalStorageBalanceCache } from '@/adapters/cache/local-storage-balance-cache.adapter'
 import { deleteCocoData } from '@/modules/cashu'
 import { broadcastSync } from '@/utils/cross-tab-sync'
@@ -169,6 +169,7 @@ export async function wipeAccountData(deps: WipeAccountDeps): Promise<void> {
       console.warn('[Logout] push content wipe failed (best effort):', e),
     )
     new SentFingerprintStore(MINT_BACKUP_SENT_KEY).clear()
+    new SentFingerprintStore(RELAY_LIST_SENT_KEY).clear()
     // The number of my receive key: a new account starts at the first key, not the old one's.
     new LocalInboxEpochStore().clear()
     // The key friends seal push text to: a new account must not be able to read this one's pushes.
