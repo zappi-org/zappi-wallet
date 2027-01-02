@@ -11,7 +11,8 @@ const WRITE_RELAYS_TRIED = 5
 function publicRelay(v: unknown): string | null {
   const url = readRelay(v)
   if (!url) return null
-  const { hostname, username, password } = new URL(url)
+  const { hostname: named, username, password } = new URL(url)
+  const hostname = named.replace(/\.$/, '') // `localhost.` is the same host as `localhost`
   const local = !hostname.includes('.') || /^[\d.]+$/.test(hostname) || hostname.startsWith('[') || /\.(local|localhost|internal)$/.test(hostname)
   return local || username || password ? null : url
 }

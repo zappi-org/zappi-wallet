@@ -73,7 +73,7 @@ describe('findInboxRelays', () => {
 
   it('drops local and address-literal relays a stranger lists, and repeats that differ only in case', async () => {
     const g = gateway({
-      mine: [dm('wss://localhost', 'wss://127.0.0.1', 'wss://[::1]', 'wss://router', 'wss://x.local', 'wss://user:pw@a.test', 'wss://Good.test', 'wss://good.test/')],
+      mine: [dm('wss://localhost', 'wss://127.0.0.1', 'wss://[::1]', 'wss://router', 'wss://x.local', 'wss://localhost.', 'wss://x.local.', 'wss://user:pw@a.test', 'wss://Good.test', 'wss://good.test/')],
     })
     expect(await findInboxRelays(g, PK)).toEqual(['wss://Good.test'])
     expect(await findInboxRelays(g, PK, { hints: ['wss://localhost', 'wss://192.168.0.1'] })).toEqual(['wss://Good.test'])
