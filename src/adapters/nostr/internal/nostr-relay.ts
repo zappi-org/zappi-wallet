@@ -67,8 +67,15 @@ export function createRelayPool(): RelayPool {
 
   return {
     ensureRelay: (url) => pool.ensureRelay(url) as Promise<Relay>,
+    // nostr-tools reports a relay it could not reach as a resolved "connection failure: ..." string; left as it
+    // is, every caller would count that relay as having taken the event.
     publish: (relays, event) =>
-      pool.publish(relays, event as Parameters<typeof pool.publish>[1]),
+      pool.publish(relays, event as Parameters<typeof pool.publish>[1]).map((sent) =>
+        sent.then((reason) => {
+          if (typeof reason === 'string' && reason.startsWith('connection failure')) throw new Error(reason)
+          return reason
+        }),
+      ),
     querySync: (relays, filter, opts) =>
       pool.querySync(
         relays,
